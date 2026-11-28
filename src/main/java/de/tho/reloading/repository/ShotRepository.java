@@ -14,14 +14,6 @@ public interface ShotRepository extends OwnedRepository<Shot> {
 
     List<Shot> findByOwnerAndVelocitySeriesOrderByNumber(UUID owner, UUID velocitySeries);
 
-    /** The shots of all velocity series of one load, in no particular order. */
-    @Query("""
-            SELECT shot.* FROM shot
-              JOIN velocity_series ON velocity_series.id = shot.velocity_series
-             WHERE shot.owner = :owner AND velocity_series.owner = :owner AND velocity_series.load = :load
-            """)
-    List<Shot> findByOwnerAndLoad(@Param("owner") UUID owner, @Param("load") UUID load);
-
     @Modifying
     @Query("DELETE FROM shot WHERE owner = :owner AND velocity_series = :velocitySeries")
     void deleteByOwnerAndVelocitySeries(@Param("owner") UUID owner, @Param("velocitySeries") UUID velocitySeries);

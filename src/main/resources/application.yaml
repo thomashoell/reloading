@@ -16,6 +16,22 @@ spring:
       max-file-size: 512KB
       max-request-size: 1MB
 
+# Health and metrics live on a port of their own, away from the application: Prometheus scrapes
+# http://<host>:8081/actuator/prometheus, the probes ask /actuator/health/liveness and .../readiness.
+# Nothing on this port needs a login, so it must only be reachable from inside (cluster, monitoring), never
+# through the ingress. Another port: MANAGEMENT_SERVER_PORT.
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
 #logging:
 #  level:
 #    # This captures the general Liquibase activity

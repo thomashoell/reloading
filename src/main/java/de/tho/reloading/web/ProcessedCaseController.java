@@ -9,12 +9,12 @@ import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.service.ProcessedCaseService;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.utility.LengthUnit;
-import de.tho.reloading.utility.Median;
 import de.tho.reloading.utility.NumberSeries;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
@@ -81,6 +81,7 @@ public class ProcessedCaseController {
 
     private final ProcessedCaseRepository repository;
     private final ProcessedCaseService service;
+    private final StatisticsRepository statistics;
     private final CasingLotRepository casingLotRepository;
     private final CasingRepository casingRepository;
     private final RifleRepository rifleRepository;
@@ -90,11 +91,13 @@ public class ProcessedCaseController {
     private final CurrentUser currentUser;
 
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
+                                   StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
         this.repository = repository;
         this.service = service;
+        this.statistics = statistics;
         this.casingLotRepository = casingLotRepository;
         this.casingRepository = casingRepository;
         this.rifleRepository = rifleRepository;
@@ -385,17 +388,20 @@ public class ProcessedCaseController {
      * The median of the measurements in the text field, e.g. "52.5 gr H₂O (Median aus 5 Messungen)";
      * null if there are none or they can't be read.
      */
-    private static String capacityMedian(String text) {
+    private String capacityMedian(String text) {
+        List<BigDecimal> grains;
         try {
-            List<BigDecimal> grains = NumberSeries.parse(text);
-            if (grains.isEmpty()) {
-                return null;
-            }
-            return Median.of(grains).toPlainString() + " gr H₂O (Median aus " + grains.size()
-                    + (grains.size() == 1 ? " Messung)" : " Messungen)");
+            grains = NumberSeries.parse(text);
         } catch (IllegalArgumentException e) {
             return null;
         }
+        if (grains.isEmpty()) {
+            return null;
+        }
+        // the database calculates it, as it does for the stored measurements
+        BigDecimal median = statistics.median(grains).stripTrailingZeros();
+        return (median.scale() < 0 ? median.setScale(0) : median).toPlainString() + " gr H₂O (Median aus "
+                + grains.size() + (grains.size() == 1 ? " Messung)" : " Messungen)");
     }
 
     /** What the cartridge batch the cases come from is called, e.g. "01.11.2026, 20 Stück, 42.5 gr ..."; null if there is none. */

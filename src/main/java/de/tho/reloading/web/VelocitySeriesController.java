@@ -3,19 +3,17 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Load;
-import de.tho.reloading.entity.Shot;
 import de.tho.reloading.entity.VelocitySeries;
 import de.tho.reloading.garmin.GarminXeroCsv;
 import de.tho.reloading.garmin.GarminXeroFormatException;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.service.VelocitySeriesService;
 import de.tho.reloading.user.CurrentUser;
-import de.tho.reloading.utility.Median;
 import de.tho.reloading.utility.NumberSeries;
-import de.tho.reloading.utility.VelocityStatistics;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,7 +35,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -57,8 +54,8 @@ import java.util.UUID;
  * <p>
  * The velocities are either typed in, in meters per second, or read from the CSV file of a Garmin Xero
  * chronograph. From that file only the velocities of the single shots are taken; the file itself is not stored.
- * Number of shots, mean, standard deviation and extreme spread are calculated from the velocities, see
- * {@link VelocitySeriesService}. Ambient temperature (degrees Celsius in the form, kelvin in the database) and
+ * Number of shots, mean, standard deviation and extreme spread are calculated from the velocities by the
+ * database, see {@link VelocitySeriesService} and {@link StatisticsRepository}. Ambient temperature (degrees Celsius in the form, kelvin in the database) and
  * a comment are optional.
  * <p>
  * Series keep growing, so the list is paged in the database.
@@ -86,6 +83,7 @@ public class VelocitySeriesController {
 
     private final VelocitySeriesRepository repository;
     private final VelocitySeriesService service;
+    private final StatisticsRepository statistics;
     private final LoadRepository loadRepository;
     private final CartridgeBatchRepository batchRepository;
     private final RifleRepository rifleRepository;
@@ -93,11 +91,13 @@ public class VelocitySeriesController {
     private final CurrentUser currentUser;
 
     public VelocitySeriesController(VelocitySeriesRepository repository, VelocitySeriesService service,
+                                    StatisticsRepository statistics,
                                     LoadRepository loadRepository, CartridgeBatchRepository batchRepository,
                                     RifleRepository rifleRepository, UserDataLookup userData,
                                     CurrentUser currentUser) {
         this.repository = repository;
         this.service = service;
+        this.statistics = statistics;
         this.loadRepository = loadRepository;
         this.batchRepository = batchRepository;
         this.rifleRepository = rifleRepository;
@@ -257,10 +257,11 @@ public class VelocitySeriesController {
                     ? null : form.getTemperature().add(ZERO_CELSIUS_IN_KELVIN));
             series.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
             try {
-                service.save(series, velocities);
+                VelocitySeries saved = service.save(series, velocities);
                 redirect.addFlashAttribute("success", velocities.isEmpty()
                         ? "Die Messreihe wurde gespeichert."
-                        : "Die Messreihe wurde gespeichert. " + summary(velocities) + ".");
+                        : "Die Messreihe wurde gespeichert. " + summary(saved.getShotCount(), saved.getVelocityMean(),
+                                saved.getVelocitySd(), saved.getVelocityEs()) + ".");
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -317,16 +318,12 @@ public class VelocitySeriesController {
      * Series from before single shots were kept have no shots and do not count.
      */
     private LoadSummary summary(UUID owner, UUID load) {
-        List<Shot> shots = service.shotsOfLoad(owner, load);
-        if (shots.isEmpty()) {
+        StatisticsRepository.LoadFigures figures = statistics.ofLoad(owner, load);
+        if (figures.shots() == 0) {
             return null;
         }
-        List<BigDecimal> velocities = shots.stream().map(Shot::getVelocity).toList();
-        return new LoadSummary(
-                Median.of(velocities).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(),
-                VelocityStatistics.of(velocities).standardDeviation().toPlainString(),
-                velocities.size(),
-                (int) shots.stream().map(Shot::getVelocitySeries).distinct().count());
+        return new LoadSummary(plain(figures.median()), plain(figures.standardDeviation()), figures.shots(),
+                figures.series());
     }
 
     /** Mean velocity over ambient temperature for the series of the load that have both; null for fewer than two. */
@@ -340,7 +337,7 @@ public class VelocitySeriesController {
                                     + celsius.toPlainString() + " °C, " + plain(series.getVelocityMean()) + " m/s");
                 })
                 .toList();
-        return TemperatureChart.of(samples);
+        return TemperatureChart.of(samples, statistics.trend(owner, load));
     }
 
     /** @param id null for a new series */
@@ -374,23 +371,25 @@ public class VelocitySeriesController {
     }
 
     /** What the velocities in the text field add up to; null if there are none or they can't be read. */
-    private static String summary(String text) {
+    private String summary(String text) {
+        List<BigDecimal> velocities;
         try {
-            List<BigDecimal> velocities = NumberSeries.parse(text);
-            return velocities.isEmpty() || velocities.stream().anyMatch(value -> value.signum() <= 0)
-                    ? null : summary(velocities);
+            velocities = NumberSeries.parse(text);
         } catch (IllegalArgumentException e) {
             return null;
         }
+        if (velocities.isEmpty() || velocities.stream().anyMatch(value -> value.signum() <= 0)) {
+            return null;
+        }
+        // the database calculates it, as it does for the stored shots
+        StatisticsRepository.VelocityFigures figures = statistics.velocities(velocities);
+        return summary(figures.count(), figures.mean(), figures.standardDeviation(), figures.extremeSpread());
     }
 
     /** E.g. "14 Schüsse, Mittelwert 863.51 m/s, SD 3.09 m/s, ES 11.4 m/s". */
-    private static String summary(List<BigDecimal> velocities) {
-        VelocityStatistics statistics = VelocityStatistics.of(velocities);
-        return statistics.count() + (statistics.count() == 1 ? " Schuss" : " Schüsse")
-                + ", Mittelwert " + statistics.mean().toPlainString()
-                + " m/s, SD " + statistics.standardDeviation().toPlainString()
-                + " m/s, ES " + statistics.extremeSpread().toPlainString() + " m/s";
+    private static String summary(int shots, BigDecimal mean, BigDecimal standardDeviation, BigDecimal extremeSpread) {
+        return shots + (shots == 1 ? " Schuss" : " Schüsse") + ", Mittelwert " + plain(mean)
+                + " m/s, SD " + plain(standardDeviation) + " m/s, ES " + plain(extremeSpread) + " m/s";
     }
 
     private VelocitySeries find(UUID id, AppUser user) {

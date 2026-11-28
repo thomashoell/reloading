@@ -12,7 +12,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
 /**
- * Authentication is the default: every request except the health endpoint needs an OAuth2/OIDC login.
+ * Authentication is the default: every request needs an OAuth2/OIDC login, except health and metrics, which
+ * live on the management port.
  * The profile {@value #NO_AUTH_PROFILE} switches it off for local development; it has to be requested explicitly.
  */
 @Slf4j
@@ -32,7 +33,9 @@ public class SecurityConfig {
 
         http
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        // health and metrics are served on the management port only (management.server.port),
+                        // which is not reachable from outside; whoever can reach it needs no login
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
                         // the icon holds nothing secret and the browser also asks for it before the login
                         .requestMatchers("/favicon.svg").permitAll()
                         .anyRequest().authenticated())
