@@ -4,6 +4,7 @@ import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.Caliber;
+import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Load;
@@ -66,6 +67,8 @@ public class TestData {
     private ProcessedCaseRepository processedCaseRepository;
     @Autowired
     private LoadRepository loadRepository;
+    @Autowired
+    private CartridgeBatchRepository cartridgeBatchRepository;
 
     public AppUser user(String subject) {
         return appUserRepository.findBySubject(subject).orElseGet(() -> {
@@ -188,22 +191,38 @@ public class TestData {
         return processedCaseRepository.save(newProcessedCase());
     }
 
-    /** Not saved: 20 cartridges made of new lots of every component. */
+    /** Not saved: the recipe 41.5 gr N555 behind a 140 gr ELD Match in a Lapua case, for no rifle in particular. */
     public Load newLoad() {
         Load load = new Load();
         load.setOwner(owner().getId());
-        load.setProcessedCase(processedCase().getId());
-        load.setBulletLot(bulletLot().getId());
-        load.setPowderLot(powderLot().getId());
-        load.setPrimerLot(primerLot().getId());
+        load.setCasing(casing().getId());
+        load.setBullet(bullet().getId());
+        load.setPowder(powder().getId());
+        load.setPrimer(primer().getId());
         load.setPowderCharge(POWDER_CHARGE);
         load.setOverallLength(OVERALL_LENGTH);
-        load.setQuantity(20);
-        load.setLoadedOn(LocalDate.of(2026, 11, 7));
         return load;
     }
 
     public Load load() {
         return loadRepository.save(newLoad());
+    }
+
+    /** Not saved: 20 cartridges of a new load, made of a new case batch and new lots of every component. */
+    public CartridgeBatch newCartridgeBatch() {
+        CartridgeBatch batch = new CartridgeBatch();
+        batch.setOwner(owner().getId());
+        batch.setLoad(load().getId());
+        batch.setProcessedCase(processedCase().getId());
+        batch.setBulletLot(bulletLot().getId());
+        batch.setPowderLot(powderLot().getId());
+        batch.setPrimerLot(primerLot().getId());
+        batch.setQuantity(20);
+        batch.setLoadedOn(LocalDate.of(2026, 11, 7));
+        return batch;
+    }
+
+    public CartridgeBatch cartridgeBatch() {
+        return cartridgeBatchRepository.save(newCartridgeBatch());
     }
 }

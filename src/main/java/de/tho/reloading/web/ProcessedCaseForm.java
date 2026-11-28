@@ -1,6 +1,8 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.CaseStep;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -10,13 +12,17 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * Lengths are in millimeters, not in SI units; the inch fields of the form are not sent.
- * The case capacity is in grains of water.
- * Rules that span several fields (rifle if fired, die if sized, diameter if a mandrel was used) are checked
- * in {@link ProcessedCaseController}.
+ * The case capacity is a series of measurements in grains of water.
+ * A batch is in progress as long as completedOn is empty. The steps hold one entry per {@link CaseStep};
+ * a step is done if it has a date.
+ * Rules that span several fields (rifle if fired, die if sized, diameter if a mandrel was used, length if
+ * completed) are checked in {@link ProcessedCaseController}.
  */
 @Getter
 @Setter
@@ -39,15 +45,21 @@ public class ProcessedCaseForm {
 
     private UUID firedFrom;
 
-    private boolean trimmed;
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate completedOn;
 
-    @NotNull(message = "Bitte die Hülsenlänge angeben.")
+    // the cartridge batch whose fired cases make up this batch; only taken for a new batch
+    private UUID sourceBatch;
+
+    @Valid
+    private List<StepForm> steps = new ArrayList<>();
+
     @Positive(message = "Die Hülsenlänge muss größer als 0 sein.")
     private BigDecimal caseLength;
 
-    // grains of water, whatever weight unit the user prefers: that is how case capacity is given everywhere
-    @Positive(message = "Das Hülsenvolumen muss größer als 0 sein.")
-    private BigDecimal waterCapacity;
+    // series of measurements in grains of water, whatever weight unit the user prefers: that is how case capacity
+    // is given everywhere. One text field, see NumberSeries; checked in the controller.
+    private String waterCapacities;
 
     private Calibration calibrationMethod;
 

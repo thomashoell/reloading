@@ -1,0 +1,181 @@
+# a load is now the recipe only: casing, bullet, powder, charge, primer and lengths, optionally for one rifle
+# the cartridges actually loaded with it are a cartridge batch: lots, case batch, quantity and date
+# what a load does is measured in velocity series (was: shooting result); they belong to the load and a rifle,
+# and may name the cartridge batch that was shot; distance and group size are gone for now
+# user data: every row belongs to one user (owner) and is only visible to that user
+# measures are stored in SI base units: lengths in m, masses in kg, velocities in m/s, temperatures in K
+databaseChangeLog:
+  - changeSet:
+      id: 20261128-1800-split-load-and-cartridge-batch
+      author: tho
+
+      changes:
+        - createTable:
+            tableName: cartridge_batch
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: "uuidv7()"
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_cartridge_batch_owner
+                    referencedTableName: app_user
+                    referencedColumnNames: id
+              - column:
+                  name: load
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: processed_case
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: bullet_lot
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: powder_lot
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: primer_lot
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: loaded_on
+                  type: date
+                  constraints:
+                    nullable: false
+              # rifle the cartridges are for; fixed by the cases if they are sized for one rifle
+              - column:
+                  name: rifle
+                  type: uuid
+              - column:
+                  name: notes
+                  type: text
+        - addUniqueConstraint:
+            tableName: cartridge_batch
+            columnNames: id, owner
+            constraintName: uk_cartridge_batch_id_owner
+            validate: true
+        - sql:
+            comment: "the recipe names products, not lots"
+            sql: >
+              ALTER TABLE load
+                ADD COLUMN casing uuid,
+                ADD COLUMN bullet uuid,
+                ADD COLUMN powder uuid,
+                ADD COLUMN primer uuid;
+        - sql:
+            comment: "take the products from the lots the loads so far were made of"
+            sql: >
+              UPDATE load
+                SET casing = casing_lot.casing, bullet = bullet_lot.bullet,
+                    powder = powder_lot.powder, primer = primer_lot.primer
+                FROM processed_case, casing_lot, bullet_lot, powder_lot, primer_lot
+                WHERE processed_case.id = load.processed_case AND casing_lot.id = processed_case.casing_lot
+                  AND bullet_lot.id = load.bullet_lot AND powder_lot.id = load.powder_lot
+                  AND primer_lot.id = load.primer_lot;
+        - sql:
+            comment: "loads so far with the same recipe share one load: the oldest of them"
+            sql: >
+              CREATE TEMPORARY TABLE load_recipe ON COMMIT DROP AS
+                SELECT id, first_value(id) OVER (
+                    PARTITION BY owner, casing, bullet, powder, primer, powder_charge, overall_length,
+                                 base_to_ogive, rifle
+                    ORDER BY id) AS recipe
+                FROM load;
+        - sql:
+            comment: "every load so far becomes a cartridge batch and keeps its id, so references to it stay valid"
+            sql: >
+              INSERT INTO cartridge_batch
+                  (id, owner, load, processed_case, bullet_lot, powder_lot, primer_lot, quantity, loaded_on, rifle, notes)
+                SELECT load.id, load.owner, load_recipe.recipe, load.processed_case, load.bullet_lot, load.powder_lot,
+                       load.primer_lot, load.quantity, load.loaded_on, load.rifle, load.notes
+                FROM load JOIN load_recipe ON load_recipe.id = load.id;
+        - sql:
+            comment: "the referenced rows must belong to the same owner"
+            sql: >
+              ALTER TABLE cartridge_batch
+                ADD CONSTRAINT fk_cartridge_batch_load
+                  FOREIGN KEY (load, owner) REFERENCES load (id, owner),
+                ADD CONSTRAINT fk_cartridge_batch_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner),
+                ADD CONSTRAINT fk_cartridge_batch_bullet_lot
+                  FOREIGN KEY (bullet_lot, owner) REFERENCES bullet_lot (id, owner),
+                ADD CONSTRAINT fk_cartridge_batch_powder_lot
+                  FOREIGN KEY (powder_lot, owner) REFERENCES powder_lot (id, owner),
+                ADD CONSTRAINT fk_cartridge_batch_primer_lot
+                  FOREIGN KEY (primer_lot, owner) REFERENCES primer_lot (id, owner),
+                ADD CONSTRAINT fk_cartridge_batch_rifle
+                  FOREIGN KEY (rifle, owner) REFERENCES rifle (id, owner),
+                ADD CONSTRAINT ck_cartridge_batch_quantity
+                  CHECK (quantity > 0);
+        - sql:
+            comment: "a shooting result becomes a velocity series of the load; it remembers the batch that was shot"
+            sql: >
+              ALTER TABLE shooting_result RENAME TO velocity_series;
+              ALTER TABLE velocity_series RENAME COLUMN shot_on TO measured_on;
+              ALTER TABLE velocity_series ADD COLUMN cartridge_batch uuid;
+              UPDATE velocity_series SET cartridge_batch = load;
+              UPDATE velocity_series SET load = load_recipe.recipe FROM load_recipe WHERE load_recipe.id = velocity_series.load;
+              ALTER TABLE velocity_series DROP COLUMN distance, DROP COLUMN group_size;
+              ALTER TABLE velocity_series RENAME CONSTRAINT shooting_result_pkey TO velocity_series_pkey;
+              ALTER TABLE velocity_series RENAME CONSTRAINT uk_shooting_result_id_owner TO uk_velocity_series_id_owner;
+              ALTER TABLE velocity_series RENAME CONSTRAINT fk_shooting_result_owner TO fk_velocity_series_owner;
+              ALTER TABLE velocity_series RENAME CONSTRAINT fk_shooting_result_load TO fk_velocity_series_load;
+              ALTER TABLE velocity_series RENAME CONSTRAINT fk_shooting_result_rifle TO fk_velocity_series_rifle;
+              ALTER TABLE velocity_series RENAME CONSTRAINT ck_shooting_result_shot_count TO ck_velocity_series_shot_count;
+              ALTER TABLE velocity_series RENAME CONSTRAINT ck_shooting_result_velocity_mean TO ck_velocity_series_velocity_mean;
+              ALTER TABLE velocity_series RENAME CONSTRAINT ck_shooting_result_velocity_sd TO ck_velocity_series_velocity_sd;
+              ALTER TABLE velocity_series RENAME CONSTRAINT ck_shooting_result_velocity_es TO ck_velocity_series_velocity_es;
+              ALTER TABLE velocity_series RENAME CONSTRAINT ck_shooting_result_temperature TO ck_velocity_series_temperature;
+              ALTER TABLE velocity_series
+                ADD CONSTRAINT fk_velocity_series_cartridge_batch
+                  FOREIGN KEY (cartridge_batch, owner) REFERENCES cartridge_batch (id, owner)
+                  ON DELETE SET NULL (cartridge_batch);
+              ALTER TABLE shot RENAME COLUMN shooting_result TO velocity_series;
+              ALTER TABLE shot RENAME CONSTRAINT fk_shot_shooting_result TO fk_shot_velocity_series;
+        - sql:
+            comment: "fired cases are collected from a cartridge batch, not from a recipe"
+            sql: >
+              ALTER TABLE processed_case DROP CONSTRAINT fk_processed_case_source_load;
+              ALTER TABLE processed_case RENAME COLUMN source_load TO source_batch;
+              ALTER TABLE processed_case
+                ADD CONSTRAINT fk_processed_case_source_batch
+                  FOREIGN KEY (source_batch, owner) REFERENCES cartridge_batch (id, owner)
+                  ON DELETE SET NULL (source_batch);
+        - sql:
+            comment: "what is left of load is the recipe; a user has every recipe once"
+            sql: >
+              DELETE FROM load WHERE id NOT IN (SELECT recipe FROM load_recipe);
+              ALTER TABLE load
+                DROP COLUMN processed_case, DROP COLUMN bullet_lot, DROP COLUMN powder_lot, DROP COLUMN primer_lot,
+                DROP COLUMN quantity, DROP COLUMN loaded_on, DROP COLUMN notes;
+              ALTER TABLE load
+                ALTER COLUMN casing SET NOT NULL, ALTER COLUMN bullet SET NOT NULL,
+                ALTER COLUMN powder SET NOT NULL, ALTER COLUMN primer SET NOT NULL;
+              ALTER TABLE load
+                ADD CONSTRAINT fk_load_casing FOREIGN KEY (casing) REFERENCES casing (id),
+                ADD CONSTRAINT fk_load_bullet FOREIGN KEY (bullet) REFERENCES bullet (id),
+                ADD CONSTRAINT fk_load_powder FOREIGN KEY (powder) REFERENCES powder (id),
+                ADD CONSTRAINT fk_load_primer FOREIGN KEY (primer) REFERENCES primer (id),
+                ADD CONSTRAINT uk_load_recipe UNIQUE NULLS NOT DISTINCT
+                  (owner, casing, bullet, powder, primer, powder_charge, overall_length, base_to_ogive, rifle);

@@ -10,13 +10,14 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Result of shooting a {@link Load} from a rifle.
- * Measures are stored in SI base units (m, kg, s, K); conversion to grains, inches etc. is a concern of the UI.
+ * A string of shots of one {@link Load} from one rifle whose muzzle velocities were measured; the single
+ * velocities are {@link Shot}s. Mean, standard deviation and extreme spread are calculated from the shots.
+ * Measures are stored in SI base units (m, kg, s, K); conversion is a concern of the UI.
  */
 @Getter
 @Setter
 @NoArgsConstructor
-public class ShootingResult {
+public class VelocitySeries {
 
     @Id
     private UUID id;
@@ -26,9 +27,13 @@ public class ShootingResult {
 
     private UUID load;
     private UUID rifle;
-    private LocalDate shotOn;
-    // meters
-    private BigDecimal distance;
+    // the cartridges that were shot; optional
+    private UUID cartridgeBatch;
+    private LocalDate measuredOn;
+    // ambient temperature, kelvin; optional
+    private BigDecimal temperature;
+    private String notes;
+    // the following four are calculated from the shots
     private Integer shotCount;
     // meters per second
     private BigDecimal velocityMean;
@@ -36,9 +41,4 @@ public class ShootingResult {
     private BigDecimal velocitySd;
     // extreme spread, meters per second
     private BigDecimal velocityEs;
-    // meters
-    private BigDecimal groupSize;
-    // kelvin
-    private BigDecimal temperature;
-    private String notes;
 }

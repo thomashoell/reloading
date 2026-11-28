@@ -8,7 +8,7 @@
         <div>
             <span class="lb-eyebrow">Meine Daten</span>
             <h1>Ladungen</h1>
-            <p class="lb-lead">Patronen, die du mit denselben Komponenten und Maßen geladen hast. Nur du siehst sie.</p>
+            <p class="lb-lead">Deine Rezepte: Hülse, Geschoss, Pulver mit Ladung, Zündhütchen und Maße. Geladen wird daraus eine Patronencharge.</p>
         </div>
         <a class="btn btn-primary" th:href="@{/loads/new}">Ladung anlegen</a>
     </header>
@@ -22,32 +22,34 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                    <th scope="col">Datum</th>
                     <th scope="col">Geschoss</th>
                     <th scope="col">Pulver</th>
                     <th scope="col" class="text-end">Ladung</th>
                     <th scope="col">Zündhütchen</th>
                     <th scope="col">Hülse</th>
                     <th scope="col" class="text-end">Patronenlänge</th>
-                    <th scope="col" class="text-end">Anzahl</th>
                     <th scope="col">Waffe</th>
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
-                    <td class="text-nowrap" th:text="${row.loadedOn}">01.11.2026</td>
-                    <td th:text="${row.bullet}">bullet</td>
-                    <td th:text="${row.powder}">powder</td>
+                    <td th:text="${row.bullet}">x</td>
+                    <td th:text="${row.powder}">x</td>
                     <td class="text-end text-nowrap" th:text="${row.powderCharge}">42.5 gr</td>
-                    <td th:text="${row.primer}">primer</td>
-                    <td th:text="${row.casing}">casing</td>
-                    <td class="text-end text-nowrap" th:text="${row.overallLength}">71.12 mm (2.8 in)</td>
-                    <td class="text-end" th:text="${row.quantity}">20</td>
-                    <td th:text="${row.rifle}">rifle</td>
-                    <td class="text-end">
+                    <td th:text="${row.primer}">x</td>
+                    <td th:text="${row.casing}">x</td>
+                    <td class="text-end text-nowrap" th:text="${row.overallLength}">x</td>
+                    <td th:text="${row.rifle}">x</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/cartridge-batches/new(load=${row.id})}"
+                           th:attr="aria-label=|Patronen laden mit ${row.powderCharge} ${row.powder}, ${row.bullet}|">Laden</a>
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series/new(load=${row.id})}"
+                           th:attr="aria-label=|V0 messen für ${row.powderCharge} ${row.powder}, ${row.bullet}|">V0 messen</a>
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series(load=${row.id})}"
+                           th:attr="aria-label=|Messreihen zu ${row.powderCharge} ${row.powder}, ${row.bullet}|">Messreihen</a>
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/loads/{id}/edit(id=${row.id})}"
-                           th:attr="aria-label=|Ladung vom ${row.loadedOn}, ${row.powderCharge} ${row.powder} bearbeiten|">Bearbeiten</a>
+                           th:attr="aria-label=|Ladung ${row.powderCharge} ${row.powder}, ${row.bullet} bearbeiten|">Bearbeiten</a>
                     </td>
                 </tr>
                 </tbody>

@@ -6,11 +6,12 @@ import lombok.Setter;
 import org.springframework.data.annotation.Id;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * A batch of cartridges loaded with the same components and the same data.
+ * A load is a recipe: which components go into a cartridge and how. It names products, not lots; the cartridges
+ * actually loaded with it are {@link CartridgeBatch}es, what it does is measured in {@link VelocitySeries}.
+ * A user has every recipe once.
  * Measures are stored in SI base units (m, kg, s, K); conversion to grains, inches etc. is a concern of the UI.
  */
 @Getter
@@ -24,19 +25,17 @@ public class Load {
     // the app_user this row belongs to
     private UUID owner;
 
-    private UUID processedCase;
-    private UUID bulletLot;
-    private UUID powderLot;
-    private UUID primerLot;
+    // master data
+    private UUID casing;
+    private UUID bullet;
+    private UUID powder;
+    private UUID primer;
     // kilograms
     private BigDecimal powderCharge;
     // cartridge overall length (COAL), meters
     private BigDecimal overallLength;
     // cartridge base to ogive (CBTO), meters
     private BigDecimal baseToOgive;
-    private Integer quantity;
-    private LocalDate loadedOn;
-    // rifle the load is intended for
+    // rifle the load was worked up for; optional
     private UUID rifle;
-    private String notes;
 }

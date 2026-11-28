@@ -1,0 +1,61 @@
+# the case capacity of a batch is no longer one value but a series of measurements;
+# processed_case.water_capacity holds the median of the series
+# user data: every row belongs to one user (owner) and is only visible to that user
+# measures are stored in SI base units: the capacity as kilograms of water
+databaseChangeLog:
+  - changeSet:
+      id: 20261128-1500-create-case-capacity-measurement
+      author: tho
+
+      changes:
+        - createTable:
+            tableName: case_capacity_measurement
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: "uuidv7()"
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_case_capacity_measurement_owner
+                    referencedTableName: app_user
+                    referencedColumnNames: id
+              - column:
+                  name: processed_case
+                  type: uuid
+                  constraints:
+                    nullable: false
+              # position within the series, starting at 1
+              - column:
+                  name: number
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: water_capacity
+                  type: numeric
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: "the batch must belong to the same owner; its measurements go with it"
+            sql: >
+              ALTER TABLE case_capacity_measurement
+                ADD CONSTRAINT fk_case_capacity_measurement_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner) ON DELETE CASCADE,
+                ADD CONSTRAINT uk_case_capacity_measurement_number
+                  UNIQUE (processed_case, number),
+                ADD CONSTRAINT ck_case_capacity_measurement_number
+                  CHECK (number > 0),
+                ADD CONSTRAINT ck_case_capacity_measurement_water_capacity
+                  CHECK (water_capacity > 0);
+        - sql:
+            comment: "the single value entered so far becomes a series of one measurement"
+            sql: >
+              INSERT INTO case_capacity_measurement (owner, processed_case, number, water_capacity)
+                SELECT owner, id, 1, water_capacity FROM processed_case WHERE water_capacity IS NOT NULL;

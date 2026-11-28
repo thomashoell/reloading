@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Patronenchargen')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Patronenchargen</h1>
+            <p class="lb-lead">Patronen, die du in einem Gang mit einer Ladung geladen hast, mit ihren Losen. Nur du siehst sie.</p>
+        </div>
+        <a class="btn btn-primary" th:href="@{/cartridge-batches/new}">Patronencharge anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Du hast noch keine Patronencharge angelegt.</p>
+            <a class="btn btn-outline-primary" th:href="@{/cartridge-batches/new}">Erste Patronencharge anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Geladen</th>
+                    <th scope="col">Ladung</th>
+                    <th scope="col" class="text-end">Anzahl</th>
+                    <th scope="col">Lose</th>
+                    <th scope="col">Waffe</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                    <td class="text-nowrap" th:text="${row.loadedOn}">01.11.2026</td>
+                    <td th:text="${row.load}">x</td>
+                    <td class="text-end" th:text="${row.quantity}">20</td>
+                    <td th:text="${row.lots}">x</td>
+                    <td th:text="${row.rifle}">x</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series/new(batch=${row.id})}"
+                           th:attr="aria-label=|V0 messen für Patronencharge vom ${row.loadedOn}, ${row.load}|">V0 messen</a>
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/processed-cases/new(batch=${row.id})}"
+                           th:attr="aria-label=|Abgefeuerte Hülsen der Patronencharge vom ${row.loadedOn}, ${row.load} sammeln|">Hülsen sammeln</a>
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/cartridge-batches/{id}/edit(id=${row.id})}"
+                           th:attr="aria-label=|Patronencharge vom ${row.loadedOn}, ${row.load} bearbeiten|">Bearbeiten</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

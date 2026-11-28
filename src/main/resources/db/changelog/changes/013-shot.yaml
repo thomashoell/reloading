@@ -1,0 +1,63 @@
+# the single shots of a shooting result, e.g. imported from a chronograph
+# user data: every row belongs to one user (owner) and is only visible to that user
+# measures are stored in SI base units: velocities in m/s
+databaseChangeLog:
+  - changeSet:
+      id: 20261125-2100-create-shot
+      author: tho
+
+      changes:
+        - addUniqueConstraint:
+            tableName: shooting_result
+            columnNames: id, owner
+            constraintName: uk_shooting_result_id_owner
+            validate: true
+        - createTable:
+            tableName: shot
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: "uuidv7()"
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_shot_owner
+                    referencedTableName: app_user
+                    referencedColumnNames: id
+              - column:
+                  name: shooting_result
+                  type: uuid
+                  constraints:
+                    nullable: false
+              # position within the string of shots, starting at 1
+              - column:
+                  name: number
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: velocity
+                  type: numeric
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: "the result must belong to the same owner; its shots go with it"
+            sql: >
+              ALTER TABLE shot
+                ADD CONSTRAINT fk_shot_shooting_result
+                  FOREIGN KEY (shooting_result, owner) REFERENCES shooting_result (id, owner) ON DELETE CASCADE,
+                ADD CONSTRAINT uk_shot_number
+                  UNIQUE (shooting_result, number);
+        - sql:
+            sql: >
+              ALTER TABLE shot
+                ADD CONSTRAINT ck_shot_number
+                  CHECK (number > 0),
+                ADD CONSTRAINT ck_shot_velocity
+                  CHECK (velocity > 0);

@@ -18,6 +18,11 @@
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
 
+            <p class="alert alert-secondary" th:if="${sourceBatch != null}">
+                Abgefeuerte Hülsen der Patronencharge <strong th:text="${sourceBatch}">Patronencharge</strong>.
+            </p>
+            <input type="hidden" th:field="*{sourceBatch}">
+
             <h2 class="lb-eyebrow d-block mb-3">Charge</h2>
             <div class="mb-3">
                 <label for="casingLot" class="form-label">Hülsen-Los</label>
@@ -40,11 +45,37 @@
                     <div class="invalid-feedback" id="quantity-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}">Fehler</div>
                 </div>
                 <div class="col-sm-6">
-                    <label for="processedOn" class="form-label">Vorbereitet am</label>
+                    <label for="processedOn" class="form-label">Begonnen am</label>
                     <input type="date" id="processedOn" class="form-control" th:field="*{processedOn}"
                            th:classappend="${#fields.hasErrors('processedOn')} ? 'is-invalid'"
                            th:attr="aria-describedby=${#fields.hasErrors('processedOn')} ? 'processedOn-error'">
                     <div class="invalid-feedback" id="processedOn-error" th:if="${#fields.hasErrors('processedOn')}" th:errors="*{processedOn}">Fehler</div>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="completedOn" class="form-label">Fertig am <span class="lb-optional">leer = in Bearbeitung</span></label>
+                <div class="input-group has-validation">
+                    <input type="date" id="completedOn" class="form-control" th:field="*{completedOn}"
+                           th:classappend="${#fields.hasErrors('completedOn')} ? 'is-invalid'" aria-describedby="completedOn-help">
+                    <button type="button" class="btn btn-outline-secondary" data-today>Heute</button>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('completedOn')}" th:errors="*{completedOn}">Fehler</div>
+                </div>
+                <div class="form-text" id="completedOn-help">Nur fertige Chargen lassen sich laden.</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Arbeitsschritte</h2>
+            <p class="form-text mt-0 mb-3">Datum eintragen, wenn ein Schritt erledigt ist. Nicht jede Charge braucht jeden Schritt.</p>
+            <div class="row g-2 align-items-center mb-2" th:each="step, row : *{steps}">
+                <label class="col-sm-6 col-form-label" th:for="|steps${row.index}.doneOn|" th:text="${step.step.label}">Schritt</label>
+                <div class="col-sm-6">
+                    <input type="hidden" th:field="*{steps[__${row.index}__].step}">
+                    <div class="input-group">
+                        <input type="date" class="form-control" th:field="*{steps[__${row.index}__].doneOn}"
+                               th:classappend="${#fields.hasErrors('steps[' + row.index + '].doneOn')} ? 'is-invalid'">
+                        <button type="button" class="btn btn-outline-secondary" data-today
+                                th:attr="aria-label=|${step.step.label}: heute|">Heute</button>
+                    </div>
                 </div>
             </div>
 
@@ -71,11 +102,11 @@
                     <div class="invalid-feedback" id="firedFrom-error" th:if="${#fields.hasErrors('firedFrom')}" th:errors="*{firedFrom}">Fehler</div>
                 </div>
             </div>
-            <div class="form-text mb-3" id="timesFired-help">Neue Hülsen: 0 mal, keine Waffe. Ab dem ersten Schuss ist die Waffe Pflicht.</div>
+            <div class="form-text mb-3" id="timesFired-help">Neue Hülsen: 0 mal, keine Waffe. Ab dem ersten Schuss ist die Waffe Pflicht, ebenso für teilkalibrierte Hülsen.</div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Maße</h2>
             <fieldset class="mb-3" data-length-pair>
-                <legend class="form-label">Hülsenlänge</legend>
+                <legend class="form-label">Hülsenlänge <span class="lb-optional">Pflicht, wenn fertig</span></legend>
                 <div class="row g-2">
                     <div class="col-sm-6">
                         <div class="input-group has-validation">
@@ -97,19 +128,21 @@
                 </div>
                 <div class="form-text" id="caseLength-help">Millimeter oder Zoll eingeben, das andere Feld rechnet mit.</div>
             </fieldset>
-            <div class="form-check mb-3">
-                <input type="checkbox" id="trimmed" class="form-check-input" th:field="*{trimmed}">
-                <label for="trimmed" class="form-check-label">Auf diese Länge getrimmt</label>
-            </div>
             <div class="mb-3">
-                <label for="waterCapacity" class="form-label">Hülsenvolumen <span class="lb-optional">optional</span></label>
-                <div class="input-group has-validation">
-                    <input type="number" step="any" min="0" inputmode="decimal" id="waterCapacity" class="form-control" th:field="*{waterCapacity}"
-                           th:classappend="${#fields.hasErrors('waterCapacity')} ? 'is-invalid'" aria-describedby="waterCapacity-help">
-                    <span class="input-group-text">gr H₂O</span>
-                    <div class="invalid-feedback" th:if="${#fields.hasErrors('waterCapacity')}" th:errors="*{waterCapacity}">Fehler</div>
+                <label for="waterCapacities" class="form-label">Hülsenvolumen <span class="lb-optional">optional</span></label>
+                <textarea id="waterCapacities" class="form-control" rows="4" autocomplete="off" spellcheck="false"
+                          th:field="*{waterCapacities}"
+                          th:classappend="${#fields.hasErrors('waterCapacities')} ? 'is-invalid'"
+                          aria-describedby="waterCapacities-median waterCapacities-help"></textarea>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('waterCapacities')}" th:errors="*{waterCapacities}">Fehler</div>
+                <div class="mt-1" id="waterCapacities-median">
+                    <strong th:if="${capacityMedian != null}" th:text="${capacityMedian}">52.5 gr H₂O (Median aus 5 Messungen)</strong>
                 </div>
-                <div class="form-text" id="waterCapacity-help">Gewicht des Wassers, das eine abgefeuerte Hülse bis zum Rand fasst, in Grain.</div>
+                <div class="form-text" id="waterCapacities-help">
+                    Messreihe in Grain Wasser, ein Wert je Zeile oder mit Leerzeichen getrennt. Jeder Wert ist das Gewicht
+                    des Wassers, das eine abgefeuerte Hülse bis zum Rand fasst. Als Hülsenvolumen der Charge gilt der Median,
+                    berechnet beim Speichern.
+                </div>
             </div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Kalibrierung</h2>
@@ -178,5 +211,6 @@
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/length-pair.js}" defer></script>
+<script th:src="@{/js/today.js}" defer></script>
 </body>
 </html>
