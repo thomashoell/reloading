@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<!--
+  Error pages are rendered outside the controllers of the application: there is no user and no navigation in the
+  model, so the page only uses what it brings itself. Nothing of the failure itself is shown, only the status.
+-->
+<head th:replace="~{fragments/layout :: head('Datei zu groß')}"></head>
+<body>
+<main class="container py-5" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow" th:text="|Fehler ${status}|">Fehler</span>
+        <h1>Datei zu groß</h1>
+        <p class="lb-lead">Die Datei ist zu groß. Eine Schussliste aus dem Garmin Xero hat nur wenige Kilobyte.</p>
+    </header>
+    <a class="btn btn-primary" th:href="@{/}">Zur Startseite</a>
+</main>
+</body>
+</html>

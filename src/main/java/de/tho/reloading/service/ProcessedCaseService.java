@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -52,10 +53,13 @@ public class ProcessedCaseService {
         return steps;
     }
 
-    /** The steps of all batches of a user: batch id to its steps. */
-    public Map<UUID, Map<CaseStep, LocalDate>> steps(UUID owner) {
+    /** The steps of these batches of a user: batch id to its steps. Batches without steps are left out. */
+    public Map<UUID, Map<CaseStep, LocalDate>> steps(UUID owner, Collection<UUID> processedCases) {
         Map<UUID, Map<CaseStep, LocalDate>> steps = new HashMap<>();
-        List<ProcessedCaseStep> all = stepRepository.findByOwner(owner);
+        if (processedCases.isEmpty()) {
+            return steps;
+        }
+        List<ProcessedCaseStep> all = stepRepository.findByOwnerAndProcessedCaseIn(owner, processedCases);
         all.forEach(step -> steps.computeIfAbsent(step.getProcessedCase(), id -> new EnumMap<>(CaseStep.class))
                 .put(step.getStep(), step.getDoneOn()));
         return steps;

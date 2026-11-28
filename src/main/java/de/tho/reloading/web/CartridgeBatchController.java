@@ -176,10 +176,11 @@ public class CartridgeBatchController {
     public String saveNew(@Valid @ModelAttribute("form") CartridgeBatchForm form, BindingResult result, Model model,
                           RedirectAttributes redirect) {
         AppUser user = currentUser.get();
-        // without a load of the user there is nothing to show a form for
+        // without a load of the user there is nothing to show a form for; a load of somebody else is
+        // "not found", like everything else that belongs to another user
         Load recipe = form.getLoad() == null ? null : loadRepository.findByIdAndOwner(form.getLoad(), user.getId()).orElse(null);
         if (recipe == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return save(new CartridgeBatch(), null, recipe, user, form, result, model, redirect);
     }

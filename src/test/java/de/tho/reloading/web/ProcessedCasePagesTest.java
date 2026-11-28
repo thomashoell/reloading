@@ -683,4 +683,52 @@ class ProcessedCasePagesTest {
         assertThat(only(owner).getWaterCapacity()).isNull();
         assertThat(service.capacities(owner, id)).isEmpty();
     }
+
+    @Test
+    void shouldPageInTheDatabaseNewestFirstAlsoWithAFilter() throws Exception {
+        UUID owner = register("paging-batch-user");
+        UUID lot = casingLot(owner, "PAGE-1");
+        // 22 batches begun on 22 days; the ones of even days are completed
+        for (int day = 1; day <= 22; day++) {
+            ProcessedCase batch = new ProcessedCase();
+            batch.setOwner(owner);
+            batch.setCasingLot(lot);
+            batch.setQuantity(10);
+            batch.setProcessedOn(LocalDate.of(2026, 1, day));
+            batch.setCompletedOn(day % 2 == 0 ? LocalDate.of(2026, 1, day) : null);
+            batch.setTimesFired(0);
+            batch.setCaseLength(new BigDecimal("0.04851"));
+            service.save(batch, day == 1 ? Map.of(CaseStep.CLEAN, LocalDate.of(2026, 1, 1)) : Map.of(), List.of());
+        }
+
+        String first = mvc.perform(get("/processed-cases").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 1–20 von 22")))
+                .andExpect(content().string(containsString("href=\"/processed-cases?page=2\"")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(first).contains("<td class=\"text-nowrap\">22.01.2026</td>", "<td class=\"text-nowrap\">03.01.2026</td>")
+                .doesNotContain("<td class=\"text-nowrap\">02.01.2026</td>", "<td class=\"text-nowrap\">01.01.2026</td>");
+        assertThat(first.indexOf("<td class=\"text-nowrap\">22.01.2026</td>"))
+                .isLessThan(first.indexOf("<td class=\"text-nowrap\">21.01.2026</td>"));
+
+        // the second page has the oldest two, with the step of the very first batch
+        mvc.perform(get("/processed-cases").param("page", "2").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 21–22 von 22")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">01.01.2026</td>")))
+                .andExpect(content().string(containsString(">Reinigen am 01.01.2026</div>")));
+
+        // the filter counts and pages on its own, and stays in the links
+        mvc.perform(get("/processed-cases").param("status", "open").param("size", "5").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 1–5 von 11")))
+                .andExpect(content().string(containsString("href=\"/processed-cases?page=2&amp;size=5&amp;status=open\"")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">21.01.2026</td>")))
+                .andExpect(content().string(not(containsString("<td class=\"text-nowrap\">22.01.2026</td>"))));
+        mvc.perform(get("/processed-cases").param("status", "done").param("size", "5").param("page", "3")
+                        .with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 11–11 von 11")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">02.01.2026</td>")));
+    }
 }
