@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${caliber.name})}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Stammdaten · Kaliber</span>
+        <h1 th:text="${caliber.name}">6.5 Creedmoor</h1>
+        <p class="lb-lead" th:unless="${caliber.aliases.empty}">
+            Auch: <span th:text="${#strings.listJoin(caliber.aliases, ', ')}">6.5 CM</span>
+        </p>
+    </header>
+    <div class="lb-card">
+        <p th:if="${caliber.facts.empty}" class="lb-empty">Zu diesem Kaliber sind keine Werte hinterlegt.</p>
+        <dl th:unless="${caliber.facts.empty}" class="lb-facts">
+            <th:block th:each="fact : ${caliber.facts}">
+                <dt th:text="${fact.label}">Hülsenlänge</dt>
+                <dd><span th:text="${fact.value}">48.77 mm</span>
+                    <small th:if="${fact.note != null}" class="lb-facts-note" th:text="${fact.note}">geschätzt</small></dd>
+            </th:block>
+        </dl>
+    </div>
+    <p class="lb-source" th:unless="${caliber.facts.empty}">
+        Quelle: tireur.org, Maße und Gasdrücke nach den Tabellen der C.I.P. Angaben ohne Gewähr,
+        sie ersetzen keine Ladedaten.
+    </p>
+    <p><a class="btn btn-link ps-0" th:href="@{/calibers}">Zurück zur Liste</a></p>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

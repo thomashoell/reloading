@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Kaliber')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Stammdaten</span>
+        <h1>Kaliber</h1>
+        <p class="lb-lead">Stammdaten sind fest vorgegeben. Fehlt ein Eintrag, kommt er mit einer neuen Version der Anwendung.</p>
+    </header>
+    <div class="lb-card lb-toolbar">
+        <form method="get" th:action="@{/calibers}" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label for="q" class="form-label">Name enthält</label>
+                <input type="search" id="q" name="q" class="form-control" th:value="${q}">
+            </div>
+            <div class="col-auto">
+                <label for="category" class="form-label">Art</label>
+                <select id="category" name="category" class="form-select">
+                    <option value="">Alle</option>
+                    <option th:each="option : ${categories}" th:value="${option.name()}" th:text="${option.label}"
+                            th:selected="${option == selectedCategory}">Büchse</option>
+                </select>
+            </div>
+            <div th:replace="~{fragments/layout :: pagesize(${page})}"></div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">Filtern</button>
+                <a class="btn btn-link" th:href="@{/calibers}">Zurücksetzen</a>
+            </div>
+        </form>
+    </div>
+    <div class="lb-card lb-tablecard">
+        <p th:if="${page.empty}" class="lb-empty">Keine Einträge gefunden.</p>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Art</th>
+                <th scope="col">Geschoss-Ø</th>
+                <th scope="col">Hülsenlänge</th>
+                <th scope="col">P<sub>max</sub></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                <td><a th:href="@{/calibers/{id}(id=${row.id})}" th:text="${row.name}">name</a></td>
+                <td th:text="${row.category}">category</td>
+                <td th:text="${row.bulletDiameter}">diameter</td>
+                <td th:text="${row.caseLength}">length</td>
+                <td th:text="${row.maxPressure}">pressure</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>
