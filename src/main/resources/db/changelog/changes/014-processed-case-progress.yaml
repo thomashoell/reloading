@@ -1,0 +1,90 @@
+# case batches are no longer prepared in one go: a batch is in progress until it is completed,
+# and every working step that was done is recorded with its date
+# a batch can be made of the fired cases of a load (source_load)
+# user data: every row belongs to one user (owner) and is only visible to that user
+databaseChangeLog:
+  - changeSet:
+      id: 20261128-1000-processed-case-progress
+      author: tho
+
+      changes:
+        - addColumn:
+            tableName: processed_case
+            columns:
+              # null while the batch is in progress
+              - column:
+                  name: completed_on
+                  type: date
+              # the load whose fired cases make up this batch, if any
+              - column:
+                  name: source_load
+                  type: uuid
+        - sql:
+            comment: "the batches so far were entered when they were ready"
+            sql: "UPDATE processed_case SET completed_on = processed_on;"
+        - sql:
+            comment: "the length is not known before the cases are trimmed or measured"
+            sql: "ALTER TABLE processed_case ALTER COLUMN case_length DROP NOT NULL;"
+        - sql:
+            comment: "the load must belong to the same owner; deleting it keeps the batch"
+            sql: >
+              ALTER TABLE processed_case
+                ADD CONSTRAINT fk_processed_case_source_load
+                  FOREIGN KEY (source_load, owner) REFERENCES load (id, owner) ON DELETE SET NULL (source_load),
+                ADD CONSTRAINT ck_processed_case_completed_on
+                  CHECK (completed_on >= processed_on),
+                ADD CONSTRAINT ck_processed_case_completed_case_length
+                  CHECK (completed_on IS NULL OR case_length IS NOT NULL);
+        - sql:
+            sql: >
+              CREATE TYPE case_step AS ENUM
+                ('DEPRIME', 'CLEAN', 'ANNEAL', 'SIZE', 'TRIM', 'CHAMFER', 'PRIMER_POCKET');
+        - sql:
+            comment: "Spring Data JDBC binds enums as varchar; let PostgreSQL cast them to the native enum type"
+            sql: "CREATE CAST (varchar AS case_step) WITH INOUT AS IMPLICIT;"
+        - createTable:
+            tableName: processed_case_step
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: "uuidv7()"
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: owner
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_processed_case_step_owner
+                    referencedTableName: app_user
+                    referencedColumnNames: id
+              - column:
+                  name: processed_case
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: step
+                  type: case_step
+                  constraints:
+                    nullable: false
+              - column:
+                  name: done_on
+                  type: date
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: "the batch must belong to the same owner; its steps go with it; a step is done once per batch"
+            sql: >
+              ALTER TABLE processed_case_step
+                ADD CONSTRAINT fk_processed_case_step_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner) ON DELETE CASCADE,
+                ADD CONSTRAINT uk_processed_case_step
+                  UNIQUE (processed_case, step);
+        - sql:
+            comment: "is_trimmed now follows the step TRIM; keep what was entered so far"
+            sql: >
+              INSERT INTO processed_case_step (owner, processed_case, step, done_on)
+                SELECT owner, id, 'TRIM', processed_on FROM processed_case WHERE is_trimmed;

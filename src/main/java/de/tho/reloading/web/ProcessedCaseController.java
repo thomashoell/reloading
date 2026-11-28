@@ -2,15 +2,20 @@ package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.CasingLot;
+import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.ProcessedCase;
-import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.service.ProcessedCaseService;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.utility.LengthUnit;
+import de.tho.reloading.utility.Median;
+import de.tho.reloading.utility.NumberSeries;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -28,9 +33,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,11 +48,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * User data: a batch of cases of one lot that were prepared the same way. A user only sees and changes their own
- * batches, and a batch can only point to a casing lot and a rifle of the same user; the ids from the form are
- * looked up with the owner, and the database enforces it again with its foreign keys.
+ * User data: a batch of cases of one lot that are prepared the same way. A user only sees and changes their own
+ * batches, and a batch can only point to a casing lot, a rifle and a cartridge batch of the same user; the ids from the form
+ * are looked up with the owner, and the database enforces it again with its foreign keys.
+ * <p>
+ * Preparing cases takes several sittings. A batch is in progress until it gets a day of completion; until then
+ * the working steps done so far are ticked off with their dates. Only completed batches can be loaded.
+ * A batch can be started from a cartridge batch: those are its fired cases, collected for the next round.
+ * Cases that are not sized over their full length belong to the rifle they were fired from, so they need one.
+ * <p>
  * The database stores SI units. The form always sends millimeters (see static/js/length-pair.js) and the case
- * capacity in grains of water.
+ * capacity as a series of measurements in grains of water; the capacity of the batch is their median.
  */
 @Slf4j
 @Controller
@@ -53,35 +67,52 @@ public class ProcessedCaseController {
 
     private static final String PATH = "/processed-cases";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // values of the filter of the list
+    private static final String OPEN = "open";
+    private static final String DONE = "done";
+    // more water than the biggest case holds, in grains
+    private static final BigDecimal MAX_CAPACITY_GRAINS = new BigDecimal("1000");
 
     private final ProcessedCaseRepository repository;
+    private final ProcessedCaseService service;
     private final CasingLotRepository casingLotRepository;
     private final CasingRepository casingRepository;
     private final RifleRepository rifleRepository;
+    private final CartridgeBatchRepository batchRepository;
     private final MasterDataLookup lookup;
+    private final UserDataLookup userData;
     private final CurrentUser currentUser;
 
-    public ProcessedCaseController(ProcessedCaseRepository repository, CasingLotRepository casingLotRepository,
-                                   CasingRepository casingRepository, RifleRepository rifleRepository,
-                                   MasterDataLookup lookup, CurrentUser currentUser) {
+    public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
+                                   CasingLotRepository casingLotRepository, CasingRepository casingRepository,
+                                   RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
+                                   MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
         this.repository = repository;
+        this.service = service;
         this.casingLotRepository = casingLotRepository;
         this.casingRepository = casingRepository;
         this.rifleRepository = rifleRepository;
+        this.batchRepository = batchRepository;
         this.lookup = lookup;
+        this.userData = userData;
         this.currentUser = currentUser;
     }
 
+    /** @param status "open" for batches in progress, "done" for completed ones, anything else for all */
     @GetMapping
-    public String list(@RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) String status,
+                       @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
         AppUser user = currentUser.get();
+        String filter = OPEN.equals(status) || DONE.equals(status) ? status : null;
         Map<UUID, String> casings = casingNames();
         Map<UUID, CasingLot> lots = casingLotRepository.findByOwner(user.getId()).stream()
                 .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
-        Map<UUID, String> rifles = rifleOptions(user);
+        Map<UUID, String> rifles = userData.rifles(user);
+        Map<UUID, Map<CaseStep, LocalDate>> steps = service.steps(user.getId());
         List<ProcessedCaseRow> rows = repository.findByOwner(user.getId()).stream()
+                .filter(batch -> filter == null || OPEN.equals(filter) == (batch.getCompletedOn() == null))
                 // newest first; the id is a UUIDv7 and so keeps the order of creation within a day
                 .sorted(Comparator.comparing(ProcessedCase::getProcessedOn)
                         .thenComparing(ProcessedCase::getId).reversed())
@@ -97,18 +128,46 @@ public class ProcessedCaseController {
                             batch.getFiredFrom() == null ? "" : rifles.get(batch.getFiredFrom()),
                             LengthUnit.formatMillimetersAndInches(batch.getCaseLength(), 3),
                             Boolean.TRUE.equals(batch.getTrimmed()),
-                            batch.getCalibrationMethod() == null ? "" : batch.getCalibrationMethod().getLabel());
+                            batch.getCalibrationMethod() == null ? "" : batch.getCalibrationMethod().getLabel(),
+                            batch.getCompletedOn() != null,
+                            batch.getCompletedOn() == null ? "" : DATE.format(batch.getCompletedOn()),
+                            lastStep(steps.getOrDefault(batch.getId(), Map.of())));
                 })
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Map.of()));
+        Map<String, Object> filters = new HashMap<>();
+        filters.put("status", filter);
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("status", filter);
         return "processed-cases/list";
     }
 
+    /**
+     * @param batch optional: the cartridge batch whose fired cases are collected. The new case batch starts with
+     *              its casing lot, its number of cartridges, its rifle, one more firing and the case capacity of
+     *              the case batch before.
+     */
     @GetMapping("/new")
-    public String create(Model model) {
+    public String create(@RequestParam(required = false) UUID batch, Model model) {
+        AppUser user = currentUser.get();
         ProcessedCaseForm form = new ProcessedCaseForm();
         form.setProcessedOn(LocalDate.now());
-        return form(form, null, currentUser.get(), model);
+        if (batch != null) {
+            // an id of another user is ignored
+            batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(fired ->
+                    repository.findByIdAndOwner(fired.getProcessedCase(), user.getId()).ifPresent(before -> {
+                        form.setSourceBatch(fired.getId());
+                        form.setCasingLot(before.getCasingLot());
+                        form.setQuantity(fired.getQuantity());
+                        form.setTimesFired(before.getTimesFired() + 1);
+                        form.setFiredFrom(fired.getRifle());
+                        // same cases, so the capacity of the batch before is a good start: its median becomes
+                        // the first measurement of the new batch, and it can be changed
+                        if (before.getWaterCapacity() != null) {
+                            form.setWaterCapacities(grains(List.of(before.getWaterCapacity())));
+                        }
+                    }));
+        }
+        return form(form, null, Map.of(), user, model);
     }
 
     @GetMapping("/{id}/edit")
@@ -119,17 +178,18 @@ public class ProcessedCaseController {
         form.setCasingLot(batch.getCasingLot());
         form.setQuantity(batch.getQuantity());
         form.setProcessedOn(batch.getProcessedOn());
+        form.setCompletedOn(batch.getCompletedOn());
+        form.setSourceBatch(batch.getSourceBatch());
         form.setTimesFired(batch.getTimesFired());
         form.setFiredFrom(batch.getFiredFrom());
-        form.setTrimmed(Boolean.TRUE.equals(batch.getTrimmed()));
         form.setCaseLength(LengthUnit.MILLIMETER.fromSi(batch.getCaseLength()));
-        form.setWaterCapacity(WeightUnit.GRAIN.fromSi(batch.getWaterCapacity()));
+        form.setWaterCapacities(grains(service.capacities(user.getId(), id)));
         form.setCalibrationMethod(batch.getCalibrationMethod());
         form.setCalibrationDie(batch.getCalibrationDie());
         form.setBushing(batch.getBushing());
         form.setMandrelUsed(Boolean.TRUE.equals(batch.getMandrelUsed()));
         form.setMandrelDiameter(LengthUnit.MILLIMETER.fromSi(batch.getMandrelDiameter()));
-        return form(form, id, user, model);
+        return form(form, id, service.steps(user.getId(), id), user, model);
     }
 
     @PostMapping
@@ -160,18 +220,23 @@ public class ProcessedCaseController {
 
     private String save(ProcessedCase batch, UUID id, AppUser user, ProcessedCaseForm form, BindingResult result,
                         Model model, RedirectAttributes redirect) {
-        validate(form, user, result);
+        Map<CaseStep, LocalDate> steps = steps(form);
+        List<BigDecimal> capacities = capacities(form, result);
+        validate(form, id, user, result);
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
             batch.setOwner(user.getId());
             batch.setCasingLot(form.getCasingLot());
             batch.setQuantity(form.getQuantity());
             batch.setProcessedOn(form.getProcessedOn());
+            batch.setCompletedOn(form.getCompletedOn());
+            if (id == null) {
+                // where the cases came from is fixed once the batch exists
+                batch.setSourceBatch(form.getSourceBatch());
+            }
             batch.setTimesFired(form.getTimesFired());
             batch.setFiredFrom(form.getFiredFrom());
-            batch.setTrimmed(form.isTrimmed());
             batch.setCaseLength(LengthUnit.MILLIMETER.toSi(form.getCaseLength()));
-            batch.setWaterCapacity(WeightUnit.GRAIN.toSi(form.getWaterCapacity()));
             batch.setCalibrationMethod(form.getCalibrationMethod());
             batch.setCalibrationDie(blankToNull(form.getCalibrationDie()));
             batch.setBushing(blankToNull(form.getBushing()));
@@ -179,8 +244,11 @@ public class ProcessedCaseController {
             // no mandrel, no diameter
             batch.setMandrelDiameter(form.isMandrelUsed() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
             try {
-                repository.save(batch);
-                redirect.addFlashAttribute("success", "Die Hülsencharge wurde gespeichert.");
+                // the capacity of the batch is set from the measurements
+                service.save(batch, steps, capacities);
+                redirect.addFlashAttribute("success", form.getCompletedOn() == null
+                        ? "Die Hülsencharge wurde gespeichert. Sie ist in Bearbeitung."
+                        : "Die Hülsencharge wurde gespeichert. Sie ist fertig.");
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -188,18 +256,31 @@ public class ProcessedCaseController {
                 result.reject("invalid", "Die Hülsencharge konnte nicht gespeichert werden. Bitte die Angaben prüfen.");
             }
         }
-        return form(form, id, user, model);
+        return form(form, id, steps, user, model);
     }
 
-    /** Rules that need more than one field, and the check that lot and rifle belong to the user. */
-    private void validate(ProcessedCaseForm form, AppUser user, BindingResult result) {
-        if (form.getCasingLot() != null
-                && casingLotRepository.findByIdAndOwner(form.getCasingLot(), user.getId()).isEmpty()) {
+    /**
+     * Rules that need more than one field, and the check that lot, rifle and cartridge batch belong to the user.
+     *
+     * @param id null for a new batch
+     */
+    private void validate(ProcessedCaseForm form, UUID id, AppUser user, BindingResult result) {
+        UUID owner = user.getId();
+        if (form.getCasingLot() != null && casingLotRepository.findByIdAndOwner(form.getCasingLot(), owner).isEmpty()) {
             result.rejectValue("casingLot", "unknown", "Bitte ein Hülsen-Los aus der Liste wählen.");
         }
-        if (form.getFiredFrom() != null
-                && rifleRepository.findByIdAndOwner(form.getFiredFrom(), user.getId()).isEmpty()) {
+        if (form.getFiredFrom() != null && rifleRepository.findByIdAndOwner(form.getFiredFrom(), owner).isEmpty()) {
             result.rejectValue("firedFrom", "unknown", "Bitte eine Waffe aus der Liste wählen.");
+        }
+        if (id == null && form.getSourceBatch() != null
+                && batchRepository.findByIdAndOwner(form.getSourceBatch(), owner).isEmpty()) {
+            result.reject("unknownBatch", "Die Patronencharge, aus der die Hülsen stammen sollen, gibt es nicht.");
+        }
+        // cases that are not sized over their full length fit one chamber only
+        if (form.getCalibrationMethod() != null && form.getCalibrationMethod() != Calibration.FULL
+                && form.getFiredFrom() == null) {
+            result.rejectValue("firedFrom", "requiredForSizing",
+                    "Teilkalibrierte Hülsen gehören zu einer Waffe. Bitte die Waffe wählen.");
         }
         if (form.getTimesFired() != null && form.getTimesFired() > 0 && form.getFiredFrom() == null) {
             result.rejectValue("firedFrom", "required",
@@ -211,17 +292,113 @@ public class ProcessedCaseController {
         if (form.isMandrelUsed() && form.getMandrelDiameter() == null) {
             result.rejectValue("mandrelDiameter", "required", "Bitte den Durchmesser des Dorns angeben.");
         }
+        if (id != null && form.getCompletedOn() == null
+                && !batchRepository.findByOwnerAndProcessedCase(owner, id).isEmpty()) {
+            result.rejectValue("completedOn", "loaded", "Die Charge ist schon geladen und bleibt fertig.");
+        }
+        if (form.getCompletedOn() != null) {
+            if (form.getCaseLength() == null) {
+                result.rejectValue("caseLength", "required", "Eine fertige Charge braucht die Hülsenlänge.");
+            }
+            if (form.getProcessedOn() != null && form.getCompletedOn().isBefore(form.getProcessedOn())) {
+                result.rejectValue("completedOn", "tooEarly", "Fertig kann die Charge erst ab dem Beginn sein.");
+            }
+        }
     }
 
-    /** @param id null for a new batch */
-    private String form(ProcessedCaseForm form, UUID id, AppUser user, Model model) {
+    /**
+     * The measurements of the case capacity from the text field, in kilograms of water.
+     * What can't be read is reported on the field; then the result is empty.
+     */
+    private static List<BigDecimal> capacities(ProcessedCaseForm form, BindingResult result) {
+        List<BigDecimal> grains;
+        try {
+            grains = NumberSeries.parse(form.getWaterCapacities());
+        } catch (IllegalArgumentException e) {
+            result.rejectValue("waterCapacities", "invalid", e.getMessage().isEmpty()
+                    ? "Das sind zu viele Messwerte. Höchstens " + NumberSeries.MAX_VALUES + "."
+                    : "Kein Messwert: " + e.getMessage() + ". Zahlen mit Leerzeichen oder Zeilenumbruch trennen.");
+            return List.of();
+        }
+        if (grains.stream().anyMatch(value -> value.signum() <= 0 || value.compareTo(MAX_CAPACITY_GRAINS) > 0)) {
+            result.rejectValue("waterCapacities", "range",
+                    "Jeder Messwert muss größer als 0 und höchstens " + MAX_CAPACITY_GRAINS + " gr sein.");
+            return List.of();
+        }
+        return grains.stream().map(WeightUnit.GRAIN::toSi).toList();
+    }
+
+    /** Kilograms of water to the text of the field: grains, one measurement per line. */
+    private static String grains(List<BigDecimal> capacities) {
+        return NumberSeries.format(capacities.stream().map(WeightUnit.GRAIN::fromSi).toList());
+    }
+
+    /** The steps of the form that have a date. Entries without a step, e.g. from a tampered request, are dropped. */
+    private static Map<CaseStep, LocalDate> steps(ProcessedCaseForm form) {
+        Map<CaseStep, LocalDate> steps = new EnumMap<>(CaseStep.class);
+        for (StepForm step : form.getSteps()) {
+            if (step != null && step.getStep() != null && step.getDoneOn() != null) {
+                steps.put(step.getStep(), step.getDoneOn());
+            }
+        }
+        return steps;
+    }
+
+    /**
+     * @param id    null for a new batch
+     * @param steps the steps that are done; the form gets one entry per step, in working order
+     */
+    private String form(ProcessedCaseForm form, UUID id, Map<CaseStep, LocalDate> steps, AppUser user, Model model) {
+        List<StepForm> all = new ArrayList<>();
+        for (CaseStep step : CaseStep.values()) {
+            all.add(new StepForm(step, steps.get(step)));
+        }
+        form.setSteps(all);
+
         model.addAttribute("form", form);
         model.addAttribute("lotGroups", lotGroups(user));
-        model.addAttribute("rifles", rifleOptions(user));
+        model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("calibrationMethods", Calibration.values());
+        model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
+        model.addAttribute("capacityMedian", capacityMedian(form.getWaterCapacities()));
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         return "processed-cases/form";
+    }
+
+    /**
+     * The median of the measurements in the text field, e.g. "52.5 gr H₂O (Median aus 5 Messungen)";
+     * null if there are none or they can't be read.
+     */
+    private static String capacityMedian(String text) {
+        try {
+            List<BigDecimal> grains = NumberSeries.parse(text);
+            if (grains.isEmpty()) {
+                return null;
+            }
+            return Median.of(grains).toPlainString() + " gr H₂O (Median aus " + grains.size()
+                    + (grains.size() == 1 ? " Messung)" : " Messungen)");
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** What the cartridge batch the cases come from is called, e.g. "01.11.2026, 20 Stück, 42.5 gr ..."; null if there is none. */
+    private String sourceBatch(UUID id, AppUser user) {
+        if (id == null) {
+            return null;
+        }
+        return batchRepository.findByIdAndOwner(id, user.getId())
+                .map(batch -> userData.batches(user, List.of(batch)).get(batch.getId()))
+                .orElse(null);
+    }
+
+    /** What was done last, e.g. "Glühen am 12.11.2026"; of steps done on the same day the later one in working order. */
+    private static String lastStep(Map<CaseStep, LocalDate> steps) {
+        return steps.entrySet().stream()
+                .max(Map.Entry.<CaseStep, LocalDate>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(last -> last.getKey().getLabel() + " am " + DATE.format(last.getValue()))
+                .orElse("");
     }
 
     /** The casing lots of the user for the select box: casing ("Lapua 6.5 Creedmoor") to its lots. */
@@ -232,17 +409,6 @@ public class ProcessedCaseController {
                 .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(ProductOption::label, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.groupingBy(ProductOption::group, LinkedHashMap::new, Collectors.toList()));
-    }
-
-    /** The rifles of the user sorted by name: id to "name (caliber)". */
-    private Map<UUID, String> rifleOptions(AppUser user) {
-        Map<UUID, String> calibers = lookup.caliberNames();
-        Map<UUID, String> options = new LinkedHashMap<>();
-        rifleRepository.findByOwner(user.getId()).stream()
-                .sorted(Comparator.comparing(Rifle::getName, String.CASE_INSENSITIVE_ORDER))
-                .forEach(rifle -> options.put(rifle.getId(),
-                        rifle.getName() + " (" + calibers.get(rifle.getCaliber()) + ")"));
-        return options;
     }
 
     /** Casing id to "manufacturer caliber". */

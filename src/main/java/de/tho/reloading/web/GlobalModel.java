@@ -46,7 +46,8 @@ public class GlobalModel {
             return "settings";
         }
         if (path.startsWith("/rifles") || path.contains("-lots") || path.startsWith("/processed-cases")
-                || path.startsWith("/loads")) {
+                || path.startsWith("/loads") || path.startsWith("/cartridge-batches")
+                || path.startsWith("/velocity-series")) {
             return "mydata";
         }
         return MASTER_DATA_PATHS.stream().anyMatch(path::startsWith) ? "masterdata" : "";

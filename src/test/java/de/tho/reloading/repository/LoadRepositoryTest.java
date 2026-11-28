@@ -38,49 +38,44 @@ public class LoadRepositoryTest {
     private LoadRepository sut;
 
     @Test
-    void shouldSaveAndFindByProcessedCase() {
+    void shouldSaveAndFindRecipe() {
         Rifle rifle = data.rifle();
         Load load = data.newLoad();
         load.setBaseToOgive(new BigDecimal("0.0561"));
         load.setRifle(rifle.getId());
-        load.setNotes("ladder test, step 3");
 
         sut.save(load);
 
-        List<Load> found = sut.findByOwnerAndProcessedCase(load.getOwner(), load.getProcessedCase());
-
+        List<Load> found = sut.findByOwnerAndRifle(load.getOwner(), rifle.getId());
         assertThat(found).hasSize(1);
         Load actual = found.getFirst();
         assertThat(actual.getId()).isNotNull();
-        assertThat(actual.getBulletLot()).isEqualTo(load.getBulletLot());
-        assertThat(actual.getPowderLot()).isEqualTo(load.getPowderLot());
-        assertThat(actual.getPrimerLot()).isEqualTo(load.getPrimerLot());
+        assertThat(actual.getCasing()).isEqualTo(load.getCasing());
+        assertThat(actual.getBullet()).isEqualTo(load.getBullet());
+        assertThat(actual.getPowder()).isEqualTo(load.getPowder());
+        assertThat(actual.getPrimer()).isEqualTo(load.getPrimer());
         assertThat(actual.getPowderCharge()).isEqualByComparingTo(TestData.POWDER_CHARGE);
         assertThat(actual.getOverallLength()).isEqualByComparingTo(TestData.OVERALL_LENGTH);
         assertThat(actual.getBaseToOgive()).isEqualByComparingTo("0.0561");
-        assertThat(actual.getQuantity()).isEqualTo(20);
-        assertThat(actual.getLoadedOn()).isEqualTo(LocalDate.of(2026, 11, 7));
-        assertThat(actual.getRifle()).isEqualTo(rifle.getId());
-        assertThat(actual.getNotes()).isEqualTo("ladder test, step 3");
+        assertThat(sut.findByOwnerAndIdIn(load.getOwner(), List.of(actual.getId()))).hasSize(1);
     }
 
     @Test
-    void shouldFindByComponentLots() {
-        Load load = data.load();
+    void shouldHaveEveryRecipeOncePerUser() {
+        data.load();
 
-        assertThat(sut.findByOwnerAndBulletLot(load.getOwner(), load.getBulletLot())).hasSize(1);
-        assertThat(sut.findByOwnerAndPowderLot(load.getOwner(), load.getPowderLot())).hasSize(1);
-        assertThat(sut.findByOwnerAndPrimerLot(load.getOwner(), load.getPrimerLot())).hasSize(1);
-    }
+        // a little more powder is another recipe
+        Load heavier = data.newLoad();
+        heavier.setPowderCharge(TestData.POWDER_CHARGE.add(new BigDecimal("0.00001")));
+        assertThat(sut.save(heavier).getId()).isNotNull();
 
-    @Test
-    void shouldFindByRifle() {
-        Rifle rifle = data.rifle();
-        Load load = data.newLoad();
-        load.setRifle(rifle.getId());
-        sut.save(load);
-
-        assertThat(sut.findByOwnerAndRifle(rifle.getOwner(), rifle.getId())).hasSize(1);
+        // the same recipe again, also without base to ogive and rifle, and with the charge written differently.
+        // Last in this test: the violation aborts the transaction the test runs in.
+        Load same = data.newLoad();
+        same.setPowderCharge(TestData.POWDER_CHARGE.setScale(15));
+        assertThatThrownBy(() -> sut.save(same))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("uk_load_recipe");
     }
 
     @Test
@@ -94,9 +89,9 @@ public class LoadRepositoryTest {
     }
 
     @Test
-    void shouldRejectLoadWithoutPrimerLot() {
+    void shouldRejectLoadWithoutPrimer() {
         Load load = data.newLoad();
-        load.setPrimerLot(null);
+        load.setPrimer(null);
 
         assertThatThrownBy(() -> sut.save(load))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -110,16 +105,7 @@ public class LoadRepositoryTest {
         assertThat(sut.findByOwner(load.getOwner())).hasSize(1);
         assertThat(sut.findByOwner(other.getId())).isEmpty();
         assertThat(sut.findByIdAndOwner(load.getId(), other.getId())).isEmpty();
-    }
-
-    @Test
-    void shouldRejectComponentsOfAnotherOwner() {
-        Load load = data.newLoad();
-        load.setOwner(data.otherOwner().getId());
-
-        assertThatThrownBy(() -> sut.save(load))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("fk_load_");
+        assertThat(sut.findByOwnerAndIdIn(other.getId(), List.of(load.getId()))).isEmpty();
     }
 
     @Test

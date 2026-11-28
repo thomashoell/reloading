@@ -56,6 +56,10 @@
                                th:attr="aria-current=${currentPath == '/processed-cases'} ? 'page'">Hülsenchargen</a></li>
                         <li><a class="dropdown-item" th:href="@{/loads}" th:classappend="${currentPath == '/loads'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/loads'} ? 'page'">Ladungen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/cartridge-batches}" th:classappend="${currentPath == '/cartridge-batches'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/cartridge-batches'} ? 'page'">Patronenchargen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/velocity-series}" th:classappend="${currentPath == '/velocity-series'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/velocity-series'} ? 'page'">V0-Messreihen</a></li>
                     </ul>
                 </li>
                 <li class="nav-item dropdown">

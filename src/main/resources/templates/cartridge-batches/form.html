@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Patronencharge')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Patronencharge anlegen' : 'Patronencharge bearbeiten'">Patronencharge</h1>
+        <p class="lb-lead">Ladung: <strong th:text="${loadName}">42.5 gr Vihtavuori N555</strong></p>
+    </header>
+    <div class="alert alert-info" role="status"
+         th:if="${caseBatches.isEmpty() or bulletLots.isEmpty() or powderLots.isEmpty() or primerLots.isEmpty()}">
+        Zu dieser Ladung fehlt noch:
+        <a class="alert-link" th:if="${caseBatches.isEmpty()}" th:href="@{/processed-cases}">fertige Hülsencharge dieser Hülse</a>
+        <a class="alert-link" th:if="${bulletLots.isEmpty()}" th:href="@{/bullet-lots/new}">Los dieses Geschosses</a>
+        <a class="alert-link" th:if="${powderLots.isEmpty()}" th:href="@{/powder-lots/new}">Los dieses Pulvers</a>
+        <a class="alert-link" th:if="${primerLots.isEmpty()}" th:href="@{/primer-lots/new}">Los dieses Zündhütchens</a>
+    </div>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <input type="hidden" th:field="*{load}">
+
+            <h2 class="lb-eyebrow d-block mb-3">Komponenten</h2>
+            <div class="mb-3">
+                <label for="processedCase" class="form-label">Hülsencharge</label>
+                <select id="processedCase" class="form-select" th:field="*{processedCase}"
+                        th:classappend="${#fields.hasErrors('processedCase')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('processedCase')} ? 'processedCase-error'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${caseBatches}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="processedCase-error" th:if="${#fields.hasErrors('processedCase')}" th:errors="*{processedCase}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="bulletLot" class="form-label">Geschoss-Los</label>
+                <select id="bulletLot" class="form-select" th:field="*{bulletLot}"
+                        th:classappend="${#fields.hasErrors('bulletLot')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('bulletLot')} ? 'bulletLot-error'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${bulletLots}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="bulletLot-error" th:if="${#fields.hasErrors('bulletLot')}" th:errors="*{bulletLot}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="powderLot" class="form-label">Pulver-Los</label>
+                <select id="powderLot" class="form-select" th:field="*{powderLot}"
+                        th:classappend="${#fields.hasErrors('powderLot')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('powderLot')} ? 'powderLot-error'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${powderLots}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="powderLot-error" th:if="${#fields.hasErrors('powderLot')}" th:errors="*{powderLot}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="primerLot" class="form-label">Zündhütchen-Los</label>
+                <select id="primerLot" class="form-select" th:field="*{primerLot}"
+                        th:classappend="${#fields.hasErrors('primerLot')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('primerLot')} ? 'primerLot-error'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${primerLots}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="primerLot-error" th:if="${#fields.hasErrors('primerLot')}" th:errors="*{primerLot}">Fehler</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Charge</h2>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="quantity" class="form-label">Anzahl Patronen</label>
+                    <input type="number" step="1" min="1" inputmode="numeric" id="quantity" class="form-control" th:field="*{quantity}"
+                           th:classappend="${#fields.hasErrors('quantity')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('quantity')} ? 'quantity-error'">
+                    <div class="invalid-feedback" id="quantity-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}">Fehler</div>
+                </div>
+                <div class="col-sm-6">
+                    <label for="loadedOn" class="form-label">Geladen am</label>
+                    <div class="input-group has-validation">
+                        <input type="date" id="loadedOn" class="form-control" th:field="*{loadedOn}"
+                               th:classappend="${#fields.hasErrors('loadedOn')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('loadedOn')} ? 'loadedOn-error'">
+                        <button type="button" class="btn btn-outline-secondary" data-today>Heute</button>
+                        <div class="invalid-feedback" id="loadedOn-error" th:if="${#fields.hasErrors('loadedOn')}" th:errors="*{loadedOn}">Fehler</div>
+                    </div>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Für Waffe <span class="lb-optional">optional</span></label>
+                <select id="rifle" class="form-select" th:field="*{rifle}"
+                        th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error'">
+                    <option value="">Keine Waffe</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div><div class="form-text">Teilkalibrierte Hülsen legen die Waffe fest. Dann lässt sie sich nicht ändern.</div>
+            </div>
+            <div class="mb-3">
+                <label for="notes" class="form-label">Notiz <span class="lb-optional">optional</span></label>
+                <textarea id="notes" class="form-control" rows="3" maxlength="2000" th:field="*{notes}"
+                          th:classappend="${#fields.hasErrors('notes')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('notes')} ? 'notes-error'"></textarea>
+                <div class="invalid-feedback" id="notes-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">Fehler</div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">Speichern</button>
+                <a class="btn btn-link" th:href="@{/cartridge-batches}">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Patronencharge löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Messreihen und gesammelte Hülsen bleiben, verlieren aber den Verweis auf diese Charge.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/today.js}" defer></script>
+</body>
+</html>
