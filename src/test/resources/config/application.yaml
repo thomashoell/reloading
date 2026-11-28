@@ -1,6 +1,13 @@
 # Merged with (and taking precedence over) src/main/resources/application.yaml in tests.
 # A client registration with explicit endpoints instead of an issuer-uri: nothing is fetched from an
 # identity provider when the application context starts.
+# The tests have no web server and so no second port: the management endpoints are served by the application
+# itself, as with a management port equal to the server port.
+management:
+  server:
+    port: ${server.port:8080}
+
+---
 spring:
   config:
     activate:

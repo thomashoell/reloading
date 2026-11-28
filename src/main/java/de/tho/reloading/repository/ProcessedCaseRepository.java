@@ -2,6 +2,9 @@ package de.tho.reloading.repository;
 
 import de.tho.reloading.entity.ProcessedCase;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jdbc.repository.query.Modifying;
+import org.springframework.data.jdbc.repository.query.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -24,6 +27,20 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
     List<ProcessedCase> findByOwnerAndCompletedOnIsNotNull(UUID owner, Pageable pageable);
 
     long countByOwnerAndCompletedOnIsNotNull(UUID owner);
+
+    /**
+     * Sets the case capacity of a batch to the median of its measurements: half of them are below it, half
+     * above, so one outlier does not move it. A batch without measurements has no case capacity.
+     */
+    @Modifying
+    @Query("""
+            UPDATE processed_case
+               SET water_capacity = (SELECT CAST(percentile_cont(0.5) WITHIN GROUP (ORDER BY water_capacity) AS numeric)
+                                       FROM case_capacity_measurement
+                                      WHERE owner = :owner AND processed_case = :id)
+             WHERE owner = :owner AND id = :id
+            """)
+    void recalculateWaterCapacity(@Param("owner") UUID owner, @Param("id") UUID id);
 
     List<ProcessedCase> findByOwnerAndCasingLot(UUID owner, UUID casingLot);
 

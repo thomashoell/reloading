@@ -1,5 +1,7 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.repository.StatisticsRepository;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -9,7 +11,8 @@ import java.util.Locale;
 /**
  * A scatter plot of mean velocity over ambient temperature, one point per velocity series: everything a template
  * needs to draw it as an SVG, already in pixels. With at least two different temperatures it comes with a
- * straight line through the points (least squares) and its slope: how much the velocity changes per degree.
+ * straight line through the points and its slope: how much the velocity changes per degree. The line itself is
+ * calculated by the database, see {@link StatisticsRepository#trend}; here it is only drawn.
  * <p>
  * The drawing area is {@code width} x {@code height}; the plot sits inside the margins {@code left},
  * {@code right}, {@code top} and {@code bottom}.
@@ -42,8 +45,11 @@ public record TemperatureChart(int width, int height, int left, int right, int t
     private static final int BOTTOM = 44;
     private static final int TICKS_WANTED = 5;
 
-    /** @return null for fewer than two samples: one point is no chart */
-    public static TemperatureChart of(List<Sample> samples) {
+    /**
+     * @param trend the straight line through the samples, calculated by the database; null if there is none
+     * @return null for fewer than two samples: one point is no chart
+     */
+    public static TemperatureChart of(List<Sample> samples, StatisticsRepository.Trend trend) {
         if (samples.size() < 2) {
             return null;
         }
@@ -59,27 +65,18 @@ public record TemperatureChart(int width, int height, int left, int right, int t
                     sample.label()));
         }
 
-        Line trend = null;
+        Line line = null;
         String slope = null;
-        double meanTemperature = mean(temperatures);
-        double meanVelocity = mean(velocities);
-        double spread = 0;
-        double together = 0;
-        for (int i = 0; i < temperatures.length; i++) {
-            spread += (temperatures[i] - meanTemperature) * (temperatures[i] - meanTemperature);
-            together += (temperatures[i] - meanTemperature) * (velocities[i] - meanVelocity);
-        }
-        if (spread > 0) {
-            double perDegree = together / spread;
+        if (trend != null) {
             double from = min(temperatures);
             double to = max(temperatures);
-            trend = new Line(
-                    x.pixel(from), y.pixel(meanVelocity + perDegree * (from - meanTemperature)),
-                    x.pixel(to), y.pixel(meanVelocity + perDegree * (to - meanTemperature)));
-            slope = String.format(Locale.ROOT, "%+.2f m/s je °C", perDegree);
+            line = new Line(
+                    x.pixel(from), y.pixel(trend.meanVelocity() + trend.slope() * (from - trend.meanTemperature())),
+                    x.pixel(to), y.pixel(trend.meanVelocity() + trend.slope() * (to - trend.meanTemperature())));
+            slope = String.format(Locale.ROOT, "%+.2f m/s je °C", trend.slope());
         }
         return new TemperatureChart(WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM, x.ticks(), y.ticks(), List.copyOf(points),
-                trend, slope);
+                line, slope);
     }
 
     /** Maps values to pixels; the range is widened to round numbers, which are the ticks. */
@@ -129,14 +126,6 @@ public record TemperatureChart(int width, int height, int left, int right, int t
 
     private static double round(double pixel) {
         return Math.round(pixel * 10) / 10.0;
-    }
-
-    private static double mean(double[] values) {
-        double sum = 0;
-        for (double value : values) {
-            sum += value;
-        }
-        return sum / values.length;
     }
 
     private static double min(double[] values) {

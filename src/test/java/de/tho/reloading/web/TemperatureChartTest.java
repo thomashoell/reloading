@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.repository.StatisticsRepository.Trend;
 import de.tho.reloading.web.TemperatureChart.Sample;
 import de.tho.reloading.web.TemperatureChart.Tick;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ class TemperatureChartTest {
     @Test
     void shouldPlaceThePointsBetweenRoundTicks() {
         TemperatureChart chart = TemperatureChart.of(List.of(sample("-3.5", "858.2"), sample("4", "860.1"),
-                sample("12", "863.5"), sample("18.5", "865.9"), sample("25", "869.4"), sample("12", "862.1")));
+                sample("12", "863.5"), sample("18.5", "865.9"), sample("25", "869.4"), sample("12", "862.1")), null);
 
         assertThat(chart.xTicks()).extracting(Tick::label).containsExactly("-10", "0", "10", "20", "30");
         assertThat(chart.yTicks()).extracting(Tick::label).containsExactly("855", "860", "865", "870");
@@ -38,23 +39,24 @@ class TemperatureChartTest {
     }
 
     @Test
-    void shouldDrawATrendThroughDifferentTemperatures() {
-        TemperatureChart chart = TemperatureChart.of(List.of(sample("5", "851"), sample("25", "861")));
+    void shouldDrawTheTrendItIsGiven() {
+        // half a meter per second per degree, through the means 15 °C and 856 m/s: the line through both points
+        TemperatureChart chart = TemperatureChart.of(List.of(sample("5", "851"), sample("25", "861")),
+                new Trend(0.5, 15, 856));
 
         assertThat(chart.slope()).isEqualTo("+0.50 m/s je °C");
-        // through both points
         assertThat(chart.trend().x1()).isEqualTo(chart.points().get(0).x());
         assertThat(chart.trend().y1()).isEqualTo(chart.points().get(0).y());
         assertThat(chart.trend().x2()).isEqualTo(chart.points().get(1).x());
         assertThat(chart.trend().y2()).isEqualTo(chart.points().get(1).y());
 
-        assertThat(TemperatureChart.of(List.of(sample("5", "861"), sample("25", "851"))).slope())
+        assertThat(TemperatureChart.of(List.of(sample("5", "861"), sample("25", "851")), new Trend(-0.5, 15, 856)).slope())
                 .isEqualTo("-0.50 m/s je °C");
     }
 
     @Test
-    void shouldHaveNoTrendForOneTemperatureAndStillMakeRoom() {
-        TemperatureChart chart = TemperatureChart.of(List.of(sample("12", "863.5"), sample("12", "861")));
+    void shouldHaveNoTrendWithoutOneAndStillMakeRoom() {
+        TemperatureChart chart = TemperatureChart.of(List.of(sample("12", "863.5"), sample("12", "861")), null);
 
         assertThat(chart.trend()).isNull();
         assertThat(chart.slope()).isNull();
@@ -64,7 +66,7 @@ class TemperatureChartTest {
 
     @Test
     void shouldNotChartFewerThanTwoSeries() {
-        assertThat(TemperatureChart.of(List.of())).isNull();
-        assertThat(TemperatureChart.of(List.of(sample("12", "863.5")))).isNull();
+        assertThat(TemperatureChart.of(List.of(), null)).isNull();
+        assertThat(TemperatureChart.of(List.of(sample("12", "863.5")), new Trend(1, 12, 863.5))).isNull();
     }
 }

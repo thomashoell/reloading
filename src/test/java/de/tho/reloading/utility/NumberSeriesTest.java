@@ -4,35 +4,11 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class MedianTest {
-
-    private static List<BigDecimal> values(String... values) {
-        return Stream.of(values).map(BigDecimal::new).toList();
-    }
-
-    @Test
-    void shouldTakeTheValueInTheMiddleWhateverTheOrder() {
-        // the outlier 55.0 does not move the median
-        assertThat(Median.of(values("52.4", "52.6", "52.5", "55.0", "52.3"))).isEqualByComparingTo("52.5");
-        assertThat(Median.of(values("52.5"))).isEqualByComparingTo("52.5");
-    }
-
-    @Test
-    void shouldTakeTheMeanOfTheTwoInTheMiddleForAnEvenNumber() {
-        assertThat(Median.of(values("52.4", "52.6"))).isEqualByComparingTo("52.5");
-        assertThat(Median.of(values("5", "5", "1", "9"))).isEqualByComparingTo("5");
-        assertThat(Median.of(values("1", "2"))).isEqualByComparingTo("1.5");
-    }
-
-    @Test
-    void shouldHaveNoMedianWithoutValues() {
-        assertThat(Median.of(List.of())).isNull();
-    }
+class NumberSeriesTest {
 
     @Test
     void shouldReadASeriesTypedIntoOneField() {
@@ -41,7 +17,7 @@ class MedianTest {
                         new BigDecimal("55.0"), new BigDecimal("52.3"));
         assertThat(NumberSeries.parse(null)).isEmpty();
         assertThat(NumberSeries.parse("  ")).isEmpty();
-        assertThat(NumberSeries.format(values("52.4", "52.6"))).isEqualTo("52.4\n52.6");
+        assertThat(NumberSeries.format(List.of(new BigDecimal("52.4"), new BigDecimal("52.6")))).isEqualTo("52.4\n52.6");
     }
 
     @Test
