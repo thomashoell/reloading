@@ -206,7 +206,7 @@ class CartridgeBatchPagesTest {
                 .andExpect(content().string(not(containsString("fit-stranger"))));
         // without a load of the user there is no form
         mvc.perform(form("/cartridge-batches", setup, bench.load(stranger, "42.5")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
 
         mvc.perform(post("/cartridge-batches").with(user("fit-user")).with(csrf())
                         .param("load", load.getId().toString()).param("processedCase", "").param("bulletLot", "")

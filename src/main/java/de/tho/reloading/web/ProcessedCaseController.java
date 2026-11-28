@@ -20,6 +20,8 @@ import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -57,6 +59,8 @@ import java.util.stream.Collectors;
  * A batch can be started from a cartridge batch: those are its fired cases, collected for the next round.
  * Cases that are not sized over their full length belong to the rifle they were fired from, so they need one.
  * <p>
+ * Batches keep growing, so the list is paged in the database.
+ * <p>
  * The database stores SI units. The form always sends millimeters (see static/js/length-pair.js) and the case
  * capacity as a series of measurements in grains of water; the capacity of the batch is their median.
  */
@@ -70,6 +74,8 @@ public class ProcessedCaseController {
     // values of the filter of the list
     private static final String OPEN = "open";
     private static final String DONE = "done";
+    // newest first; the id is a UUIDv7 and so keeps the order of creation within a day
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("processedOn"), Sort.Order.desc("id"));
     // more water than the biggest case holds, in grains
     private static final BigDecimal MAX_CAPACITY_GRAINS = new BigDecimal("1000");
 
@@ -105,17 +111,26 @@ public class ProcessedCaseController {
                        @RequestParam(required = false) Integer size,
                        Model model) {
         AppUser user = currentUser.get();
+        UUID owner = user.getId();
         String filter = OPEN.equals(status) || DONE.equals(status) ? status : null;
+        int pageSize = PageView.sizeOf(size);
+        long total = OPEN.equals(filter) ? repository.countByOwnerAndCompletedOnIsNull(owner)
+                : DONE.equals(filter) ? repository.countByOwnerAndCompletedOnIsNotNull(owner)
+                : repository.countByOwner(owner);
+        int number = PageView.numberOf(page, pageSize, total);
+        PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
+        List<ProcessedCase> batches = OPEN.equals(filter) ? repository.findByOwnerAndCompletedOnIsNull(owner, request)
+                : DONE.equals(filter) ? repository.findByOwnerAndCompletedOnIsNotNull(owner, request)
+                : repository.findByOwner(owner, request);
+
         Map<UUID, String> casings = casingNames();
-        Map<UUID, CasingLot> lots = casingLotRepository.findByOwner(user.getId()).stream()
+        Map<UUID, CasingLot> lots = casingLotRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
         Map<UUID, String> rifles = userData.rifles(user);
-        Map<UUID, Map<CaseStep, LocalDate>> steps = service.steps(user.getId());
-        List<ProcessedCaseRow> rows = repository.findByOwner(user.getId()).stream()
-                .filter(batch -> filter == null || OPEN.equals(filter) == (batch.getCompletedOn() == null))
-                // newest first; the id is a UUIDv7 and so keeps the order of creation within a day
-                .sorted(Comparator.comparing(ProcessedCase::getProcessedOn)
-                        .thenComparing(ProcessedCase::getId).reversed())
+        // only the steps of this page
+        Map<UUID, Map<CaseStep, LocalDate>> steps =
+                service.steps(owner, batches.stream().map(ProcessedCase::getId).toList());
+        List<ProcessedCaseRow> rows = batches.stream()
                 .map(batch -> {
                     CasingLot lot = lots.get(batch.getCasingLot());
                     return new ProcessedCaseRow(
@@ -136,7 +151,7 @@ public class ProcessedCaseController {
                 .toList();
         Map<String, Object> filters = new HashMap<>();
         filters.put("status", filter);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
         model.addAttribute("status", filter);
         return "processed-cases/list";
     }

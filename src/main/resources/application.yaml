@@ -1,13 +1,20 @@
 spring:
   application:
     name: reloading
+  # Where the database is and how to log in comes from the environment; there is no default, so the
+  # application does not start with made-up credentials:
+  #   SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD
+  # Only the profile noauth for local development brings its own, see below.
   datasource:
-    url: jdbc:postgresql://localhost:5432/reloading
-    username: reloading
-    password: reloading
     driver-class-name: org.postgresql.Driver
   liquibase:
     change-log: classpath:db/changelog/master.yaml
+  servlet:
+    multipart:
+      # the only upload is the shot list of a chronograph, a few kilobytes; bigger requests are refused
+      # before they reach a controller and end on the error page for status 413
+      max-file-size: 512KB
+      max-request-size: 1MB
 
 #logging:
 #  level:
@@ -46,5 +53,10 @@ spring:
   config:
     activate:
       on-profile: noauth
+  # the database of the local development setup
+  datasource:
+    url: jdbc:postgresql://localhost:5432/reloading
+    username: reloading
+    password: reloading
 server:
   address: localhost

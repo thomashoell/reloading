@@ -13,15 +13,21 @@
         <form method="post" th:action="@{/settings}" th:object="${form}">
             <div class="mb-3">
                 <label for="weightUnit" class="form-label">Gewichte</label>
-                <select id="weightUnit" class="form-select" th:field="*{weightUnit}">
+                <select id="weightUnit" class="form-select" th:field="*{weightUnit}"
+                        th:classappend="${#fields.hasErrors('weightUnit')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('weightUnit')} ? 'weightUnit-error'">
                     <option th:each="unit : ${weightUnits}" th:value="${unit}" th:text="${unit.label} + ' (' + ${unit.symbol} + ')'">Grain (gr)</option>
                 </select>
+                <div class="invalid-feedback" id="weightUnit-error" th:if="${#fields.hasErrors('weightUnit')}" th:errors="*{weightUnit}">Fehler</div>
             </div>
             <div class="mb-4">
                 <label for="lengthUnit" class="form-label">Längen</label>
-                <select id="lengthUnit" class="form-select" th:field="*{lengthUnit}">
+                <select id="lengthUnit" class="form-select" th:field="*{lengthUnit}"
+                        th:classappend="${#fields.hasErrors('lengthUnit')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('lengthUnit')} ? 'lengthUnit-error'">
                     <option th:each="unit : ${lengthUnits}" th:value="${unit}" th:text="${unit.label} + ' (' + ${unit.symbol} + ')'">Millimeter (mm)</option>
                 </select>
+                <div class="invalid-feedback" id="lengthUnit-error" th:if="${#fields.hasErrors('lengthUnit')}" th:errors="*{lengthUnit}">Fehler</div>
             </div>
             <button type="submit" class="btn btn-primary">Speichern</button>
         </form>

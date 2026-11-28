@@ -5,15 +5,24 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.util.UUID;
 
 /**
- * The application user behind the current request. Looked up (and created on first use) on every call,
- * so a changed role takes effect immediately.
+ * The application user behind the current request. Looked up (and created on first use) once per request and
+ * remembered for the rest of it: a page asks for the user several times, and a changed role or unit still
+ * takes effect with the next request.
  */
 @Component
 public class CurrentUser {
+
+    private static final String ATTRIBUTE = CurrentUser.class.getName() + ".resolved";
+
+    /** What was looked up, and for whom: the user is only reused for the same login. */
+    private record Resolved(String subject, AppUser user) {
+    }
 
     private final UserService userService;
 
@@ -26,12 +35,28 @@ public class CurrentUser {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new IllegalStateException("no authenticated user");
         }
+        String subject;
+        String username;
         if (authentication.getPrincipal() instanceof OidcUser oidcUser) {
-            String username = oidcUser.getPreferredUsername() != null ? oidcUser.getPreferredUsername() : authentication.getName();
-            return userService.register(oidcUser.getSubject(), username);
+            subject = oidcUser.getSubject();
+            username = oidcUser.getPreferredUsername() != null ? oidcUser.getPreferredUsername() : authentication.getName();
+        } else {
+            // profile noauth and tests: the name is the only identifier
+            subject = authentication.getName();
+            username = authentication.getName();
         }
-        // profile noauth and tests: the name is the only identifier
-        return userService.register(authentication.getName(), authentication.getName());
+
+        // outside of a request, e.g. in a test of a service, there is nothing to remember it in
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        if (request != null && request.getAttribute(ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof Resolved resolved
+                && resolved.subject().equals(subject)) {
+            return resolved.user();
+        }
+        AppUser user = userService.register(subject, username);
+        if (request != null) {
+            request.setAttribute(ATTRIBUTE, new Resolved(subject, user), RequestAttributes.SCOPE_REQUEST);
+        }
+        return user;
     }
 
     /** Owner id for the user data repositories. */

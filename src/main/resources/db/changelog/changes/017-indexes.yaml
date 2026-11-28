@@ -1,0 +1,30 @@
+# indexes for what the application asks for all the time:
+# - the lists that are paged in the database: the rows of one owner, newest first
+# - the rows that point to a row which is about to be deleted or checked for use; PostgreSQL creates no index
+#   for a foreign key by itself, so these lookups would read the whole table
+# shot, processed_case_step and case_capacity_measurement are already covered by their unique constraints,
+# which start with the parent
+databaseChangeLog:
+  - changeSet:
+      id: 20261128-2000-indexes
+      author: tho
+
+      changes:
+        - sql:
+            comment: "lists, newest first"
+            sql: >
+              CREATE INDEX ix_processed_case_owner_processed_on ON processed_case (owner, processed_on DESC, id DESC);
+              CREATE INDEX ix_cartridge_batch_owner_loaded_on ON cartridge_batch (owner, loaded_on DESC, id DESC);
+              CREATE INDEX ix_velocity_series_owner_measured_on ON velocity_series (owner, measured_on DESC, id DESC);
+              CREATE INDEX ix_velocity_series_load_measured_on ON velocity_series (load, measured_on DESC, id DESC);
+        - sql:
+            comment: "who points to this row"
+            sql: >
+              CREATE INDEX ix_processed_case_casing_lot ON processed_case (casing_lot);
+              CREATE INDEX ix_processed_case_source_batch ON processed_case (source_batch);
+              CREATE INDEX ix_cartridge_batch_load ON cartridge_batch (load);
+              CREATE INDEX ix_cartridge_batch_processed_case ON cartridge_batch (processed_case);
+              CREATE INDEX ix_cartridge_batch_bullet_lot ON cartridge_batch (bullet_lot);
+              CREATE INDEX ix_cartridge_batch_powder_lot ON cartridge_batch (powder_lot);
+              CREATE INDEX ix_cartridge_batch_primer_lot ON cartridge_batch (primer_lot);
+              CREATE INDEX ix_velocity_series_cartridge_batch ON velocity_series (cartridge_batch);
