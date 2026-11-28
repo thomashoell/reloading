@@ -7,6 +7,10 @@
     <header class="lb-pagehead">
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Hülsencharge anlegen' : 'Hülsencharge bearbeiten'">Hülsencharge</h1>
+        <p class="lb-lead" th:if="${slipLink != null}">
+            Code <code class="lb-code" th:text="${code}">H-7K3QF</code> ·
+            <a th:href="@{${slipLink}}">Laufzettel drucken</a>
+        </p>
     </header>
     <div class="alert alert-info" role="status" th:if="${lotGroups.isEmpty()}">
         Eine Charge gehört zu einem Hülsen-Los. Du hast noch keins.

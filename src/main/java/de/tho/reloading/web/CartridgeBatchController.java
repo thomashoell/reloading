@@ -18,6 +18,7 @@ import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.ShortCode;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -127,6 +128,7 @@ public class CartridgeBatchController {
         List<CartridgeBatchRow> rows = batches.stream()
                 .map(batch -> new CartridgeBatchRow(
                         batch.getId(),
+                        ShortCode.Kind.CARTRIDGES.format(batch.getCode()),
                         DATE.format(batch.getLoadedOn()),
                         loads.get(batch.getLoad()),
                         batch.getQuantity(),
@@ -334,6 +336,8 @@ public class CartridgeBatchController {
         model.addAttribute("rifles", rifles);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        model.addAttribute("labelLink", id == null ? null : PATH + "/" + id + "/label");
+        model.addAttribute("code", id == null ? null : ShortCode.Kind.CARTRIDGES.format(find(id, user).getCode()));
         return "cartridge-batches/form";
     }
 

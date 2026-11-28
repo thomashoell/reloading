@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.ReadOnlyProperty;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -22,6 +23,11 @@ public class CartridgeBatch {
 
     // the app_user this row belongs to
     private UUID owner;
+
+    // the short code printed on the slip, see ShortCode; made by the database when the row is inserted and never
+    // written by the application, so it is null on an object that was just saved and not read again
+    @ReadOnlyProperty
+    private String code;
 
     // the recipe; fixed once the batch exists
     private UUID load;

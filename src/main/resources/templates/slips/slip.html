@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<!--
+  A page to print: four copies of the same slip on A4, to cut apart along the dashed lines. No navigation;
+  the bar with the buttons is not printed. slip is a de.tho.reloading.web.Slip.
+-->
+<head th:replace="~{fragments/layout :: head(${slip.title} + ' ' + ${slip.code})}"></head>
+<body class="lb-slippage">
+<div class="lb-noprint lb-sliptools">
+    <button type="button" class="btn btn-primary" data-print>Drucken</button>
+    <a class="btn btn-link" th:href="@{${slip.back}}">Zurück</a>
+    <span class="lb-lead">A4, Hochformat, ohne Skalierung. Vier gleiche Zettel zum Auseinanderschneiden.</span>
+</div>
+<main class="lb-slips">
+    <article class="lb-slip" th:each="copy : ${#numbers.sequence(1, 4)}">
+        <header class="lb-slip-head">
+            <span class="lb-slip-title" th:text="${slip.title}">Hülsencharge</span>
+            <span class="lb-slip-code" th:text="${slip.code}">H-7K3QF</span>
+        </header>
+        <section class="lb-slip-section" th:each="section : ${slip.sections}">
+            <h2 th:text="${section.title}">Abschnitt</h2>
+            <div class="lb-slip-lines" th:classappend="|lb-slip-cols-${section.columns}|">
+            <div class="lb-slip-line" th:each="line : ${section.lines}">
+                <span class="lb-slip-box" th:if="${line.checked != null}"
+                      th:classappend="${line.checked} ? 'lb-slip-box-checked'">
+                    <span class="visually-hidden" th:text="${line.checked} ? 'erledigt:' : 'offen:'">offen:</span>
+                </span>
+                <span class="lb-slip-label" th:text="${line.label}">Angabe</span>
+                <span class="lb-slip-value" th:text="${line.value}"
+                      th:classappend="${#strings.isEmpty(line.value)} ? 'lb-slip-blank'">Wert</span>
+            </div>
+            </div>
+        </section>
+    </article>
+</main>
+<script th:src="@{/js/print.js}" defer></script>
+</body>
+</html>

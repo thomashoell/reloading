@@ -33,6 +33,7 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
+                    <th scope="col">Code</th>
                     <th scope="col">Begonnen</th>
                     <th scope="col">Stand</th>
                     <th scope="col">Hülse</th>
@@ -47,6 +48,7 @@
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
+                    <td><code class="lb-code" th:text="${row.code}">H-7K3QF</code></td>
                     <td class="text-nowrap" th:text="${row.processedOn}">01.11.2026</td>
                     <td>
                         <span class="badge text-bg-success" th:if="${row.finished}" th:text="|fertig ${row.completedOn}|">fertig 05.11.2026</span>
@@ -63,7 +65,9 @@
                         <span class="badge text-bg-secondary ms-1" th:if="${row.trimmed}">getrimmt</span>
                     </td>
                     <td th:text="${row.calibration}">calibration</td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/processed-cases/{id}/slip(id=${row.id})}"
+                           th:attr="aria-label=|Laufzettel ${row.code} drucken|">Laufzettel</a>
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/processed-cases/{id}/edit(id=${row.id})}"
                            th:attr="aria-label=|Charge vom ${row.processedOn}, Los ${row.lotNumber} bearbeiten|">Bearbeiten</a>
                     </td>

@@ -16,6 +16,7 @@ import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.NumberSeries;
+import de.tho.reloading.utility.ShortCode;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -138,6 +139,7 @@ public class ProcessedCaseController {
                     CasingLot lot = lots.get(batch.getCasingLot());
                     return new ProcessedCaseRow(
                             batch.getId(),
+                            ShortCode.Kind.CASES.format(batch.getCode()),
                             DATE.format(batch.getProcessedOn()),
                             casings.get(lot.getCasing()),
                             lot.getLotNumber(),
@@ -381,6 +383,8 @@ public class ProcessedCaseController {
         model.addAttribute("capacityMedian", capacityMedian(form.getWaterCapacities()));
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        model.addAttribute("slipLink", id == null ? null : PATH + "/" + id + "/slip");
+        model.addAttribute("code", id == null ? null : ShortCode.Kind.CASES.format(find(id, user).getCode()));
         return "processed-cases/form";
     }
 

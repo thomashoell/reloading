@@ -82,6 +82,12 @@
                     </ul>
                 </li>
             </ul>
+            <form class="lb-codesearch me-lg-3" role="search" method="get" th:action="@{/code}">
+                <label for="code-search" class="visually-hidden">Code vom Laufzettel oder Etikett</label>
+                <input type="search" id="code-search" name="q" class="form-control form-control-sm" placeholder="Code, z. B. H-7K3QF"
+                       maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+                <button type="submit" class="btn btn-outline-light btn-sm">Öffnen</button>
+            </form>
             <a class="lb-user me-lg-2" th:href="@{/settings}" title="Einstellungen">
                 <span th:text="${user.username}">benutzer</span>
                 <span class="lb-role" th:text="${user.admin} ? 'Administrator' : 'Benutzer'">Rolle</span>

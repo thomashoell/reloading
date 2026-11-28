@@ -8,6 +8,10 @@
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Patronencharge anlegen' : 'Patronencharge bearbeiten'">Patronencharge</h1>
         <p class="lb-lead">Ladung: <strong th:text="${loadName}">42.5 gr Vihtavuori N555</strong></p>
+        <p class="lb-lead" th:if="${labelLink != null}">
+            Code <code class="lb-code" th:text="${code}">P-4MT9X</code> ·
+            <a th:href="@{${labelLink}}">Etikett drucken</a>
+        </p>
     </header>
     <div class="alert alert-info" role="status"
          th:if="${caseBatches.isEmpty() or bulletLots.isEmpty() or powderLots.isEmpty() or primerLots.isEmpty()}">

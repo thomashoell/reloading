@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -17,6 +18,9 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
     long countByOwner(UUID owner);
 
     long countByOwnerAndLoad(UUID owner, UUID load);
+
+    /** The batch with this short code, see ShortCode. */
+    Optional<CartridgeBatch> findByOwnerAndCode(UUID owner, String code);
 
     List<CartridgeBatch> findByOwnerAndLoad(UUID owner, UUID load);
 
