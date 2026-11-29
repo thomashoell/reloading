@@ -4,14 +4,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * The figures the application shows are calculated by the database, here and in the "recalculate" statements of
- * {@link VelocitySeriesRepository} and {@link ProcessedCaseRepository}: mean, median, standard deviation, extreme
- * spread and the trend of velocity over temperature. Java only converts units and draws.
+ * The figures the application shows are calculated by the database, here and nowhere else: mean, median,
+ * standard deviation, extreme spread and the trend of velocity over temperature. Java only converts units and
+ * draws. None of them is stored: they are calculated from the shots and measurements whenever they are asked for.
  * <p>
  * The standard deviation is the one of the population (divided by n, not by n - 1). That is what a Garmin Xero
  * shows, so the numbers here match the ones on the device.
@@ -86,6 +89,72 @@ public class StatisticsRepository {
                 .orElse(null);
     }
 
+    /**
+     * The figures of these velocity series of this owner, each from its own shots, in meters per second.
+     *
+     * @return series id to its figures; a series without shots is left out
+     */
+    public Map<UUID, VelocityFigures> ofSeries(UUID owner, Collection<UUID> series) {
+        Map<UUID, VelocityFigures> figures = new HashMap<>();
+        if (series.isEmpty()) {
+            return figures;
+        }
+        jdbc.sql("""
+                        SELECT velocity_series AS id, count(*) AS shots, round(avg(velocity), 2) AS mean,
+                               round(stddev_pop(velocity), 2) AS sd, max(velocity) - min(velocity) AS es
+                          FROM shot
+                         WHERE owner = :owner AND velocity_series IN (:series)
+                         GROUP BY velocity_series
+                        """)
+                .param("owner", owner)
+                .param("series", series)
+                .query((row, number) -> {
+                    figures.put(row.getObject("id", UUID.class), new VelocityFigures(row.getInt("shots"),
+                            row.getBigDecimal("mean"), row.getBigDecimal("sd"), row.getBigDecimal("es")));
+                    return number;
+                })
+                .list();
+        return figures;
+    }
+
+    /** The figures of one velocity series of this owner; null if it has no shots. */
+    public VelocityFigures ofSeries(UUID owner, UUID series) {
+        return ofSeries(owner, List.of(series)).get(series);
+    }
+
+    /**
+     * The case capacity of these case batches of this owner in kilograms of water: the median of the measurements
+     * of each batch.
+     *
+     * @return batch id to its case capacity; a batch without measurements is left out
+     */
+    public Map<UUID, BigDecimal> caseCapacities(UUID owner, Collection<UUID> batches) {
+        Map<UUID, BigDecimal> capacities = new HashMap<>();
+        if (batches.isEmpty()) {
+            return capacities;
+        }
+        jdbc.sql("""
+                        SELECT processed_case AS id,
+                               CAST(percentile_cont(0.5) WITHIN GROUP (ORDER BY water_capacity) AS numeric) AS median
+                          FROM case_capacity_measurement
+                         WHERE owner = :owner AND processed_case IN (:batches)
+                         GROUP BY processed_case
+                        """)
+                .param("owner", owner)
+                .param("batches", batches)
+                .query((row, number) -> {
+                    capacities.put(row.getObject("id", UUID.class), row.getBigDecimal("median"));
+                    return number;
+                })
+                .list();
+        return capacities;
+    }
+
+    /** The case capacity of one case batch of this owner in kilograms of water; null without measurements. */
+    public BigDecimal caseCapacity(UUID owner, UUID batch) {
+        return caseCapacities(owner, List.of(batch)).get(batch);
+    }
+
     /** Median and standard deviation of all single shots of all velocity series of one load of this owner. */
     public LoadFigures ofLoad(UUID owner, UUID load) {
         return jdbc.sql("""
@@ -110,11 +179,16 @@ public class StatisticsRepository {
      */
     public Trend trend(UUID owner, UUID load) {
         return jdbc.sql("""
-                        SELECT regr_slope(velocity_mean, temperature) AS slope,
-                               avg(temperature) - 273.15 AS temperature, avg(velocity_mean) AS velocity
+                        SELECT regr_slope(figures.mean, velocity_series.temperature) AS slope,
+                               avg(velocity_series.temperature) - 273.15 AS temperature,
+                               avg(figures.mean) AS velocity
                           FROM velocity_series
-                         WHERE owner = :owner AND load = :load
-                           AND temperature IS NOT NULL AND velocity_mean IS NOT NULL
+                          JOIN (SELECT velocity_series AS id, round(avg(velocity), 2) AS mean
+                                  FROM shot
+                                 WHERE owner = :owner
+                                 GROUP BY velocity_series) AS figures ON figures.id = velocity_series.id
+                         WHERE velocity_series.owner = :owner AND velocity_series.load = :load
+                           AND velocity_series.temperature IS NOT NULL
                         """)
                 .param("owner", owner)
                 .param("load", load)

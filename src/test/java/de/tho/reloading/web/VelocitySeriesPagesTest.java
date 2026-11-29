@@ -4,6 +4,7 @@ import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.VelocitySeries;
 import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.service.VelocitySeriesService;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +72,9 @@ class VelocitySeriesPagesTest {
 
     @Autowired
     private VelocitySeriesService service;
+
+    @Autowired
+    private StatisticsRepository statistics;
 
     @Autowired
     private CartridgeBatchRepository batchRepository;
@@ -151,6 +155,11 @@ class VelocitySeriesPagesTest {
         return batchRepository.findByIdAndOwner(batchOf(setup, load).getId(), setup.owner()).orElseThrow().getCode();
     }
 
+    /** Calculated from the shots when asked for; nothing of it is stored. */
+    private StatisticsRepository.VelocityFigures figures(UUID owner, VelocitySeries series) {
+        return statistics.ofSeries(owner, series.getId());
+    }
+
     private VelocitySeries only(UUID owner) {
         assertThat(repository.findByOwner(owner)).hasSize(1);
         return repository.findByOwner(owner).getFirst();
@@ -203,10 +212,10 @@ class VelocitySeriesPagesTest {
         // the series belongs to the batch; its load is the one of the batch
         assertThat(series.getCartridgeBatch()).isEqualTo(batchOf(setup, load).getId());
         assertThat(series.getMeasuredOn()).isEqualTo(LocalDate.of(2026, 11, 20));
-        assertThat(series.getShotCount()).isEqualTo(4);
-        assertThat(series.getVelocityMean()).isEqualByComparingTo("864.75");
-        assertThat(series.getVelocitySd()).isEqualByComparingTo("1.97");
-        assertThat(series.getVelocityEs()).isEqualByComparingTo("5.2");
+        assertThat(figures(setup.owner(), series).count()).isEqualTo(4);
+        assertThat(figures(setup.owner(), series).mean()).isEqualByComparingTo("864.75");
+        assertThat(figures(setup.owner(), series).standardDeviation()).isEqualByComparingTo("1.97");
+        assertThat(figures(setup.owner(), series).extremeSpread()).isEqualByComparingTo("5.2");
         // -3.5 °C in kelvin
         assertThat(series.getTemperature()).isEqualByComparingTo("269.65");
         assertThat(series.getNotes()).isEqualTo("leichter Wind");
@@ -241,8 +250,8 @@ class VelocitySeriesPagesTest {
                 .andExpect(status().is3xxRedirection());
         series = only(setup.owner());
         assertThat(series.getId()).isEqualTo(id);
-        assertThat(series.getShotCount()).isEqualTo(3);
-        assertThat(series.getVelocityMean()).isEqualByComparingTo("863.7");
+        assertThat(figures(setup.owner(), series).count()).isEqualTo(3);
+        assertThat(figures(setup.owner(), series).mean()).isEqualByComparingTo("863.7");
         assertThat(series.getTemperature()).isNull();
         assertThat(series.getNotes()).isNull();
         assertThat(velocities(setup.owner(), id)).containsExactly("864.8", "863.6", "862.7");
@@ -268,10 +277,10 @@ class VelocitySeriesPagesTest {
         UUID id = series.getId();
         assertThat(velocities(setup.owner(), id)).containsExactly("864.8", "863.6", "862.7", "867.9");
         // calculated here, not taken from the file
-        assertThat(series.getShotCount()).isEqualTo(4);
-        assertThat(series.getVelocityMean()).isEqualByComparingTo("864.75");
-        assertThat(series.getVelocitySd()).isEqualByComparingTo("1.97");
-        assertThat(series.getVelocityEs()).isEqualByComparingTo("5.2");
+        assertThat(figures(setup.owner(), series).count()).isEqualTo(4);
+        assertThat(figures(setup.owner(), series).mean()).isEqualByComparingTo("864.75");
+        assertThat(figures(setup.owner(), series).standardDeviation()).isEqualByComparingTo("1.97");
+        assertThat(figures(setup.owner(), series).extremeSpread()).isEqualByComparingTo("5.2");
         // nothing else of the file is used: not its date, not its bullet weight
         assertThat(series.getMeasuredOn()).isEqualTo(LocalDate.of(2026, 10, 25));
         assertThat(series.getTemperature()).isEqualByComparingTo("285.15");
@@ -281,8 +290,8 @@ class VelocitySeriesPagesTest {
         mvc.perform(upload("/velocity-series/" + id, setup, load, "Rifle\n#,Speed (FPS)\n1,\"2,800.0\"\n2,2810.0\n-,,\n"))
                 .andExpect(status().is3xxRedirection());
         assertThat(velocities(setup.owner(), id)).containsExactly("853.44", "856.488");
-        assertThat(only(setup.owner()).getVelocityMean()).isEqualByComparingTo("854.96");
-        assertThat(only(setup.owner()).getShotCount()).isEqualTo(2);
+        assertThat(figures(setup.owner(), series).mean()).isEqualByComparingTo("854.96");
+        assertThat(figures(setup.owner(), series).count()).isEqualTo(2);
     }
 
     @Test

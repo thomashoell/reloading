@@ -15,6 +15,7 @@ import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.service.ProcessedCaseService;
 import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.user.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +92,9 @@ class ProcessedCasePagesTest {
 
     @Autowired
     private ProcessedCaseService service;
+
+    @Autowired
+    private StatisticsRepository statistics;
 
     @Autowired
     private Bench bench;
@@ -203,12 +207,10 @@ class ProcessedCasePagesTest {
         assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(batch.getTimesFired()).isZero();
         assertThat(batch.getFiredFrom()).isNull();
-        assertThat(batch.getTrimmed()).isFalse();
         // not completed: the batch is in progress
         assertThat(batch.getCompletedOn()).isNull();
         assertThat(batch.getSourceBatch()).isNull();
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.04851");
-        assertThat(batch.getWaterCapacity()).isNull();
         assertThat(batch.getCalibrationMethod()).isNull();
         assertThat(batch.getMandrelUsed()).isFalse();
         assertThat(batch.getMandrelDiameter()).isNull();
@@ -257,12 +259,10 @@ class ProcessedCasePagesTest {
         assertThat(batch.getQuantity()).isEqualTo(48);
         assertThat(batch.getTimesFired()).isEqualTo(2);
         assertThat(batch.getFiredFrom()).isEqualTo(rifle);
-        // trimmed follows the step
-        assertThat(batch.getTrimmed()).isTrue();
         assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 16));
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.0486");
         // 52.5 grains of water in kilograms
-        assertThat(batch.getWaterCapacity()).isEqualByComparingTo("0.003401942775");
+        assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
         assertThat(batch.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
         assertThat(batch.getCalibrationDie()).isEqualTo("Redding Type S");
         assertThat(batch.getBushing()).isEqualTo("0.289");
@@ -434,7 +434,6 @@ class ProcessedCasePagesTest {
         UUID id = batch.getId();
         assertThat(batch.getCompletedOn()).isNull();
         assertThat(batch.getCaseLength()).isNull();
-        assertThat(batch.getTrimmed()).isFalse();
         assertThat(service.steps(owner, id)).containsExactly(
                 Map.entry(CaseStep.DEPRIME, LocalDate.of(2026, 11, 1)),
                 Map.entry(CaseStep.CLEAN, LocalDate.of(2026, 11, 2)));
@@ -458,7 +457,6 @@ class ProcessedCasePagesTest {
 
         batch = only(owner);
         assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 9));
-        assertThat(batch.getTrimmed()).isTrue();
         assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.CLEAN, CaseStep.TRIM);
         mvc.perform(get("/processed-cases").with(user("step-user")))
                 .andExpect(status().isOk())
@@ -574,9 +572,8 @@ class ProcessedCasePagesTest {
         assertThat(collected.getTimesFired()).isEqualTo(2);
         assertThat(collected.getCompletedOn()).isNull();
         // 52.8 grains of water; the batch before keeps its own value
-        assertThat(collected.getWaterCapacity()).isEqualByComparingTo("0.003421382448");
-        assertThat(repository.findByIdAndOwner(before, owner).orElseThrow().getWaterCapacity())
-                .isEqualByComparingTo("0.003401942775");
+        assertThat(statistics.caseCapacity(owner, collected.getId())).isEqualByComparingTo("0.003421382448");
+        assertThat(statistics.caseCapacity(owner, before)).isEqualByComparingTo("0.003401942775");
         assertThat(service.capacities(owner, before)).hasSize(3);
 
         // where the cases came from can't be changed afterwards
@@ -655,7 +652,7 @@ class ProcessedCasePagesTest {
         ProcessedCase batch = only(owner);
         UUID id = batch.getId();
         // the median 52.5 gr, not the mean 52.96 gr
-        assertThat(batch.getWaterCapacity()).isEqualByComparingTo("0.003401942775");
+        assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
         assertThat(service.capacities(owner, id)).hasSize(5);
         assertThat(service.capacities(owner, id).get(3)).isEqualByComparingTo("0.00356394005");
 
@@ -667,7 +664,7 @@ class ProcessedCasePagesTest {
         // an even number of measurements: the mean of the two in the middle
         mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", "52.4\n52.6"))
                 .andExpect(status().is3xxRedirection());
-        assertThat(only(owner).getWaterCapacity()).isEqualByComparingTo("0.003401942775");
+        assertThat(statistics.caseCapacity(owner, id)).isEqualByComparingTo("0.003401942775");
         assertThat(service.capacities(owner, id)).hasSize(2);
 
         // what is no number is rejected and kept in the field; nothing is changed
@@ -680,7 +677,7 @@ class ProcessedCasePagesTest {
         // no measurements, no capacity
         mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", ""))
                 .andExpect(status().is3xxRedirection());
-        assertThat(only(owner).getWaterCapacity()).isNull();
+        assertThat(statistics.caseCapacity(owner, id)).isNull();
         assertThat(service.capacities(owner, id)).isEmpty();
     }
 

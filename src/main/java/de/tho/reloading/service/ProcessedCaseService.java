@@ -66,15 +66,14 @@ public class ProcessedCaseService {
 
     /**
      * Saves the batch and replaces its steps and its measurements of the case capacity; all or nothing.
-     * Whether the cases are trimmed follows the step {@link CaseStep#TRIM}, the case capacity of the batch is
-     * the median of the measurements, calculated by the database.
+     * Whether the cases are trimmed and the case capacity of the batch are not stored; they follow from the
+     * steps and the measurements.
      *
      * @param steps      the steps that are done, with the day they were done
      * @param capacities the measurements of the case capacity in kilograms of water; may be empty
      */
     @Transactional
     public ProcessedCase save(ProcessedCase batch, Map<CaseStep, LocalDate> steps, List<BigDecimal> capacities) {
-        batch.setTrimmed(steps.containsKey(CaseStep.TRIM));
         ProcessedCase saved = repository.save(batch);
         capacityRepository.deleteByOwnerAndProcessedCase(saved.getOwner(), saved.getId());
         int number = 1;
@@ -95,7 +94,7 @@ public class ProcessedCaseService {
             entity.setDoneOn(doneOn);
             stepRepository.save(entity);
         });
-        repository.recalculateWaterCapacity(saved.getOwner(), saved.getId());
+        // read again for what the database made, e.g. the short code
         return repository.findByIdAndOwner(saved.getId(), saved.getOwner()).orElseThrow();
     }
 }

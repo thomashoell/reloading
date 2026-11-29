@@ -147,7 +147,7 @@ public class ProcessedCaseController {
                             batch.getTimesFired(),
                             batch.getFiredFrom() == null ? "" : rifles.get(batch.getFiredFrom()),
                             LengthUnit.formatMillimetersAndInches(batch.getCaseLength(), 3),
-                            Boolean.TRUE.equals(batch.getTrimmed()),
+                            steps.getOrDefault(batch.getId(), Map.of()).containsKey(CaseStep.TRIM),
                             batch.getCalibrationMethod() == null ? "" : batch.getCalibrationMethod().getLabel(),
                             batch.getCompletedOn() != null,
                             batch.getCompletedOn() == null ? "" : DATE.format(batch.getCompletedOn()),
@@ -182,8 +182,9 @@ public class ProcessedCaseController {
                         form.setFiredFrom(fired.getRifle());
                         // same cases, so the capacity of the batch before is a good start: its median becomes
                         // the first measurement of the new batch, and it can be changed
-                        if (before.getWaterCapacity() != null) {
-                            form.setWaterCapacities(grains(List.of(before.getWaterCapacity())));
+                        BigDecimal capacity = statistics.caseCapacity(user.getId(), before.getId());
+                        if (capacity != null) {
+                            form.setWaterCapacities(grains(List.of(capacity)));
                         }
                     }));
         }
@@ -264,7 +265,6 @@ public class ProcessedCaseController {
             // no mandrel, no diameter
             batch.setMandrelDiameter(form.isMandrelUsed() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
             try {
-                // the capacity of the batch is set from the measurements
                 service.save(batch, steps, capacities);
                 redirect.addFlashAttribute("success", form.getCompletedOn() == null
                         ? "Die Hülsencharge wurde gespeichert. Sie ist in Bearbeitung."

@@ -1,0 +1,30 @@
+# nothing that can be calculated from other rows is stored any more; it is calculated when it is asked for,
+# see StatisticsRepository:
+#   processed_case.water_capacity  is the median of its case_capacity_measurement rows
+#   processed_case.is_trimmed      is whether it has a processed_case_step TRIM
+#   velocity_series.shot_count, velocity_mean, velocity_sd, velocity_es  come from its shot rows
+# Series from before single shots were kept have figures but no shots. Those figures can't be calculated, so
+# they are written into the comment of the series before the columns go.
+databaseChangeLog:
+  - changeSet:
+      id: 20261202-1000-no-derived-columns
+      author: tho
+
+      changes:
+        - sql:
+            comment: "figures without shots would be lost; keep them as text"
+            sql: >
+              UPDATE velocity_series
+                 SET notes = left(concat_ws(E'\n', notes, 'Ohne Einzelschüsse erfasst: ' || concat_ws(', ',
+                       shot_count || ' Schüsse',
+                       'Mittelwert ' || CAST(round(velocity_mean, 2) AS text) || ' m/s',
+                       'SD ' || CAST(round(velocity_sd, 2) AS text) || ' m/s',
+                       'ES ' || CAST(round(velocity_es, 2) AS text) || ' m/s')), 2000)
+               WHERE NOT EXISTS (SELECT 1 FROM shot WHERE shot.velocity_series = velocity_series.id)
+                 AND (shot_count IS NOT NULL OR velocity_mean IS NOT NULL OR velocity_sd IS NOT NULL
+                      OR velocity_es IS NOT NULL);
+        - sql:
+            sql: >
+              ALTER TABLE velocity_series
+                DROP COLUMN shot_count, DROP COLUMN velocity_mean, DROP COLUMN velocity_sd, DROP COLUMN velocity_es;
+              ALTER TABLE processed_case DROP COLUMN water_capacity, DROP COLUMN is_trimmed;

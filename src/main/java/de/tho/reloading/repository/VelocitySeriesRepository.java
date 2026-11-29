@@ -23,23 +23,6 @@ public interface VelocitySeriesRepository extends OwnedRepository<VelocitySeries
 
     long countByOwnerAndLoad(UUID owner, UUID load);
 
-    /**
-     * Sets number of shots, mean, standard deviation and extreme spread of a series from its shots.
-     * A series without shots keeps what it has.
-     */
-    @Modifying
-    @Query("""
-            UPDATE velocity_series
-               SET shot_count = figures.shots, velocity_mean = figures.mean, velocity_sd = figures.sd,
-                   velocity_es = figures.es
-              FROM (SELECT count(*) AS shots, round(avg(velocity), 2) AS mean, round(stddev_pop(velocity), 2) AS sd,
-                           max(velocity) - min(velocity) AS es
-                      FROM shot
-                     WHERE owner = :owner AND velocity_series = :id) AS figures
-             WHERE velocity_series.owner = :owner AND velocity_series.id = :id AND figures.shots > 0
-            """)
-    void recalculate(@Param("owner") UUID owner, @Param("id") UUID id);
-
     /** A cartridge batch with series can't be deleted. */
     long countByOwnerAndCartridgeBatch(UUID owner, UUID cartridgeBatch);
 

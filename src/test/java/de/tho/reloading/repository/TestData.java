@@ -182,7 +182,6 @@ public class TestData {
         processedCase.setQuantity(50);
         processedCase.setProcessedOn(LocalDate.of(2026, 11, 1));
         processedCase.setTimesFired(0);
-        processedCase.setTrimmed(false);
         processedCase.setCaseLength(CASE_LENGTH);
         return processedCase;
     }

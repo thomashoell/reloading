@@ -58,8 +58,8 @@ import java.util.UUID;
  * <p>
  * The velocities are either typed in, in meters per second, or read from the CSV file of a Garmin Xero
  * chronograph. From that file only the velocities of the single shots are taken; the file itself is not stored.
- * Number of shots, mean, standard deviation and extreme spread are calculated from the velocities by the
- * database, see {@link VelocitySeriesService} and {@link StatisticsRepository}. Ambient temperature (degrees Celsius in the form, kelvin in the database) and
+ * Number of shots, mean, standard deviation and extreme spread are not stored: the database calculates them
+ * from the shots whenever they are shown, see {@link StatisticsRepository}. Ambient temperature (degrees Celsius in the form, kelvin in the database) and
  * a comment are optional.
  * <p>
  * Series keep growing, so the list is paged in the database.
@@ -143,20 +143,12 @@ public class VelocitySeriesController {
                     .forEach(batch -> codes.put(batch.getId(), ShortCode.Kind.CARTRIDGES.format(batch.getCode())));
         }
 
+        // calculated from the shots of the series of this page
+        Map<UUID, StatisticsRepository.VelocityFigures> figures =
+                statistics.ofSeries(owner, all.stream().map(VelocitySeries::getId).toList());
+
         List<VelocitySeriesRow> rows = all.stream()
-                .map(series -> new VelocitySeriesRow(
-                        series.getId(),
-                        DATE.format(series.getMeasuredOn()),
-                        series.getCartridgeBatch(),
-                        codes.getOrDefault(series.getCartridgeBatch(), ""),
-                        loads.get(series.getLoad()),
-                        rifles.get(series.getRifle()),
-                        series.getShotCount() == null ? "" : series.getShotCount().toString(),
-                        withUnit(series.getVelocityMean(), "m/s"),
-                        plain(series.getVelocitySd()),
-                        plain(series.getVelocityEs()),
-                        series.getTemperature() == null
-                                ? "" : withUnit(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN), "°C")))
+                .map(series -> row(series, figures.get(series.getId()), codes, loads, rifles))
                 .toList();
         Map<String, Object> filters = new HashMap<>();
         filters.put("load", filter.map(Load::getId).orElse(null));
@@ -275,11 +267,10 @@ public class VelocitySeriesController {
                     ? null : form.getTemperature().add(ZERO_CELSIUS_IN_KELVIN));
             series.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
             try {
-                VelocitySeries saved = service.save(series, velocities);
+                service.save(series, velocities);
                 redirect.addFlashAttribute("success", velocities.isEmpty()
                         ? "Die Messreihe wurde gespeichert."
-                        : "Die Messreihe wurde gespeichert. " + summary(saved.getShotCount(), saved.getVelocityMean(),
-                                saved.getVelocitySd(), saved.getVelocityEs()) + ".");
+                        : "Die Messreihe wurde gespeichert. " + summary(statistics.velocities(velocities)) + ".");
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -346,13 +337,19 @@ public class VelocitySeriesController {
 
     /** Mean velocity over ambient temperature for the series of the load that have both; null for fewer than two. */
     private TemperatureChart chart(UUID owner, UUID load, Map<UUID, String> rifles) {
-        List<TemperatureChart.Sample> samples = repository.findByOwnerAndLoad(owner, load).stream()
-                .filter(series -> series.getTemperature() != null && series.getVelocityMean() != null)
+        List<VelocitySeries> all = repository.findByOwnerAndLoad(owner, load).stream()
+                .filter(series -> series.getTemperature() != null)
+                .toList();
+        Map<UUID, StatisticsRepository.VelocityFigures> figures =
+                statistics.ofSeries(owner, all.stream().map(VelocitySeries::getId).toList());
+        List<TemperatureChart.Sample> samples = all.stream()
+                .filter(series -> figures.containsKey(series.getId()))
                 .map(series -> {
                     BigDecimal celsius = tidy(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN));
-                    return new TemperatureChart.Sample(celsius, series.getVelocityMean(),
+                    BigDecimal mean = figures.get(series.getId()).mean();
+                    return new TemperatureChart.Sample(celsius, mean,
                             DATE.format(series.getMeasuredOn()) + ", " + rifles.get(series.getRifle()) + ": "
-                                    + celsius.toPlainString() + " °C, " + plain(series.getVelocityMean()) + " m/s");
+                                    + celsius.toPlainString() + " °C, " + plain(mean) + " m/s");
                 })
                 .toList();
         return TemperatureChart.of(samples, statistics.trend(owner, load));
@@ -399,14 +396,33 @@ public class VelocitySeriesController {
             return null;
         }
         // the database calculates it, as it does for the stored shots
-        StatisticsRepository.VelocityFigures figures = statistics.velocities(velocities);
-        return summary(figures.count(), figures.mean(), figures.standardDeviation(), figures.extremeSpread());
+        return summary(statistics.velocities(velocities));
+    }
+
+    /** @param figures of the series; null for a series without shots */
+    private static VelocitySeriesRow row(VelocitySeries series, StatisticsRepository.VelocityFigures figures,
+                                         Map<UUID, String> codes, Map<UUID, String> loads,
+                                         Map<UUID, String> rifles) {
+        return new VelocitySeriesRow(
+                series.getId(),
+                DATE.format(series.getMeasuredOn()),
+                series.getCartridgeBatch(),
+                codes.getOrDefault(series.getCartridgeBatch(), ""),
+                loads.get(series.getLoad()),
+                rifles.get(series.getRifle()),
+                figures == null ? "" : Integer.toString(figures.count()),
+                figures == null ? "" : withUnit(figures.mean(), "m/s"),
+                figures == null ? "" : plain(figures.standardDeviation()),
+                figures == null ? "" : plain(figures.extremeSpread()),
+                series.getTemperature() == null
+                        ? "" : withUnit(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN), "°C"));
     }
 
     /** E.g. "14 Schüsse, Mittelwert 863.51 m/s, SD 3.09 m/s, ES 11.4 m/s". */
-    private static String summary(int shots, BigDecimal mean, BigDecimal standardDeviation, BigDecimal extremeSpread) {
-        return shots + (shots == 1 ? " Schuss" : " Schüsse") + ", Mittelwert " + plain(mean)
-                + " m/s, SD " + plain(standardDeviation) + " m/s, ES " + plain(extremeSpread) + " m/s";
+    private static String summary(StatisticsRepository.VelocityFigures figures) {
+        return figures.count() + (figures.count() == 1 ? " Schuss" : " Schüsse") + ", Mittelwert "
+                + plain(figures.mean()) + " m/s, SD " + plain(figures.standardDeviation()) + " m/s, ES "
+                + plain(figures.extremeSpread()) + " m/s";
     }
 
     private VelocitySeries find(UUID id, AppUser user) {

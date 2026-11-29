@@ -169,7 +169,6 @@ public class Bench {
         batch.setCompletedOn(completed ? LocalDate.of(2026, 10, 2) : null);
         batch.setTimesFired(firedFrom == null ? 0 : 1);
         batch.setFiredFrom(firedFrom);
-        batch.setTrimmed(false);
         batch.setCaseLength(new BigDecimal("0.04851"));
         batch.setCalibrationMethod(sizing);
         batch.setCalibrationDie(sizing == null ? null : "Redding");

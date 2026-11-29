@@ -228,7 +228,6 @@ class LotPagesTest {
         batch.setQuantity(50);
         batch.setProcessedOn(LocalDate.of(2026, 11, 1));
         batch.setTimesFired(0);
-        batch.setTrimmed(false);
         batch.setCaseLength(new BigDecimal("0.0486"));
         processedCaseRepository.save(batch);
 
