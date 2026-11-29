@@ -55,6 +55,7 @@ class StatisticsRepositoryTest {
         series.setOwner(setup.owner());
         series.setLoad(load.getId());
         series.setRifle(setup.rifle());
+        series.setCartridgeBatch(bench.batch(setup, load, LocalDate.of(2026, 11, 1)).getId());
         series.setMeasuredOn(LocalDate.of(2026, 11, 20));
         series.setTemperature(celsius == null ? null : new BigDecimal(celsius).add(new BigDecimal("273.15")));
         return velocitySeriesService.save(series, values(velocities));

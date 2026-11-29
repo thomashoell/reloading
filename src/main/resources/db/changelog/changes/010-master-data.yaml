@@ -1,0 +1,91 @@
+# master data: visible to every user and immutable. The application only reads it; rows come with the seed
+# changesets (1xx-seed-*.yaml).
+# All measures are stored in SI units: lengths in meters, weights in kilograms, pressures in pascal.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1010-master-data
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE manufacturer (
+                id   uuid PRIMARY KEY DEFAULT uuidv7(),
+                name text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_manufacturer_name UNIQUE (name)
+              );
+        - sql:
+            comment: >-
+              what a reloader looks up about a caliber; all but the name is optional. The case capacity is stored
+              as kilograms of water, like the measurements of a case batch
+            sql: |
+              CREATE TABLE caliber (
+                id                       uuid PRIMARY KEY DEFAULT uuidv7(),
+                name                     text COLLATE case_insensitive NOT NULL,
+                aliases                  text[] NOT NULL DEFAULT '{}',
+                category                 text,
+                rim_type                 text,
+                bullet_diameter          numeric,
+                case_length              numeric,
+                rim_diameter             numeric,
+                base_diameter            numeric,
+                shoulder_diameter        numeric,
+                neck_diameter            numeric,
+                max_pressure             numeric,
+                max_pressure_cip         numeric,
+                max_pressure_saami       numeric,
+                water_capacity           numeric,
+                water_capacity_estimated boolean NOT NULL DEFAULT false,
+                primer_type              text,
+                introduced               smallint,
+                CONSTRAINT uk_caliber_name UNIQUE (name),
+                CONSTRAINT ck_caliber_category CHECK (category IN ('RIFLE', 'HANDGUN', 'RIMFIRE')),
+                CONSTRAINT ck_caliber_rim_type
+                  CHECK (rim_type IN ('RIMLESS', 'RIMMED', 'SEMI_RIMMED', 'REBATED', 'BELTED')),
+                CONSTRAINT ck_caliber_dimensions CHECK (
+                  bullet_diameter > 0 AND case_length > 0 AND rim_diameter > 0 AND base_diameter > 0
+                  AND shoulder_diameter > 0 AND neck_diameter > 0),
+                CONSTRAINT ck_caliber_pressures
+                  CHECK (max_pressure > 0 AND max_pressure_cip > 0 AND max_pressure_saami > 0),
+                CONSTRAINT ck_caliber_water_capacity CHECK (water_capacity > 0)
+              );
+        - sql:
+            comment: "a case is known by who makes it and its caliber"
+            sql: |
+              CREATE TABLE casing (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                manufacturer uuid NOT NULL CONSTRAINT fk_casing_manufacturer REFERENCES manufacturer (id),
+                caliber      uuid NOT NULL CONSTRAINT fk_casing_caliber REFERENCES caliber (id),
+                CONSTRAINT uk_casing_manufacturer_caliber UNIQUE (manufacturer, caliber)
+              );
+        - sql:
+            sql: |
+              CREATE TABLE bullet (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                manufacturer uuid NOT NULL CONSTRAINT fk_bullet_manufacturer REFERENCES manufacturer (id),
+                name         text COLLATE case_insensitive NOT NULL,
+                diameter     numeric NOT NULL,
+                weight       numeric NOT NULL,
+                length       numeric,
+                CONSTRAINT uk_bullet_manufacturer_name_diameter_weight UNIQUE (manufacturer, name, diameter, weight),
+                CONSTRAINT ck_bullet_diameter CHECK (diameter > 0),
+                CONSTRAINT ck_bullet_weight CHECK (weight > 0),
+                CONSTRAINT ck_bullet_length CHECK (length > 0)
+              );
+        - sql:
+            sql: |
+              CREATE TABLE powder (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                manufacturer uuid NOT NULL CONSTRAINT fk_powder_manufacturer REFERENCES manufacturer (id),
+                name         text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_powder_manufacturer_name UNIQUE (manufacturer, name)
+              );
+        - sql:
+            sql: |
+              CREATE TABLE primer (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                manufacturer uuid NOT NULL CONSTRAINT fk_primer_manufacturer REFERENCES manufacturer (id),
+                name         text COLLATE case_insensitive NOT NULL,
+                size         primer_size NOT NULL,
+                CONSTRAINT uk_primer_manufacturer_name UNIQUE (manufacturer, name)
+              );

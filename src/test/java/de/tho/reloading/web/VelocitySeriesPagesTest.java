@@ -256,6 +256,12 @@ class VelocitySeriesPagesTest {
         assertThat(series.getNotes()).isNull();
         assertThat(velocities(setup.owner(), id)).containsExactly("864.8", "863.6", "862.7");
 
+        // a series always has shots
+        mvc.perform(form("/velocity-series/" + id, setup, load, "velocities", ""))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte mindestens eine Geschwindigkeit eintragen")));
+        assertThat(velocities(setup.owner(), id)).hasSize(3);
+
         mvc.perform(post("/velocity-series/" + id + "/delete").with(user("series-user")).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/velocity-series"));
@@ -488,6 +494,7 @@ class VelocitySeriesPagesTest {
             series.setOwner(setup.owner());
             series.setLoad(load.getId());
             series.setRifle(setup.rifle());
+            series.setCartridgeBatch(batchOf(setup, load).getId());
             series.setMeasuredOn(LocalDate.of(2026, 1, day));
             service.save(series, List.of(new BigDecimal("850"), new BigDecimal("852")));
         }

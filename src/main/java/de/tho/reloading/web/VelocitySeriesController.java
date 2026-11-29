@@ -45,7 +45,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -135,8 +134,7 @@ public class VelocitySeriesController {
                 : userData.loads(user, loadRepository.findByOwnerAndIdIn(owner, loadIds));
         Map<UUID, String> rifles = userData.rifles(user);
         // only the batches of this page
-        List<UUID> batchIds = all.stream().map(VelocitySeries::getCartridgeBatch).filter(Objects::nonNull).distinct()
-                .toList();
+        List<UUID> batchIds = all.stream().map(VelocitySeries::getCartridgeBatch).distinct().toList();
         Map<UUID, String> codes = new HashMap<>();
         if (!batchIds.isEmpty()) {
             batchRepository.findByOwnerAndIdIn(owner, batchIds)
@@ -237,9 +235,7 @@ public class VelocitySeriesController {
                         BindingResult result, Model model, RedirectAttributes redirect) {
         UUID owner = user.getId();
         List<BigDecimal> velocities = velocities(form, file, result);
-        // a series from before single shots were kept has none and may stay like that
-        boolean mayBeEmpty = id != null && service.velocities(owner, id).isEmpty();
-        if (velocities.isEmpty() && !mayBeEmpty && !result.hasFieldErrors("velocities")) {
+        if (velocities.isEmpty() && !result.hasFieldErrors("velocities")) {
             result.rejectValue("velocities", "required",
                     "Bitte mindestens eine Geschwindigkeit eintragen oder eine Garmin-Datei wählen.");
         }
@@ -268,9 +264,8 @@ public class VelocitySeriesController {
             series.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
             try {
                 service.save(series, velocities);
-                redirect.addFlashAttribute("success", velocities.isEmpty()
-                        ? "Die Messreihe wurde gespeichert."
-                        : "Die Messreihe wurde gespeichert. " + summary(statistics.velocities(velocities)) + ".");
+                redirect.addFlashAttribute("success",
+                        "Die Messreihe wurde gespeichert. " + summary(statistics.velocities(velocities)) + ".");
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -324,7 +319,6 @@ public class VelocitySeriesController {
 
     /**
      * Median and standard deviation of all single shots of the load; null if it has none.
-     * Series from before single shots were kept have no shots and do not count.
      */
     private LoadSummary summary(UUID owner, UUID load) {
         StatisticsRepository.LoadFigures figures = statistics.ofLoad(owner, load);
@@ -399,7 +393,7 @@ public class VelocitySeriesController {
         return summary(statistics.velocities(velocities));
     }
 
-    /** @param figures of the series; null for a series without shots */
+    /** @param figures of the series; null if it has no shots, which the form does not let happen */
     private static VelocitySeriesRow row(VelocitySeries series, StatisticsRepository.VelocityFigures figures,
                                          Map<UUID, String> codes, Map<UUID, String> loads,
                                          Map<UUID, String> rifles) {
@@ -407,7 +401,7 @@ public class VelocitySeriesController {
                 series.getId(),
                 DATE.format(series.getMeasuredOn()),
                 series.getCartridgeBatch(),
-                codes.getOrDefault(series.getCartridgeBatch(), ""),
+                codes.get(series.getCartridgeBatch()),
                 loads.get(series.getLoad()),
                 rifles.get(series.getRifle()),
                 figures == null ? "" : Integer.toString(figures.count()),

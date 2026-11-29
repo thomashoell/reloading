@@ -29,7 +29,7 @@ public class VelocitySeries {
 
     private UUID load;
     private UUID rifle;
-    // the cartridges that were shot; only series from before batches were required have none
+    // the cartridges that were shot
     private UUID cartridgeBatch;
     private LocalDate measuredOn;
     // ambient temperature, kelvin; optional

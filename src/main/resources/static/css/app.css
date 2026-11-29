@@ -736,7 +736,8 @@ fieldset > legend.form-label {
     display: flex;
     align-items: flex-end;
     gap: 1.5mm;
-    min-height: 4.7mm;
+    /* 21 lines, five headings and the head must fit into the 136mm of a slip */
+    min-height: 4.2mm;
     min-width: 0;
 }
 

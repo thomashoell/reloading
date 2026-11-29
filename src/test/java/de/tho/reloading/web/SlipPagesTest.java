@@ -218,8 +218,9 @@ class SlipPagesTest {
                 ">TRG slip-user (6.5 Creedmoor)</span>", ">01.10.2026</span>", ">03.10.2026</span>", ">Redding</span>");
         // done and not done: one box is ticked for the step, one for the sizing
         assertThat(page.split("lb-slip-box lb-slip-box-checked", -1)).hasSize(1 + 4 * 2);
-        assertThat(page).contains(">Reinigen</span>", ">Trimmen</span>", ">Halskalibriert</span>");
-        // unknown: room to write for length, capacity, day of completion and the six open steps, among others
+        assertThat(page).contains(">Waschen</span>", ">Aufweiten</span>", ">Wollwischer</span>", ">Trimmen</span>", ">Zündern</span>",
+                ">Halskalibriert</span>");
+        // unknown: room to write for length, capacity, day of completion and the eight open steps, among others
         assertThat(page.split("lb-slip-value lb-slip-blank", -1).length).isGreaterThan(4 * 10);
     }
 
