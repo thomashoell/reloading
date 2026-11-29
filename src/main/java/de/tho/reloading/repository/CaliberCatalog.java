@@ -8,7 +8,9 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -91,6 +93,15 @@ public class CaliberCatalog {
                         category(row), row.getBigDecimal("bullet_diameter"), row.getBigDecimal("case_length"),
                         row.getBigDecimal("max_pressure")))
                 .list();
+    }
+
+    /** The bullet diameter of every caliber that has one, in meters. */
+    public Map<UUID, BigDecimal> bulletDiameters() {
+        Map<UUID, BigDecimal> diameters = new HashMap<>();
+        jdbc.sql("SELECT id, bullet_diameter FROM caliber WHERE bullet_diameter IS NOT NULL")
+                .query((row, number) -> diameters.put(row.getObject("id", UUID.class), row.getBigDecimal("bullet_diameter")))
+                .list();
+        return diameters;
     }
 
     public Optional<Details> find(UUID id) {

@@ -16,6 +16,11 @@ import java.util.UUID;
 @Setter
 public class LoadForm {
 
+    // not stored: the caliber of a load is the one of its casing. It is chosen first and decides which casings
+    // and bullets fit
+    @NotNull(message = "Bitte ein Kaliber wählen.")
+    private UUID caliber;
+
     @NotNull(message = "Bitte eine Hülse wählen.")
     private UUID casing;
 
