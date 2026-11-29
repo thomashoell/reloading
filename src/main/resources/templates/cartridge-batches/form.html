@@ -13,6 +13,7 @@
             <a th:href="@{${labelLink}}">Etikett drucken</a>
         </p>
     </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
     <div class="alert alert-info" role="status"
          th:if="${caseBatches.isEmpty() or bulletLots.isEmpty() or powderLots.isEmpty() or primerLots.isEmpty()}">
         Zu dieser Ladung fehlt noch:
@@ -116,7 +117,7 @@
     </div>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Patronencharge löschen</h2>
-        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Messreihen und gesammelte Hülsen bleiben, verlieren aber den Verweis auf diese Charge.</p>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Charge mit Messreihen kann nicht gelöscht werden. Gesammelte Hülsen bleiben, verlieren aber den Verweis auf diese Charge.</p>
         <form method="post" th:action="@{${deleteAction}}">
             <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
         </form>

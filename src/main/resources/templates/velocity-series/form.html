@@ -8,9 +8,9 @@
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Messreihe anlegen' : 'Messreihe bearbeiten'">Messreihe</h1>
     </header>
-    <div class="alert alert-info" role="status" th:if="${loads.isEmpty() or rifles.isEmpty()}">
-        Eine Messreihe braucht eine Ladung und eine Waffe. Es fehlt noch:
-        <a class="alert-link" th:if="${loads.isEmpty()}" th:href="@{/loads/new}">Ladung</a>
+    <div class="alert alert-info" role="status" th:if="${batches.isEmpty() or rifles.isEmpty()}">
+        Eine Messreihe braucht eine Patronencharge und eine Waffe. Es fehlt noch:
+        <a class="alert-link" th:if="${batches.isEmpty()}" th:href="@{/cartridge-batches/new}">Patronencharge</a>
         <a class="alert-link" th:if="${rifles.isEmpty()}" th:href="@{/rifles/new}">Waffe</a>
     </div>
     <div class="lb-card lb-formcard">
@@ -21,14 +21,15 @@
 
             <h2 class="lb-eyebrow d-block mb-3">Was und womit</h2>
             <div class="mb-3">
-                <label for="load" class="form-label">Ladung</label>
-                <select id="load" class="form-select" th:field="*{load}"
-                        th:classappend="${#fields.hasErrors('load')} ? 'is-invalid'"
-                        th:attr="aria-describedby=${#fields.hasErrors('load')} ? 'load-error'">
+                <label for="cartridgeBatch" class="form-label">Patronencharge</label>
+                <select id="cartridgeBatch" class="form-select" th:field="*{cartridgeBatch}"
+                        th:classappend="${#fields.hasErrors('cartridgeBatch')} ? 'is-invalid'"
+                        aria-describedby="cartridgeBatch-help">
                     <option value="">Bitte wählen</option>
-                    <option th:each="item : ${loads}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                    <option th:each="item : ${batches}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
                 </select>
-                <div class="invalid-feedback" id="load-error" th:if="${#fields.hasErrors('load')}" th:errors="*{load}">Fehler</div>
+                <div class="invalid-feedback" id="cartridgeBatch-error" th:if="${#fields.hasErrors('cartridgeBatch')}" th:errors="*{cartridgeBatch}">Fehler</div>
+                <div class="form-text" id="cartridgeBatch-help">Aus welcher Charge die Patronen waren. Die Ladung ergibt sich daraus.</div>
             </div>
             <div class="mb-3">
                 <label for="rifle" class="form-label">Waffe</label>
@@ -39,16 +40,6 @@
                     <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
                 </select>
                 <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
-            </div>
-            <div class="mb-3">
-                <label for="cartridgeBatch" class="form-label">Patronencharge <span class="lb-optional">optional</span></label>
-                <select id="cartridgeBatch" class="form-select" th:field="*{cartridgeBatch}"
-                        th:classappend="${#fields.hasErrors('cartridgeBatch')} ? 'is-invalid'"
-                        th:attr="aria-describedby=${#fields.hasErrors('cartridgeBatch')} ? 'cartridgeBatch-error'">
-                    <option value="">Keine Angabe</option>
-                    <option th:each="item : ${batches}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
-                </select>
-                <div class="invalid-feedback" id="cartridgeBatch-error" th:if="${#fields.hasErrors('cartridgeBatch')}" th:errors="*{cartridgeBatch}">Fehler</div><div class="form-text">Aus welcher Charge die Patronen waren. Sie muss zur Ladung gehören.</div>
             </div>
             <div class="row g-3 mb-3">
                 <div class="col-sm-6">

@@ -8,7 +8,7 @@
         <div>
             <span class="lb-eyebrow">Meine Daten</span>
             <h1>V0-Messreihen</h1>
-            <p class="lb-lead">Gemessene Geschwindigkeiten deiner Ladungen, von Hand oder aus einem Garmin Xero. Nur du siehst sie.</p>
+            <p class="lb-lead">Gemessene Geschwindigkeiten deiner Patronenchargen, von Hand oder aus einem Garmin Xero. Nur du siehst sie.</p>
         </div>
         <a class="btn btn-primary" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Messreihe anlegen</a>
     </header>
@@ -62,6 +62,7 @@
                 <thead>
                 <tr>
                     <th scope="col">Datum</th>
+                    <th scope="col">Charge</th>
                     <th scope="col">Ladung</th>
                     <th scope="col">Waffe</th>
                     <th scope="col" class="text-end">Schüsse</th>
@@ -75,6 +76,7 @@
                 <tbody>
                 <tr th:each="row : ${page.items}">
                     <td class="text-nowrap" th:text="${row.measuredOn}">20.11.2026</td>
+                    <td><a th:if="${row.batch != null}" th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a></td>
                     <td th:text="${row.load}">x</td>
                     <td th:text="${row.rifle}">x</td>
                     <td class="text-end" th:text="${row.shotCount}">14</td>

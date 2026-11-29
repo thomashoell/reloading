@@ -12,19 +12,17 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * A string of shots whose velocities were measured. The velocities are one text field in meters per second,
+ * A string of shots of one cartridge batch whose velocities were measured; the load is the one of the batch. The velocities are one text field in meters per second,
  * see NumberSeries; they are checked in the controller. The temperature is in degrees Celsius.
  */
 @Getter
 @Setter
 public class VelocitySeriesForm {
 
-    @NotNull(message = "Bitte eine Ladung wählen.")
-    private UUID load;
-
     @NotNull(message = "Bitte eine Waffe wählen.")
     private UUID rifle;
 
+    @NotNull(message = "Bitte eine Patronencharge wählen.")
     private UUID cartridgeBatch;
 
     @NotNull(message = "Bitte das Datum angeben.")
