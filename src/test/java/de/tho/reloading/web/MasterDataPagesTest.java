@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -66,7 +66,6 @@ class MasterDataPagesTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        // the first user of the database is the administrator
         userService.register(ADMIN, "admin");
         userService.register(USER, "user");
     }
@@ -78,7 +77,8 @@ class MasterDataPagesTest {
                 .andExpect(content().string(containsString("/webjars/bootstrap/css/bootstrap.min.css")))
                 .andExpect(content().string(containsString("href=\"/manufacturers\"")))
                 .andExpect(content().string(containsString("href=\"/primers\"")))
-                .andExpect(content().string(containsString("Benutzer")));
+                // the role of the login next to the name
+                .andExpect(content().string(containsString(">Bearbeiter</span>")));
     }
 
     @Test

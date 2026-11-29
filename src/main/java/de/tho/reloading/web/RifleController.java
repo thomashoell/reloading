@@ -41,21 +41,27 @@ public class RifleController {
     private final RifleRepository repository;
     private final MasterDataLookup lookup;
     private final CurrentUser currentUser;
+    private final Access access;
 
-    public RifleController(RifleRepository repository, MasterDataLookup lookup, CurrentUser currentUser) {
+    public RifleController(RifleRepository repository, MasterDataLookup lookup, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.lookup = lookup;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     @GetMapping
-    public String list(@RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
         AppUser user = currentUser.get();
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
-        List<RifleRow> rows = repository.findByOwner(user.getId()).stream()
+        boolean all = Access.ALL.equals(scope);
+        List<Rifle> rifles = all ? repository.findAll() : repository.findByOwner(user.getId());
+        access.describe(model, all, rifles, Rifle::getId, Rifle::getOwner);
+        List<RifleRow> rows = rifles.stream()
                 .map(rifle -> new RifleRow(
                         rifle.getId(),
                         rifle.getName(),
@@ -66,7 +72,7 @@ public class RifleController {
                 .sorted(Comparator.comparing(RifleRow::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(RifleRow::caliber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Map.of()));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
         return "rifles/list";
     }
 
@@ -77,7 +83,7 @@ public class RifleController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(ownerOf(id), model);
         Rifle rifle = find(id, user);
         RifleForm form = new RifleForm();
         form.setName(rifle.getName());
@@ -91,18 +97,19 @@ public class RifleController {
     @PostMapping
     public String saveNew(@Valid @ModelAttribute("form") RifleForm form, BindingResult result, Model model,
                           RedirectAttributes redirect) {
-        return save(new Rifle(), null, form, result, model, redirect);
+        return save(new Rifle(), null, currentUser.id(), form, result, model, redirect);
     }
 
     @PostMapping("/{id}")
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") RifleForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
-        return save(find(id, currentUser.get()), id, form, result, model, redirect);
+        AppUser user = access.changing(ownerOf(id), model);
+        return save(find(id, user), id, user.getId(), form, result, model, redirect);
     }
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        Rifle rifle = find(id, currentUser.get());
+        Rifle rifle = find(id, access.changing(ownerOf(id)));
         try {
             repository.delete(rifle);
             redirect.addFlashAttribute("success", "\"" + rifle.getName() + "\" wurde gelöscht.");
@@ -113,12 +120,11 @@ public class RifleController {
         return "redirect:" + PATH;
     }
 
-    private String save(Rifle rifle, UUID id, RifleForm form, BindingResult result, Model model,
+    private String save(Rifle rifle, UUID id, UUID owner, RifleForm form, BindingResult result, Model model,
                         RedirectAttributes redirect) {
         if (!result.hasErrors()) {
-            AppUser user = currentUser.get();
-            // the owner comes from the login, never from the request
-            rifle.setOwner(user.getId());
+            // never from the request: who creates the rifle, or who it belongs to already
+            rifle.setOwner(owner);
             rifle.setName(form.getName().strip());
             rifle.setManufacturer(form.getManufacturer());
             rifle.setCaliber(form.getCaliber());
@@ -147,6 +153,12 @@ public class RifleController {
 
     private Rifle find(UUID id, AppUser user) {
         return repository.findByIdAndOwner(id, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(Rifle::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

@@ -8,6 +8,7 @@
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Messreihe anlegen' : 'Messreihe bearbeiten'">Messreihe</h1>
     </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
     <div class="alert alert-info" role="status" th:if="${batches.isEmpty() or rifles.isEmpty()}">
         Eine Messreihe braucht eine Patronencharge und eine Waffe. Es fehlt noch:
         <a class="alert-link" th:if="${batches.isEmpty()}" th:href="@{/cartridge-batches/new}">Patronencharge</a>
@@ -15,6 +16,7 @@
     </div>
     <div class="lb-card lb-formcard">
         <form method="post" enctype="multipart/form-data" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
             <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
@@ -99,12 +101,13 @@
             </div>
 
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn btn-primary">Speichern</button>
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
                 <a class="btn btn-link" th:href="@{/velocity-series}">Abbrechen</a>
             </div>
+        </fieldset>
         </form>
     </div>
-    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null}" aria-labelledby="delete-title">
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Messreihe löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Die Einzelschüsse gehen mit.</p>
         <form method="post" th:action="@{${deleteAction}}">

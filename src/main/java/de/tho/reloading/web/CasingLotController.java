@@ -23,8 +23,8 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     private final CasingRepository products;
 
     public CasingLotController(CasingLotRepository repository, CasingRepository products, MasterDataLookup lookup,
-                             CurrentUser currentUser) {
-        super(lookup, currentUser);
+                             CurrentUser currentUser, Access access) {
+        super(lookup, currentUser, access);
         this.repository = repository;
         this.products = products;
     }
@@ -67,6 +67,21 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     @Override
     protected Optional<CasingLot> findByIdAndOwner(UUID id, UUID owner) {
         return repository.findByIdAndOwner(id, owner);
+    }
+
+    @Override
+    protected List<CasingLot> findAll() {
+        return repository.findAll();
+    }
+
+    @Override
+    protected Optional<CasingLot> findById(UUID id) {
+        return repository.findById(id);
+    }
+
+    @Override
+    protected UUID ownerOf(CasingLot lot) {
+        return lot.getOwner();
     }
 
     @Override

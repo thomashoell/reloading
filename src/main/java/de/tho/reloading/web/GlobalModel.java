@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.utility.UserRole;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.user.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +28,33 @@ public class GlobalModel {
     @ModelAttribute("user")
     public AppUser user() {
         return currentUser.get();
+    }
+
+    /** What the user may do, for the label next to the name. */
+    @ModelAttribute("role")
+    public UserRole role() {
+        return currentUser.role();
+    }
+
+    /** Whether the user may create and change data; pages only offer what the user may do. */
+    @ModelAttribute("canEdit")
+    public boolean canEdit() {
+        return currentUser.role().includes(UserRole.EDITOR);
+    }
+
+    /**
+     * Pages about one entry are read-only if the user may not change it, see {@link Access#viewing}; that
+     * overwrites this. Everything else can be changed by whoever gets to see it.
+     */
+    @ModelAttribute("readOnly")
+    public boolean readOnly() {
+        return false;
+    }
+
+    /** Whether the user may also change what belongs to others. */
+    @ModelAttribute("admin")
+    public boolean admin() {
+        return currentUser.role().includes(UserRole.ADMIN);
     }
 
     /** Path of the current page without the context path, for marking the current entry of the navigation. */

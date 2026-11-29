@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -174,16 +174,23 @@ class LotPagesTest {
         CasingLot lot = createCasingLot("lot-owner-a", "SECRET-1");
         UUID other = register("lot-owner-b");
 
+        // lists show the own data unless everybody's is asked for
         mvc.perform(get("/casing-lots").with(user("lot-owner-b")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("SECRET-1"))));
+        mvc.perform(get("/casing-lots").param("scope", "all").with(user("lot-owner-b")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("SECRET-1")))
+                .andExpect(content().string(containsString(">lot-owner-a</td>")));
         mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("lot-owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(post("/casing-lots/" + lot.getId()).with(user("lot-owner-b")).with(csrf())
                         .param("product", lapuaCreedmoor.toString()).param("lotNumber", "TAKEN"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/casing-lots/" + lot.getId() + "/delete").with(user("lot-owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         assertThat(casingLotRepository.findByIdAndOwner(lot.getId(), lot.getOwner()).orElseThrow().getLotNumber())
                 .isEqualTo("SECRET-1");

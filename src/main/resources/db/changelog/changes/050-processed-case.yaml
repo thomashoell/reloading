@@ -33,7 +33,7 @@ databaseChangeLog:
                 mandrel_used       boolean,
                 mandrel_diameter   numeric,
                 CONSTRAINT uk_processed_case_id_owner UNIQUE (id, owner),
-                CONSTRAINT uk_processed_case_code UNIQUE (owner, code),
+                CONSTRAINT uk_processed_case_code UNIQUE (code),
                 CONSTRAINT fk_processed_case_casing_lot FOREIGN KEY (casing_lot, owner) REFERENCES casing_lot (id, owner),
                 CONSTRAINT fk_processed_case_rifle FOREIGN KEY (fired_from, owner) REFERENCES rifle (id, owner),
                 CONSTRAINT ck_processed_case_code CHECK (code ~ '^[2-9A-HJ-NP-Z]{5}$'),

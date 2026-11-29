@@ -19,6 +19,11 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
 
     long countByOwner(UUID owner);
 
+    /** One page of the entries of all users. */
+    List<ProcessedCase> findAllBy(Pageable pageable);
+
+    long count();
+
     /** One page of the batches that are in progress. */
     List<ProcessedCase> findByOwnerAndCompletedOnIsNull(UUID owner, Pageable pageable);
 
@@ -29,8 +34,17 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
 
     long countByOwnerAndCompletedOnIsNotNull(UUID owner);
 
+    /** The same for the batches of all users. */
+    List<ProcessedCase> findByCompletedOnIsNull(Pageable pageable);
+
+    long countByCompletedOnIsNull();
+
+    List<ProcessedCase> findByCompletedOnIsNotNull(Pageable pageable);
+
+    long countByCompletedOnIsNotNull();
+
     /** The batch with this short code, see ShortCode. */
-    Optional<ProcessedCase> findByOwnerAndCode(UUID owner, String code);
+    Optional<ProcessedCase> findByCode(String code);
 
     List<ProcessedCase> findByOwnerAndCasingLot(UUID owner, UUID casingLot);
 

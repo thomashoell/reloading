@@ -73,12 +73,13 @@ public class LoadController {
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
+    private final Access access;
 
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
+                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -90,10 +91,12 @@ public class LoadController {
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     @GetMapping
-    public String list(@RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
         AppUser user = currentUser.get();
@@ -104,9 +107,15 @@ public class LoadController {
         Map<UUID, Bullet> bullets = byId(bulletRepository.findAll(), Bullet::getId);
         Map<UUID, Powder> powders = byId(powderRepository.findAll(), Powder::getId);
         Map<UUID, Primer> primers = byId(primerRepository.findAll(), Primer::getId);
-        Map<UUID, String> rifles = userData.rifles(user);
+        boolean all = Access.ALL.equals(scope);
+        List<Load> loads = all ? repository.findAll() : repository.findByOwner(user.getId());
+        access.describe(model, all, loads, Load::getId, Load::getOwner);
+        // the rifles of everybody whose loads are shown
+        Map<UUID, String> rifles = new java.util.HashMap<>();
+        loads.stream().map(Load::getOwner).distinct()
+                .forEach(owner -> rifles.putAll(userData.rifles(access.scope(owner))));
 
-        List<LoadRow> rows = repository.findByOwner(user.getId()).stream()
+        List<LoadRow> rows = loads.stream()
                 // loads that only differ in the charge end up next to each other, lightest first
                 .sorted(Comparator.comparing(Load::getPowderCharge))
                 .map(load -> {
@@ -129,7 +138,7 @@ public class LoadController {
                         .thenComparing(LoadRow::bullet, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LoadRow::powder, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Map.of()));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
         return "loads/list";
     }
 
@@ -146,7 +155,7 @@ public class LoadController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(ownerOf(id), model);
         return form(toForm(find(id, user), user), id, user, model);
     }
 
@@ -159,7 +168,7 @@ public class LoadController {
     @PostMapping("/{id}")
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") LoadForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+        AppUser user = access.changing(ownerOf(id), model);
         Load load = find(id, user);
         if (inUse(load)) {
             result.reject("inUse", "Diese Ladung ist schon geladen oder gemessen und bleibt, wie sie ist.");
@@ -169,7 +178,7 @@ public class LoadController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        Load load = find(id, currentUser.get());
+        Load load = find(id, access.changing(ownerOf(id)));
         try {
             repository.delete(load);
             redirect.addFlashAttribute("success", "Die Ladung wurde gelöscht.");
@@ -290,6 +299,12 @@ public class LoadController {
 
     private Load find(UUID id, AppUser user) {
         return repository.findByIdAndOwner(id, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(Load::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

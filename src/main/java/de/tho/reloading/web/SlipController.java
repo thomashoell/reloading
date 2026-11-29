@@ -78,6 +78,7 @@ public class SlipController {
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
+    private final Access access;
 
     public SlipController(ProcessedCaseRepository processedCaseRepository, ProcessedCaseService processedCaseService,
                           StatisticsRepository statistics, CartridgeBatchRepository cartridgeBatchRepository,
@@ -86,7 +87,7 @@ public class SlipController {
                           PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
+                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.processedCaseRepository = processedCaseRepository;
         this.processedCaseService = processedCaseService;
         this.statistics = statistics;
@@ -103,13 +104,15 @@ public class SlipController {
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     @GetMapping("/processed-cases/{id}/slip")
     public String caseSlip(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        // everybody may read it; what it points to is looked up among the data of its owner
+        ProcessedCase cases = processedCaseRepository.findById(id).orElseThrow(SlipController::notFound);
+        AppUser user = access.scope(cases.getOwner());
         UUID owner = user.getId();
-        ProcessedCase cases = processedCaseRepository.findByIdAndOwner(id, owner).orElseThrow(SlipController::notFound);
         CasingLot lot = casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).orElseThrow(SlipController::notFound);
         Map<CaseStep, LocalDate> done = processedCaseService.steps(owner, id);
 
@@ -158,10 +161,10 @@ public class SlipController {
 
     @GetMapping("/cartridge-batches/{id}/label")
     public String cartridgeLabel(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        CartridgeBatch batch = cartridgeBatchRepository.findById(id).orElseThrow(SlipController::notFound);
+        AppUser user = access.scope(batch.getOwner());
         UUID owner = user.getId();
         WeightUnit unit = user.getWeightUnit();
-        CartridgeBatch batch = cartridgeBatchRepository.findByIdAndOwner(id, owner).orElseThrow(SlipController::notFound);
         Load load = loadRepository.findByIdAndOwner(batch.getLoad(), owner).orElseThrow(SlipController::notFound);
         ProcessedCase cases = processedCaseRepository.findByIdAndOwner(batch.getProcessedCase(), owner)
                 .orElseThrow(SlipController::notFound);

@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -151,7 +151,7 @@ class SlipPagesTest {
     }
 
     @Test
-    void shouldOpenABatchByItsCodeForItsOwnerOnly() throws Exception {
+    void shouldOpenABatchByItsCode() throws Exception {
         Bench.Setup setup = bench.setup("open-user");
         CartridgeBatch batch = cartridges(setup, bench.batch(setup, bench.load(setup, "42.5"), LocalDate.of(2026, 11, 1)));
         ProcessedCase cases = cases(setup);
@@ -179,15 +179,16 @@ class SlipPagesTest {
         mvc.perform(get("/code").with(user("open-user")))
                 .andExpect(redirectedUrl("/"));
 
-        // the code of somebody else is like no code
+        // everybody may read: the code and the slips work for the batches of others as well
         bench.register("open-stranger");
         mvc.perform(get("/code").param("q", "H-" + cases.getCode()).with(user("open-stranger")))
-                .andExpect(redirectedUrl("/"))
-                .andExpect(flash().attribute("error", "Zu diesem Code gibt es keinen Eintrag."));
+                .andExpect(redirectedUrl(caseTarget));
         mvc.perform(get("/processed-cases/" + cases.getId() + "/slip").with(user("open-stranger")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">H-" + cases.getCode() + "</span>")));
         mvc.perform(get("/cartridge-batches/" + batch.getId() + "/label").with(user("open-stranger")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">P-" + batch.getCode() + "</span>")));
     }
 
     @Test

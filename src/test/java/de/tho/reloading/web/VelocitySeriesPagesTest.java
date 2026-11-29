@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -430,19 +430,28 @@ class VelocitySeriesPagesTest {
         mvc.perform(get("/velocity-series").with(user("series-owner-b")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Noch keine Messreihe.")));
-        // filtering by the load of somebody else shows nothing of it
+        // the series of everybody, with whose they are; and the ones of a load of somebody else
+        mvc.perform(get("/velocity-series").param("scope", "all").with(user("series-owner-b")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("20.11.2026")))
+                .andExpect(content().string(containsString(">series-owner-a</td>")))
+                .andExpect(content().string(containsString(">Ansehen</a>")))
+                .andExpect(content().string(containsString("href=\"/velocity-series?scope=all\"")));
         mvc.perform(get("/velocity-series").param("load", load.getId().toString()).with(user("series-owner-b")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Noch keine Messreihe.")))
-                .andExpect(content().string(not(containsString("Nur Ladung"))));
+                .andExpect(content().string(containsString("Nur Ladung")))
+                .andExpect(content().string(containsString("20.11.2026")))
+                .andExpect(content().string(containsString(">Median 850 m/s<")));
         mvc.perform(get("/velocity-series/" + id + "/edit").with(user("series-owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(form("/velocity-series/" + id, other, otherLoad))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(upload("/velocity-series/" + id, other, otherLoad, GARMIN_CSV))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/velocity-series/" + id + "/delete").with(user("series-owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         assertThat(only(setup.owner()).getNotes()).isEqualTo("SECRET-NOTE");
         assertThat(velocities(setup.owner(), id)).hasSize(3);
@@ -576,11 +585,13 @@ class VelocitySeriesPagesTest {
         mvc.perform(get("/velocity-series").with(user("summary-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("Alle Messreihen dieser Ladung"))));
-        // and nobody else gets it
+        // everybody may read it: somebody else gets the same figures for this load, and may only look
         bench.register("summary-stranger");
         mvc.perform(get("/velocity-series").param("load", load.getId().toString()).with(user("summary-stranger")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(not(containsString("Alle Messreihen dieser Ladung"))))
-                .andExpect(content().string(not(containsString("Median"))));
+                .andExpect(content().string(containsString(">Median 861.5 m/s<")))
+                .andExpect(content().string(containsString(">aus 8 Schüssen in 3 Messreihen<")))
+                .andExpect(content().string(containsString(">Ansehen</a>")))
+                .andExpect(content().string(not(containsString(">Bearbeiten</a>"))));
     }
 }

@@ -1,5 +1,6 @@
 package de.tho.reloading.config;
 
+import de.tho.reloading.utility.UserRole;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,11 +13,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.List;
 
 /**
- * Only used with the profile {@code noauth}: runs every request as a fixed user, so that code which needs the
- * current user behaves the same as with a real login.
+ * Only used with the profile {@code noauth}: runs every request as a fixed user who may do everything, so that
+ * code which needs the current user behaves the same as with a real login.
  */
 class NoAuthUserFilter extends OncePerRequestFilter {
 
@@ -26,7 +26,8 @@ class NoAuthUserFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-                USERNAME, "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER")));
+                USERNAME, "n/a",
+                UserRole.ADMIN.authorities().stream().map(SimpleGrantedAuthority::new).toList());
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);

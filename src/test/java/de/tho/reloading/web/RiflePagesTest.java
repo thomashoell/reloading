@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -189,16 +189,24 @@ class RiflePagesTest {
         Rifle rifle = createRifle("owner-a", "Secret Rifle");
         register("owner-b");
 
+        // lists show the own data unless everybody's is asked for
         mvc.perform(get("/rifles").with(user("owner-b")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("Secret Rifle"))));
+        mvc.perform(get("/rifles").param("scope", "all").with(user("owner-b")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Secret Rifle")))
+                .andExpect(content().string(containsString(">owner-a</td>")))
+                .andExpect(content().string(containsString(">Ansehen</a>")));
         mvc.perform(get("/rifles/" + rifle.getId() + "/edit").with(user("owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(post("/rifles/" + rifle.getId()).with(user("owner-b")).with(csrf())
                         .param("name", "Taken Over").param("manufacturer", sako).param("caliber", creedmoor))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/rifles/" + rifle.getId() + "/delete").with(user("owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         Rifle untouched = rifleRepository.findByIdAndOwner(rifle.getId(), rifle.getOwner()).orElseThrow();
         assertThat(untouched.getName()).isEqualTo("Secret Rifle");

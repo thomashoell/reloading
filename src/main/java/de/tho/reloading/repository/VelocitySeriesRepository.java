@@ -18,6 +18,11 @@ public interface VelocitySeriesRepository extends OwnedRepository<VelocitySeries
 
     long countByOwner(UUID owner);
 
+    /** One page of the entries of all users. */
+    List<VelocitySeries> findAllBy(Pageable pageable);
+
+    long count();
+
     /** One page of the series of one load. */
     List<VelocitySeries> findByOwnerAndLoad(UUID owner, UUID load, Pageable pageable);
 

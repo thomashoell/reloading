@@ -23,8 +23,8 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     private final PowderRepository products;
 
     public PowderLotController(PowderLotRepository repository, PowderRepository products, MasterDataLookup lookup,
-                             CurrentUser currentUser) {
-        super(lookup, currentUser);
+                             CurrentUser currentUser, Access access) {
+        super(lookup, currentUser, access);
         this.repository = repository;
         this.products = products;
     }
@@ -65,6 +65,21 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     @Override
     protected Optional<PowderLot> findByIdAndOwner(UUID id, UUID owner) {
         return repository.findByIdAndOwner(id, owner);
+    }
+
+    @Override
+    protected List<PowderLot> findAll() {
+        return repository.findAll();
+    }
+
+    @Override
+    protected Optional<PowderLot> findById(UUID id) {
+        return repository.findById(id);
+    }
+
+    @Override
+    protected UUID ownerOf(PowderLot lot) {
+        return lot.getOwner();
     }
 
     @Override

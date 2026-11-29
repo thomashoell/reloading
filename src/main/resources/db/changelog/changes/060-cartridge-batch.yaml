@@ -24,7 +24,7 @@ databaseChangeLog:
                 notes          text,
                 CONSTRAINT uk_cartridge_batch_id_owner UNIQUE (id, owner),
                 CONSTRAINT uk_cartridge_batch_id_load_owner UNIQUE (id, load, owner),
-                CONSTRAINT uk_cartridge_batch_code UNIQUE (owner, code),
+                CONSTRAINT uk_cartridge_batch_code UNIQUE (code),
                 CONSTRAINT fk_cartridge_batch_load FOREIGN KEY (load, owner) REFERENCES load (id, owner),
                 CONSTRAINT fk_cartridge_batch_processed_case
                   FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner),

@@ -1,7 +1,9 @@
 package de.tho.reloading.user;
 
+import de.tho.reloading.utility.UserRole;
 import de.tho.reloading.entity.AppUser;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Component;
@@ -12,7 +14,7 @@ import java.util.UUID;
 
 /**
  * The application user behind the current request. Looked up (and created on first use) once per request and
- * remembered for the rest of it: a page asks for the user several times, and a changed role or unit still
+ * remembered for the rest of it: a page asks for the user several times, and a changed unit still
  * takes effect with the next request.
  */
 @Component
@@ -64,7 +66,15 @@ public class CurrentUser {
         return get().getId();
     }
 
-    public boolean isAdmin() {
-        return get().isAdmin();
+    /**
+     * What the current user may do. The role is not stored with the user: it comes from the identity provider
+     * with the login, as authorities.
+     */
+    public UserRole role() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return UserRole.VIEWER;
+        }
+        return UserRole.of(authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
     }
 }
