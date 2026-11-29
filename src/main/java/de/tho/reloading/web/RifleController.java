@@ -66,9 +66,12 @@ public class RifleController {
                         rifle.getId(),
                         rifle.getName(),
                         manufacturers.get(rifle.getManufacturer()),
+                        rifle.getModel() == null ? "" : rifle.getModel(),
                         calibers.get(rifle.getCaliber()),
                         LengthUnit.formatMillimetersAndInches(rifle.getBarrelLength()),
-                        LengthUnit.formatMillimetersAndInches(rifle.getLengthOfTwist())))
+                        LengthUnit.formatMillimetersAndInches(rifle.getLengthOfTwist()),
+                        rifle.getWeight() == null ? ""
+                                : rifle.getWeight().stripTrailingZeros().toPlainString() + " kg"))
                 .sorted(Comparator.comparing(RifleRow::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(RifleRow::caliber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
@@ -88,9 +91,11 @@ public class RifleController {
         RifleForm form = new RifleForm();
         form.setName(rifle.getName());
         form.setManufacturer(rifle.getManufacturer());
+        form.setModel(rifle.getModel());
         form.setCaliber(rifle.getCaliber());
         form.setBarrelLength(LengthUnit.MILLIMETER.fromSi(rifle.getBarrelLength()));
         form.setLengthOfTwist(LengthUnit.MILLIMETER.fromSi(rifle.getLengthOfTwist()));
+        form.setWeight(rifle.getWeight());
         return form(form, id, model);
     }
 
@@ -127,9 +132,11 @@ public class RifleController {
             rifle.setOwner(owner);
             rifle.setName(form.getName().strip());
             rifle.setManufacturer(form.getManufacturer());
+            rifle.setModel(form.getModel() == null || form.getModel().isBlank() ? null : form.getModel().strip());
             rifle.setCaliber(form.getCaliber());
             rifle.setBarrelLength(LengthUnit.MILLIMETER.toSi(form.getBarrelLength()));
             rifle.setLengthOfTwist(LengthUnit.MILLIMETER.toSi(form.getLengthOfTwist()));
+            rifle.setWeight(form.getWeight());
             try {
                 repository.save(rifle);
                 redirect.addFlashAttribute("success", "\"" + rifle.getName() + "\" wurde gespeichert.");

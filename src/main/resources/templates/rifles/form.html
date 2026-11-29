@@ -33,6 +33,12 @@
                 <div class="invalid-feedback" id="manufacturer-error" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
             </div>
             <div class="mb-3">
+                <label for="model" class="form-label">Modell <span class="lb-optional">optional</span></label>
+                <input type="text" id="model" class="form-control" th:field="*{model}" autocomplete="off"
+                       aria-describedby="model-help">
+                <div class="form-text" id="model-help">Wie der Hersteller die Waffe nennt, zum Beispiel „TRG 22 A1“.</div>
+            </div>
+            <div class="mb-3">
                 <label for="caliber" class="form-label">Kaliber</label>
                 <select id="caliber" class="form-select" th:field="*{caliber}"
                         th:classappend="${#fields.hasErrors('caliber')} ? 'is-invalid'"
@@ -88,6 +94,16 @@
                 </div>
                 <div class="form-text" id="lengthOfTwist-help">Strecke für eine volle Umdrehung, z. B. 8 in (203.2 mm) für einen Drall 1:8.</div>
             </fieldset>
+            <div class="mb-3">
+                <label for="weight" class="form-label">Gewicht <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="weight" class="form-control" th:field="*{weight}"
+                           th:classappend="${#fields.hasErrors('weight')} ? 'is-invalid'" aria-describedby="weight-help">
+                    <span class="input-group-text">kg</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('weight')}" th:errors="*{weight}">Fehler</div>
+                </div>
+                <div class="form-text" id="weight-help">So, wie du sie schießt: mit Zielfernrohr, Zweibein und Schalldämpfer.</div>
+            </div>
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
                 <a class="btn btn-link" th:href="@{/rifles}">Abbrechen</a>

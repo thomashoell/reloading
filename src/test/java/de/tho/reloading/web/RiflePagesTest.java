@@ -170,11 +170,26 @@ class RiflePagesTest {
 
         mvc.perform(post("/rifles/" + rifle.getId()).with(user("edit-user")).with(csrf())
                         .param("name", "85 Finnlight").param("manufacturer", sako).param("caliber", creedmoor)
+                        .param("model", " 85 Finnlight II ").param("weight", "3.2")
                         .param("barrelLength", "").param("lengthOfTwist", ""))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/rifles"));
         Rifle changed = rifleRepository.findByIdAndOwner(rifle.getId(), rifle.getOwner()).orElseThrow();
         assertThat(changed.getName()).isEqualTo("85 Finnlight");
+        // model and weight are optional: created without them, now it has both
+        assertThat(rifle.getModel()).isNull();
+        assertThat(rifle.getWeight()).isNull();
+        assertThat(changed.getModel()).isEqualTo("85 Finnlight II");
+        assertThat(changed.getWeight()).isEqualByComparingTo("3.2");
+        mvc.perform(get("/rifles").with(user("edit-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<td>85 Finnlight II</td>")))
+                .andExpect(content().string(containsString(">3.2 kg</td>")));
+        mvc.perform(post("/rifles/" + rifle.getId()).with(user("edit-user")).with(csrf())
+                        .param("name", "85 Finnlight").param("manufacturer", sako).param("caliber", creedmoor)
+                        .param("weight", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Das Gewicht muss größer als 0 sein.")));
         assertThat(changed.getBarrelLength()).isNull();
         assertThat(changed.getLengthOfTwist()).isNull();
 
