@@ -28,13 +28,36 @@
                 <div class="invalid-feedback" id="product-error" th:if="${#fields.hasErrors('product')}" th:errors="*{product}">Fehler</div>
                 <div class="form-text" id="product-help">Fehlt ein Produkt, kommt es mit einer neuen Version der Anwendung.</div>
             </div>
+            <fieldset class="mb-3" th:if="${lotNumberOptional}">
+                <legend class="form-label">Herkunft</legend>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="kind" id="kind-known" value="KNOWN" th:checked="*{kind != null and kind.name() == 'KNOWN'}">
+                    <label class="form-check-label" for="kind-known">Mit Losnummer von der Packung</label>
+                </div>
+                <div class="form-check" th:if="${factoryAmmunitionPossible}">
+                    <input class="form-check-input" type="radio" name="kind" id="kind-factory" value="FACTORY_AMMUNITION" th:checked="*{kind != null and kind.name() == 'FACTORY_AMMUNITION'}">
+                    <label class="form-check-label" for="kind-factory">Aus verschossener Werksmunition, ohne Losnummer</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="kind" id="kind-unknown" value="UNKNOWN" th:checked="*{kind != null and kind.name() == 'UNKNOWN'}">
+                    <label class="form-check-label" for="kind-unknown">Losnummer unbekannt, Kommentar ist Pflicht</label>
+                </div>
+            </fieldset>
             <div class="mb-3">
                 <label for="lotNumber" class="form-label">Losnummer</label>
                 <input type="text" id="lotNumber" class="form-control" th:field="*{lotNumber}" autocomplete="off"
                        th:classappend="${#fields.hasErrors('lotNumber')} ? 'is-invalid'"
                        th:attr="aria-describedby=${#fields.hasErrors('lotNumber')} ? 'lotNumber-error' : 'lotNumber-help'">
                 <div class="invalid-feedback" id="lotNumber-error" th:if="${#fields.hasErrors('lotNumber')}" th:errors="*{lotNumber}">Fehler</div>
-                <div class="form-text" id="lotNumber-help">Steht auf der Packung. Groß- und Kleinschreibung ist egal.</div>
+                <div class="form-text" id="lotNumber-help">Steht auf der Packung. Groß- und Kleinschreibung ist egal.<span th:if="${lotNumberOptional}"> Bleibt leer, wenn es keine gibt oder sie unbekannt ist.</span></div>
+            </div>
+            <div class="mb-3" th:if="${lotNumberOptional}">
+                <label for="notes" class="form-label">Kommentar</label>
+                <textarea id="notes" class="form-control" rows="2" th:field="*{notes}"
+                          th:classappend="${#fields.hasErrors('notes')} ? 'is-invalid'"
+                          th:attr="aria-describedby=${#fields.hasErrors('notes')} ? 'notes-error' : 'notes-help'"></textarea>
+                <div class="invalid-feedback" id="notes-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">Fehler</div>
+                <div class="form-text" id="notes-help">Zum Beispiel, woher das Los stammt. Ohne Losnummer steht der Kommentar überall dort, wo sonst die Losnummer steht.</div>
             </div>
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
@@ -58,5 +81,6 @@
     </section>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/lot-kind.js}" defer th:if="${lotNumberOptional}"></script>
 </body>
 </html>

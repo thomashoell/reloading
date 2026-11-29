@@ -135,7 +135,7 @@ public class CartridgeBatchController {
                 ? Map.of()
                 : userData.loads(user, loadRepository.findByOwnerAndIdIn(owner, loadIds));
         Map<UUID, String> bulletLots = bulletLotRepository.findByOwner(owner).stream()
-                .collect(Collectors.toMap(BulletLot::getId, BulletLot::getLotNumber));
+                .collect(Collectors.toMap(BulletLot::getId, BulletLot::describe));
         Map<UUID, String> powderLots = powderLotRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(PowderLot::getId, PowderLot::getLotNumber));
         Map<UUID, String> primerLots = primerLotRepository.findByOwner(owner).stream()
@@ -341,7 +341,7 @@ public class CartridgeBatchController {
                 .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
                 .forEach(cases -> {
                     UUID fixed = fixedRifle(cases);
-                    caseBatches.put(cases.getId(), "Los " + casingLots.get(cases.getCasingLot()).getLotNumber()
+                    caseBatches.put(cases.getId(), "Los " + casingLots.get(cases.getCasingLot()).describe()
                             + ", " + DATE.format(cases.getProcessedOn()) + ", " + cases.getQuantity() + " Stück, "
                             + cases.getTimesFired() + "× verschossen"
                             + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed)));
@@ -351,7 +351,7 @@ public class CartridgeBatchController {
         model.addAttribute("loadName", userData.loads(user, List.of(recipe)).get(recipe.getId()));
         model.addAttribute("caseBatches", caseBatches);
         model.addAttribute("bulletLots", lots(bulletLotRepository.findByOwnerAndBullet(owner, recipe.getBullet()),
-                BulletLot::getId, BulletLot::getLotNumber));
+                BulletLot::getId, BulletLot::describe));
         model.addAttribute("powderLots", lots(powderLotRepository.findByOwnerAndPowder(owner, recipe.getPowder()),
                 PowderLot::getId, PowderLot::getLotNumber));
         model.addAttribute("primerLots", lots(primerLotRepository.findByOwnerAndPrimer(owner, recipe.getPrimer()),

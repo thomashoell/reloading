@@ -1,20 +1,35 @@
 package de.tho.reloading.web;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.UUID;
 
-/** Form of a lot of any component: the product it is a lot of, and the lot number. */
+/**
+ * Form of a lot of any component: the product it is a lot of, and the lot number.
+ * Casing and bullet lots can do without a lot number, see {@link Kind}; powder and primer lots always have one.
+ */
 @Getter
 @Setter
 public class LotForm {
 
+    /** Why a casing lot has a lot number or not. */
+    public enum Kind {
+        /** the lot number is on the box */
+        KNOWN,
+        /** casing lots only: cases of factory ammunition the user fired; no lot number */
+        FACTORY_AMMUNITION,
+        /** the lot number is not known; the notes say what the lot is */
+        UNKNOWN
+    }
+
     @NotNull(message = "Bitte ein Produkt wählen.")
     private UUID product;
 
-    @NotBlank(message = "Bitte eine Losnummer angeben.")
     private String lotNumber;
+
+    private Kind kind = Kind.KNOWN;
+
+    private String notes;
 }

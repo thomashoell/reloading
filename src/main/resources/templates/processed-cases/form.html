@@ -37,7 +37,8 @@
                         th:attr="aria-describedby=${#fields.hasErrors('casingLot')} ? 'casingLot-error'">
                     <option value="">Bitte wählen</option>
                     <optgroup th:each="group : ${lotGroups}" th:label="${group.key}">
-                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Los</option>
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}"
+                                th:attr="data-factory=${factoryLots.contains(option.id)} ? 'true'">Los</option>
                     </optgroup>
                 </select>
                 <div class="invalid-feedback" id="casingLot-error" th:if="${#fields.hasErrors('casingLot')}" th:errors="*{casingLot}">Fehler</div>
@@ -109,7 +110,7 @@
                     <div class="invalid-feedback" id="firedFrom-error" th:if="${#fields.hasErrors('firedFrom')}" th:errors="*{firedFrom}">Fehler</div>
                 </div>
             </div>
-            <div class="form-text mb-3" id="timesFired-help">Neue Hülsen: 0 mal, keine Waffe. Ab dem ersten Schuss ist die Waffe Pflicht, ebenso für teilkalibrierte Hülsen.</div>
+            <div class="form-text mb-3" id="timesFired-help">Neue Hülsen: 0 mal, keine Waffe. Hülsen aus Werksmunition: mindestens 1 mal. Ab dem ersten Schuss ist die Waffe Pflicht, ebenso für teilkalibrierte Hülsen.</div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Maße</h2>
             <fieldset class="mb-3" data-length-pair>
@@ -220,5 +221,6 @@
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/length-pair.js}" defer></script>
 <script th:src="@{/js/today.js}" defer></script>
+<script th:src="@{/js/factory-lot.js}" defer></script>
 </body>
 </html>

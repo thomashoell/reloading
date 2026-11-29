@@ -19,5 +19,19 @@ public class CasingLot {
     private UUID owner;
 
     private UUID casing;
+    // null for cases of factory ammunition and for cases whose lot number is not known
     private String lotNumber;
+    // the cases come from factory ammunition the user fired: no lot number, fired once before the first reload
+    private boolean factoryAmmunition;
+    // required if the lot number is not known and the cases are not from factory ammunition
+    private String notes;
+
+    /** What to call the lot: its lot number, or what it is instead, with the notes that tell such lots apart. */
+    public String describe() {
+        if (lotNumber != null) {
+            return lotNumber;
+        }
+        String name = factoryAmmunition ? "Werksmunition" : "Losnummer unbekannt";
+        return notes == null ? name : name + " – " + notes;
+    }
 }

@@ -1,0 +1,16 @@
+# bullet lots whose lot number nobody knows any more: no lot number, but a note that says what they are.
+# Several lots of one bullet can be without a lot number; UNIQUE (owner, bullet, lot_number) lets them be.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1082-bullet-lot-unknown
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE bullet_lot
+                ALTER COLUMN lot_number DROP NOT NULL,
+                ADD COLUMN notes text,
+                ADD CONSTRAINT ck_bullet_lot_lot_number CHECK (lot_number <> ''),
+                ADD CONSTRAINT ck_bullet_lot_notes CHECK (notes <> ''),
+                ADD CONSTRAINT ck_bullet_lot_unknown_lot_number CHECK (lot_number IS NOT NULL OR notes IS NOT NULL);

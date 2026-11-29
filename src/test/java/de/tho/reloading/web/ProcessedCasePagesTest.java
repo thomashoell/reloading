@@ -355,6 +355,29 @@ class ProcessedCasePagesTest {
     }
 
     @Test
+    void shouldTakeCasesOfFactoryAmmunitionAsFiredOnce() throws Exception {
+        UUID owner = register("factory-batch-user");
+        CasingLot factory = casingLotRepository.findById(casingLot(owner, "FACTORY")).orElseThrow();
+        factory.setLotNumber(null);
+        factory.setFactoryAmmunition(true);
+        casingLotRepository.save(factory);
+        UUID rifle = rifle(owner, "Factory rifle");
+
+        mvc.perform(get("/processed-cases/new").with(user("factory-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-factory=\"true\"")))
+                .andExpect(content().string(containsString(">Werksmunition<")));
+        mvc.perform(form("/processed-cases", "factory-batch-user", factory.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hülsen aus Werksmunition sind mindestens 1 mal verschossen.")));
+        mvc.perform(form("/processed-cases", "factory-batch-user", factory.getId(),
+                        "timesFired", "1", "firedFrom", rifle.toString()))
+                .andExpect(status().is3xxRedirection());
+
+        assertThat(only(owner).getTimesFired()).isEqualTo(1);
+    }
+
+    @Test
     void shouldRejectInvalidBatches() throws Exception {
         UUID owner = register("strict-batch-user");
         UUID lot = casingLot(owner, "STRICT-1");
