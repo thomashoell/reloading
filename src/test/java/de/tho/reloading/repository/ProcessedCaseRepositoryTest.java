@@ -44,7 +44,6 @@ public class ProcessedCaseRepositoryTest {
         ProcessedCase processedCase = data.newProcessedCase();
         processedCase.setTimesFired(2);
         processedCase.setFiredFrom(rifle.getId());
-        processedCase.setTrimmed(true);
         processedCase.setCalibrationMethod(Calibration.SHOULDER_AND_NECK);
         processedCase.setCalibrationDie("Redding Type S");
         processedCase.setBushing("0.289");
@@ -62,7 +61,6 @@ public class ProcessedCaseRepositoryTest {
         assertThat(actual.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(actual.getTimesFired()).isEqualTo(2);
         assertThat(actual.getFiredFrom()).isEqualTo(rifle.getId());
-        assertThat(actual.getTrimmed()).isTrue();
         assertThat(actual.getCaseLength()).isEqualByComparingTo(TestData.CASE_LENGTH);
         assertThat(actual.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
         assertThat(actual.getCalibrationDie()).isEqualTo("Redding Type S");

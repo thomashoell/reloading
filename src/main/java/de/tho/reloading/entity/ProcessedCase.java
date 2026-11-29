@@ -15,6 +15,8 @@ import java.util.UUID;
 /**
  * A batch of cases of one lot that are prepared the same way. The batch is in progress until it is completed;
  * the working steps done so far are {@link ProcessedCaseStep}s. Only completed batches are loaded.
+ * What follows from other rows is not stored here: whether the cases are trimmed is the step TRIM, the case
+ * capacity is the median of the {@link CaseCapacityMeasurement}s.
  * Measures are stored in SI base units (m, kg, s, K); conversion to grains, inches etc. is a concern of the UI.
  */
 @Getter
@@ -45,14 +47,8 @@ public class ProcessedCase {
     private Integer timesFired;
     // rifle the cases were last fired from; required if timesFired > 0
     private UUID firedFrom;
-    // follows the step TRIM
-    @Column("is_trimmed")
-    private Boolean trimmed;
     // meters; required once the batch is completed
     private BigDecimal caseLength;
-    // case capacity as the mass of water the case holds ("grains of water"), kilograms; optional
-    // the median of the CaseCapacityMeasurements of the batch, kept here so lists need not calculate it
-    private BigDecimal waterCapacity;
     private Calibration calibrationMethod;
     private String calibrationDie;
     private String bushing;

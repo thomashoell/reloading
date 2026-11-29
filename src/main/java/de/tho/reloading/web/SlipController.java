@@ -20,6 +20,7 @@ import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.PrimerLotRepository;
 import de.tho.reloading.repository.PrimerRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.service.ProcessedCaseService;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.Calibration;
@@ -63,6 +64,7 @@ public class SlipController {
 
     private final ProcessedCaseRepository processedCaseRepository;
     private final ProcessedCaseService processedCaseService;
+    private final StatisticsRepository statistics;
     private final CartridgeBatchRepository cartridgeBatchRepository;
     private final LoadRepository loadRepository;
     private final CasingLotRepository casingLotRepository;
@@ -78,7 +80,8 @@ public class SlipController {
     private final CurrentUser currentUser;
 
     public SlipController(ProcessedCaseRepository processedCaseRepository, ProcessedCaseService processedCaseService,
-                          CartridgeBatchRepository cartridgeBatchRepository, LoadRepository loadRepository,
+                          StatisticsRepository statistics, CartridgeBatchRepository cartridgeBatchRepository,
+                          LoadRepository loadRepository,
                           CasingLotRepository casingLotRepository, BulletLotRepository bulletLotRepository,
                           PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
@@ -86,6 +89,7 @@ public class SlipController {
                           MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
         this.processedCaseRepository = processedCaseRepository;
         this.processedCaseService = processedCaseService;
+        this.statistics = statistics;
         this.cartridgeBatchRepository = cartridgeBatchRepository;
         this.loadRepository = loadRepository;
         this.casingLotRepository = casingLotRepository;
@@ -134,10 +138,11 @@ public class SlipController {
                 Line.box("Dorn, Durchmesser", Boolean.TRUE.equals(cases.getMandrelUsed()),
                         millimeters(cases.getMandrelDiameter())));
 
+        // the median of the measurements
+        BigDecimal capacity = statistics.caseCapacity(owner, cases.getId());
         List<Line> measures = List.of(
                 Line.of("Länge L3", millimeters(cases.getCaseLength())),
-                Line.of("Volumen", cases.getWaterCapacity() == null
-                        ? null : WeightUnit.GRAIN.format(cases.getWaterCapacity()) + " gr H₂O"),
+                Line.of("Volumen", capacity == null ? null : WeightUnit.GRAIN.format(capacity) + " gr H₂O"),
                 Line.of("Fertig am", cases.getCompletedOn() == null ? null : DATE.format(cases.getCompletedOn())),
                 Line.of("Notiz", null));
 

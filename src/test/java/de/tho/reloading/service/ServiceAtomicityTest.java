@@ -4,6 +4,7 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.VelocitySeries;
 import de.tho.reloading.repository.ProcessedCaseRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.web.Bench;
@@ -54,6 +55,9 @@ class ServiceAtomicityTest {
     @Autowired
     private ProcessedCaseRepository processedCaseRepository;
 
+    @Autowired
+    private StatisticsRepository statistics;
+
     private static List<BigDecimal> values(String... values) {
         return List.of(values).stream().map(BigDecimal::new).toList();
     }
@@ -93,8 +97,8 @@ class ServiceAtomicityTest {
         // not the new comment, not the new figures, and the old shots are still there
         VelocitySeries after = velocitySeriesRepository.findByIdAndOwner(saved.getId(), setup.owner()).orElseThrow();
         assertThat(after.getNotes()).isNull();
-        assertThat(after.getShotCount()).isEqualTo(2);
-        assertThat(after.getVelocityMean()).isEqualByComparingTo("851");
+        assertThat(statistics.ofSeries(setup.owner(), saved.getId()).count()).isEqualTo(2);
+        assertThat(statistics.ofSeries(setup.owner(), saved.getId()).mean()).isEqualByComparingTo("851");
         assertThat(velocitySeriesService.velocities(setup.owner(), saved.getId()))
                 .extracting(velocity -> velocity.stripTrailingZeros().toPlainString())
                 .containsExactly("850", "852");
@@ -117,8 +121,7 @@ class ServiceAtomicityTest {
 
         ProcessedCase after = processedCaseRepository.findByIdAndOwner(setup.caseBatch(), setup.owner()).orElseThrow();
         assertThat(after.getQuantity()).isEqualTo(100);
-        assertThat(after.getTrimmed()).isFalse();
-        assertThat(after.getWaterCapacity()).isEqualByComparingTo("0.0035");
+        assertThat(statistics.caseCapacity(setup.owner(), setup.caseBatch())).isEqualByComparingTo("0.0035");
         assertThat(processedCaseService.steps(setup.owner(), setup.caseBatch())).containsOnlyKeys(CaseStep.CLEAN);
         assertThat(processedCaseService.capacities(setup.owner(), setup.caseBatch())).hasSize(3);
     }

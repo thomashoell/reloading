@@ -103,16 +103,29 @@ class StatisticsRepositoryTest {
     }
 
     @Test
-    void shouldSetTheFiguresOfASeriesFromItsShots() {
+    void shouldCalculateTheFiguresOfStoredSeriesFromTheirShots() {
         Bench.Setup setup = bench.setup("figures-user");
         Load load = bench.load(setup, "42.5");
 
         VelocitySeries series = series(setup, load, null, "864.8", "863.6", "862.7", "867.9");
 
-        assertThat(series.getShotCount()).isEqualTo(4);
-        assertThat(series.getVelocityMean()).isEqualByComparingTo("864.75");
-        assertThat(series.getVelocitySd()).isEqualByComparingTo("1.97");
-        assertThat(series.getVelocityEs()).isEqualByComparingTo("5.2");
+        VelocitySeries other = series(setup, load, null, "850", "852");
+        VelocitySeries empty = series(setup, load, null);
+
+        VelocityFigures figures = sut.ofSeries(setup.owner(), series.getId());
+        assertThat(figures.count()).isEqualTo(4);
+        assertThat(figures.mean()).isEqualByComparingTo("864.75");
+        assertThat(figures.standardDeviation()).isEqualByComparingTo("1.97");
+        assertThat(figures.extremeSpread()).isEqualByComparingTo("5.2");
+        // several at once, each from its own shots; a series without shots has no figures
+        assertThat(sut.ofSeries(setup.owner(), List.of(series.getId(), other.getId(), empty.getId())))
+                .containsOnlyKeys(series.getId(), other.getId());
+        assertThat(sut.ofSeries(setup.owner(), other.getId()).mean()).isEqualByComparingTo("851");
+        assertThat(sut.ofSeries(setup.owner(), empty.getId())).isNull();
+        assertThat(sut.ofSeries(setup.owner(), List.of())).isEmpty();
+        // and nobody else gets them
+        Bench.Setup stranger = bench.setup("figures-stranger");
+        assertThat(sut.ofSeries(stranger.owner(), series.getId())).isNull();
     }
 
     @Test

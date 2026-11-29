@@ -11,8 +11,9 @@ import java.util.UUID;
 
 /**
  * A string of shots of one {@link CartridgeBatch} from one rifle whose muzzle velocities were measured; the single
- * velocities are {@link Shot}s. The load is the one of the batch; it is kept here so that all series of a load
- * can be put together. Mean, standard deviation and extreme spread are calculated from the shots.
+ * velocities are {@link Shot}s. Number of shots, mean, standard deviation and extreme spread are not stored;
+ * they are calculated from the shots when they are asked for. The load is the one of the batch; it is kept here so that all series of a load
+ * can be put together.
  * Measures are stored in SI base units (m, kg, s, K); conversion is a concern of the UI.
  */
 @Getter
@@ -34,12 +35,4 @@ public class VelocitySeries {
     // ambient temperature, kelvin; optional
     private BigDecimal temperature;
     private String notes;
-    // the following four are calculated from the shots
-    private Integer shotCount;
-    // meters per second
-    private BigDecimal velocityMean;
-    // standard deviation, meters per second
-    private BigDecimal velocitySd;
-    // extreme spread, meters per second
-    private BigDecimal velocityEs;
 }
