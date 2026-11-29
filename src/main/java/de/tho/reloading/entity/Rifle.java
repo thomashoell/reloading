@@ -24,9 +24,13 @@ public class Rifle {
 
     private String name;
     private UUID manufacturer;
+    // as the manufacturer calls it; optional
+    private String model;
     private UUID caliber;
     // meters
     private BigDecimal barrelLength;
     // meters per turn
     private BigDecimal lengthOfTwist;
+    // kilograms; optional
+    private BigDecimal weight;
 }

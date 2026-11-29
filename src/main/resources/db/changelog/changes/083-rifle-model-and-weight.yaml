@@ -1,0 +1,15 @@
+# the model of a rifle as its maker calls it, e.g. "TRG 22 A1" (name stays what the user calls the rifle), and
+# what the rifle weighs, in kilograms like every weight. Both are optional.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1083-rifle-model-and-weight
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE rifle
+                ADD COLUMN model text,
+                ADD COLUMN weight numeric,
+                ADD CONSTRAINT ck_rifle_model CHECK (model <> ''),
+                ADD CONSTRAINT ck_rifle_weight CHECK (weight > 0);
