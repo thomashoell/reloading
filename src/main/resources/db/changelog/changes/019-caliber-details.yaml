@@ -1,0 +1,38 @@
+# what a reloader looks up about a caliber: dimensions of the cartridge, maximum pressure, case capacity, primer.
+# Everything is optional, a caliber may be known by its name only. All values in SI units: lengths in meters,
+# pressures in pascal, the case capacity as kilograms of water (like processed_case.water_capacity).
+# The rows come with 106-seed-caliber-details.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1000-caliber-details
+      author: tho
+
+      changes:
+        - sql:
+            sql: >
+              ALTER TABLE caliber
+                ADD COLUMN aliases text[] NOT NULL DEFAULT '{}',
+                ADD COLUMN category text,
+                ADD COLUMN rim_type text,
+                ADD COLUMN bullet_diameter numeric,
+                ADD COLUMN case_length numeric,
+                ADD COLUMN rim_diameter numeric,
+                ADD COLUMN base_diameter numeric,
+                ADD COLUMN shoulder_diameter numeric,
+                ADD COLUMN neck_diameter numeric,
+                ADD COLUMN max_pressure numeric,
+                ADD COLUMN max_pressure_cip numeric,
+                ADD COLUMN max_pressure_saami numeric,
+                ADD COLUMN water_capacity numeric,
+                ADD COLUMN water_capacity_estimated boolean NOT NULL DEFAULT false,
+                ADD COLUMN primer_type text,
+                ADD COLUMN introduced smallint,
+                ADD CONSTRAINT ck_caliber_category CHECK (category IN ('RIFLE', 'HANDGUN', 'RIMFIRE')),
+                ADD CONSTRAINT ck_caliber_rim_type
+                  CHECK (rim_type IN ('RIMLESS', 'RIMMED', 'SEMI_RIMMED', 'REBATED', 'BELTED')),
+                ADD CONSTRAINT ck_caliber_dimensions CHECK (
+                  bullet_diameter > 0 AND case_length > 0 AND rim_diameter > 0 AND base_diameter > 0
+                  AND shoulder_diameter > 0 AND neck_diameter > 0),
+                ADD CONSTRAINT ck_caliber_pressures
+                  CHECK (max_pressure > 0 AND max_pressure_cip > 0 AND max_pressure_saami > 0),
+                ADD CONSTRAINT ck_caliber_water_capacity CHECK (water_capacity > 0);

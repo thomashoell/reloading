@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Column;
 
 import java.math.BigDecimal;
@@ -26,6 +27,11 @@ public class ProcessedCase {
 
     // the app_user this row belongs to
     private UUID owner;
+
+    // the short code printed on the slip, see ShortCode; made by the database when the row is inserted and never
+    // written by the application, so it is null on an object that was just saved and not read again
+    @ReadOnlyProperty
+    private String code;
 
     private UUID casingLot;
     private Integer quantity;

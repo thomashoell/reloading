@@ -613,3 +613,232 @@ fieldset > legend.form-label {
     stroke: var(--lb-ink);
     outline: none;
 }
+
+/* short codes: every character distinct */
+.lb-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .9em;
+    letter-spacing: .04em;
+    color: var(--lb-ink);
+    white-space: nowrap;
+}
+
+.lb-codesearch {
+    display: flex;
+    gap: .375rem;
+    align-items: center;
+}
+
+.lb-codesearch .form-control {
+    width: 11rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/*
+ * slips to print: four on an A4 page, to cut apart. Always black on white, whatever the color scheme, and in
+ * sizes of the paper (mm, pt), because that is where they end up.
+ */
+@page {
+    size: A4 portrait;
+    margin: 8mm;
+}
+
+/* the page is as tall as its slips, not as the window: on paper the window is the sheet, and a body stretched
+   to it would push an empty second page out */
+.lb-slippage {
+    display: block;
+    min-height: 0;
+    padding: 1rem;
+}
+
+.lb-slippage main {
+    flex: none;
+    padding-bottom: 0;
+}
+
+.lb-sliptools {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+    flex-wrap: wrap;
+    max-width: 194mm;
+    margin: 0 auto 1rem;
+}
+
+.lb-slips {
+    display: grid;
+    grid-template-columns: 97mm 97mm;
+    width: 194mm;
+    margin: 0 auto;
+    background: #fff;
+    box-shadow: var(--lb-shadow);
+}
+
+.lb-slip {
+    box-sizing: border-box;
+    height: 136mm;
+    padding: 4.5mm 6mm;
+    overflow: hidden;
+    border: .2mm dashed #888;
+    background: #fff;
+    color: #000;
+    font-size: 8.5pt;
+    line-height: 1.25;
+    break-inside: avoid;
+}
+
+.lb-slip-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 1.5mm;
+    border-bottom: .4mm solid #000;
+}
+
+.lb-slip-title {
+    font-size: 11pt;
+    font-weight: 700;
+}
+
+.lb-slip-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 15pt;
+    font-weight: 700;
+    letter-spacing: .06em;
+}
+
+.lb-slip-section h2 {
+    margin: 2mm 0 .5mm;
+    font-size: 7pt;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #000;
+}
+
+.lb-slip-lines {
+    display: grid;
+    grid-template-columns: 1fr;
+    column-gap: 3mm;
+}
+
+.lb-slip-cols-2 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.lb-slip-cols-3 {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    column-gap: 4mm;
+}
+
+.lb-slip-line {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.5mm;
+    min-height: 4.7mm;
+    min-width: 0;
+}
+
+.lb-slip-label {
+    flex: 0 0 auto;
+    color: #333;
+}
+
+.lb-slip-label::after {
+    content: ":";
+}
+
+.lb-slip-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* nothing known yet: a line to write on */
+.lb-slip-blank {
+    align-self: stretch;
+    border-bottom: .2mm solid #000;
+}
+
+.lb-slip-box {
+    flex: 0 0 auto;
+    align-self: center;
+    width: 3.2mm;
+    height: 3.2mm;
+    border: .3mm solid #000;
+    position: relative;
+}
+
+.lb-slip-box-checked::after {
+    content: "";
+    position: absolute;
+    left: .9mm;
+    top: .1mm;
+    width: 1mm;
+    height: 2mm;
+    border: solid #000;
+    border-width: 0 .45mm .45mm 0;
+    transform: rotate(45deg);
+}
+
+@media print {
+    .lb-noprint {
+        display: none !important;
+    }
+
+    html,
+    .lb-slippage {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+    }
+
+    .lb-slips {
+        box-shadow: none;
+    }
+}
+
+/* ---------- facts of one entry: label and value side by side ---------- */
+
+.lb-facts {
+    display: grid;
+    grid-template-columns: minmax(10rem, 16rem) 1fr;
+    gap: .5rem 1.5rem;
+    margin: 0;
+    padding: 1.25rem;
+}
+
+.lb-facts dt {
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--lb-muted);
+}
+
+.lb-facts dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.lb-facts-note {
+    margin-left: .5rem;
+    color: var(--lb-muted);
+}
+
+.lb-source {
+    margin-top: .75rem;
+    font-size: .8125rem;
+    color: var(--lb-muted);
+}
+
+@media (max-width: 575.98px) {
+    .lb-facts {
+        grid-template-columns: 1fr;
+        gap: .125rem;
+    }
+
+    .lb-facts dd {
+        margin-bottom: .5rem;
+    }
+}

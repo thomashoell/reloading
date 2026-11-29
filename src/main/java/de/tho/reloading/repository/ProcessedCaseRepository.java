@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -41,6 +42,9 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
              WHERE owner = :owner AND id = :id
             """)
     void recalculateWaterCapacity(@Param("owner") UUID owner, @Param("id") UUID id);
+
+    /** The batch with this short code, see ShortCode. */
+    Optional<ProcessedCase> findByOwnerAndCode(UUID owner, String code);
 
     List<ProcessedCase> findByOwnerAndCasingLot(UUID owner, UUID casingLot);
 

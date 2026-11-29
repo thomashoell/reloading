@@ -22,6 +22,7 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
+                    <th scope="col">Code</th>
                     <th scope="col">Geladen</th>
                     <th scope="col">Ladung</th>
                     <th scope="col" class="text-end">Anzahl</th>
@@ -32,12 +33,15 @@
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
+                    <td><code class="lb-code" th:text="${row.code}">P-4MT9X</code></td>
                     <td class="text-nowrap" th:text="${row.loadedOn}">01.11.2026</td>
                     <td th:text="${row.load}">x</td>
                     <td class="text-end" th:text="${row.quantity}">20</td>
                     <td th:text="${row.lots}">x</td>
                     <td th:text="${row.rifle}">x</td>
                     <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/cartridge-batches/{id}/label(id=${row.id})}"
+                           th:attr="aria-label=|Etikett ${row.code} drucken|">Etikett</a>
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series/new(batch=${row.id})}"
                            th:attr="aria-label=|V0 messen für Patronencharge vom ${row.loadedOn}, ${row.load}|">V0 messen</a>
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/processed-cases/new(batch=${row.id})}"
