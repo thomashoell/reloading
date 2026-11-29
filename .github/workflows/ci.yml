@@ -50,6 +50,13 @@ jobs:
           ACTIONLINT_VERSION: ${{ steps.versions.outputs.actionlint }}
         run: docker run --rm -v "$PWD:/repo" --workdir /repo "rhysd/actionlint:${ACTIONLINT_VERSION}" -color
 
+      - name: Lint Dockerfile
+        if: ${{ !cancelled() }}
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -115,3 +122,96 @@ jobs:
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      # upload-sarif reads the workflow run (otherwise "Resource not accessible by integration")
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # same platforms as the release; the jar is built once on the runner's platform (no QEMU needed)
+      - name: Build multi-arch image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VERSION=0.0.0-ci
+
+      # amd64 image from cache, loaded for the smoke test and the Trivy scans
+      - name: Load amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: reloading:ci
+          cache-from: type=gha
+          build-args: |
+            VERSION=0.0.0-ci
+
+      # the image as the Helm chart runs it: read-only root filesystem, writable /tmp, PostgreSQL 18 next to it.
+      # The OIDC provider is given by its endpoints instead of an issuer, so nothing is fetched at startup.
+      - name: Smoke test image
+        run: |
+          docker network create smoke
+          docker run -d --name smoke-db --network smoke \
+            -e POSTGRES_DB=reloading -e POSTGRES_USER=reloading -e POSTGRES_PASSWORD=reloading postgres:18-alpine
+          for _ in $(seq 1 60); do
+            docker exec smoke-db pg_isready -U reloading -d reloading && break
+            sleep 1
+          done
+          docker run -d --name reloading --network smoke -p 8080:8080 -p 8081:8081 --read-only --tmpfs /tmp \
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://smoke-db:5432/reloading \
+            -e SPRING_DATASOURCE_USERNAME=reloading -e SPRING_DATASOURCE_PASSWORD=reloading \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID=smoke \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET=smoke \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_AUTHORIZATION_URI=https://idp.invalid/auth \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_TOKEN_URI=https://idp.invalid/token \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_JWK_SET_URI=https://idp.invalid/certs \
+            -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_USER_INFO_URI=https://idp.invalid/userinfo \
+            reloading:ci
+          ok=true
+          # ready means: schema created, master data loaded, database reachable
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8081/actuator/health/readiness || ok=false
+          # the application port sends everybody to the login, the management port serves metrics without one
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = 302 || ok=false
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/prometheus)" != 200 || ok=false
+          curl -fsS http://localhost:8081/actuator/prometheus | grep -q '^jvm_' || ok=false
+          docker logs reloading
+          docker rm -f reloading smoke-db
+          docker network rm smoke
+          [ "$ok" = true ] || { echo "::error::smoke test of the image failed (see log)"; exit 1; }
+          # the image must not run as root
+          test "$(docker inspect --format '{{.Config.User}}' reloading:ci)" = "65532:65532"
+
+      # blocking: known vulnerabilities with a fix in the Java dependencies (the jar in the image)
+      - name: Scan Java dependencies with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: reloading:ci
+          vuln-type: library
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # reporting only (Security tab, category trivy): the whole image including the distroless base,
+      # CRITICAL/HIGH with a fix, exit code 0
+      - name: Scan image with Trivy
+        if: ${{ !cancelled() }}
+        uses: dreitier/shared-ci-components/trivy-scan@486b3fed3ce26e365ef8de6a17cde2ad86b4e269 # v1.3.0
+        with:
+          image: reloading:ci

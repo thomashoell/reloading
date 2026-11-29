@@ -6,8 +6,12 @@ name: Release
 #    version from the Conventional Commits since the last tag, updates CHANGELOG.md, pushes the release commit + tag and creates the GitHub release.
 #    Nothing happens if there are only non-releasing commits (docs, ci, chore, ...).
 #    All writes use the GitHub App thomashoell-release-bot, the only actor allowed to bypass the main ruleset.
-# 3. the jar (+ SHA-256) is attached to the release, with a build provenance attestation
-#    (verify with `gh attestation verify reloading-<version>.jar --owner thomashoell`).
+# 3. the jar (+ SHA-256) is attached to the release
+# 4. the multi-arch image is pushed to GHCR and signed; its CycloneDX SBOM is attached to the release
+#    (signing and SBOM: dreitier/shared-ci-components)
+# Jar and image get build provenance attestations (verify with `gh attestation verify`).
+# 5. thomashoell/helm-charts gets a repository_dispatch "reloading-released"; its workflow opens a PR
+#    that bumps image.tag of the reloading chart (token of the GitHub App thomashoell-release-bot).
 on:
   push:
     branches:
@@ -26,6 +30,7 @@ concurrency:
 env:
   JAVA_VERSION: '25'
   MAVEN_ARGS: --batch-mode --no-transfer-progress --errors
+  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   ci:
@@ -96,3 +101,116 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$VERSION" dist/* -R "$GITHUB_REPOSITORY" --clobber
+
+  image:
+    name: Docker image
+    needs: semantic-release
+    if: needs.semantic-release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      # SBOM release asset
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.semantic-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.semantic-release.outputs.version }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 1.2.3 -> 1.2.3, 1.2, 1, latest
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}},value=${{ env.VERSION }}
+            type=raw,value=latest
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          build-args: |
+            VERSION=${{ env.VERSION }}
+
+      # keyless Sigstore signature (GitHub OIDC identity of this workflow), verifiable with `cosign verify`;
+      # the provenance comes from actions/attest-build-provenance below
+      - name: Sign image
+        uses: dreitier/shared-ci-components/cosign-sign@486b3fed3ce26e365ef8de6a17cde2ad86b4e269 # v1.3.0
+        with:
+          images: ${{ env.IMAGE }}
+          digest: ${{ steps.build.outputs.digest }}
+
+      - name: Attest image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      # CycloneDX SBOM of the released image (Trivy, components only) as release asset
+      - name: Generate SBOM
+        id: sbom
+        uses: dreitier/shared-ci-components/sbom@486b3fed3ce26e365ef8de6a17cde2ad86b4e269 # v1.3.0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          output: reloading-${{ env.VERSION }}.cdx.json
+
+      - name: Attach SBOM to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SBOM: ${{ steps.sbom.outputs.file }}
+        run: gh release upload "$VERSION" "$SBOM" -R "$GITHUB_REPOSITORY" --clobber
+
+  helm-chart:
+    name: Helm chart PR
+    needs: [semantic-release, image]
+    if: needs.semantic-release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      # GITHUB_TOKEN can't reach other repositories; the app token is scoped to helm-charts only
+      - name: Create GitHub App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: helm-charts
+          permission-contents: write
+
+      - name: Notify helm-charts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ needs.semantic-release.outputs.version }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY_OWNER}/helm-charts/dispatches" \
+            -f event_type=reloading-released \
+            -f "client_payload[version]=${VERSION}"
