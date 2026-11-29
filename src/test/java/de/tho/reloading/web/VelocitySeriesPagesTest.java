@@ -3,6 +3,7 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.VelocitySeries;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.service.VelocitySeriesService;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +72,9 @@ class VelocitySeriesPagesTest {
     @Autowired
     private VelocitySeriesService service;
 
+    @Autowired
+    private CartridgeBatchRepository batchRepository;
+
 
     private MockMvc mvc;
 
@@ -111,16 +115,22 @@ class VelocitySeriesPagesTest {
         return new MockMultipartFile("file", "Gewehrkugel.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static Map<String, String> defaults(Bench.Setup setup, Load load) {
+    /** The cartridge batch of the load that the tests shoot; made the first time it is asked for. */
+    private CartridgeBatch batchOf(Bench.Setup setup, Load load) {
+        return batchRepository.findByOwnerAndLoad(setup.owner(), load.getId()).stream().findFirst()
+                .orElseGet(() -> bench.batch(setup, load, LocalDate.of(2026, 11, 1)));
+    }
+
+    private Map<String, String> defaults(Bench.Setup setup, Load load) {
         Map<String, String> defaults = new LinkedHashMap<>();
-        defaults.put("load", load.getId().toString());
+        defaults.put("cartridgeBatch", batchOf(setup, load).getId().toString());
         defaults.put("rifle", setup.rifle().toString());
         defaults.put("measuredOn", "2026-11-20");
         defaults.put("velocities", "850 852 848");
         return defaults;
     }
 
-    /** A valid form: three shots of the load from the rifle of the setup. */
+    /** A valid form: three shots of a cartridge batch of the load from the rifle of the setup. */
     private MockHttpServletRequestBuilder form(String url, Bench.Setup setup, Load load, String... changes) {
         return send(post(url), setup.subject(), defaults(setup, load), changes);
     }
@@ -135,6 +145,10 @@ class VelocitySeriesPagesTest {
         request.with(user(setup.subject())).with(csrf());
         params.forEach(request::param);
         return request;
+    }
+
+    private String code(Bench.Setup setup, Load load) {
+        return batchRepository.findByIdAndOwner(batchOf(setup, load).getId(), setup.owner()).orElseThrow().getCode();
     }
 
     private VelocitySeries only(UUID owner) {
@@ -160,7 +174,8 @@ class VelocitySeriesPagesTest {
         mvc.perform(get("/velocity-series/new").with(user("empty-series-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Messreihe anlegen")))
-                .andExpect(content().string(containsString("href=\"/loads/new\"")))
+                .andExpect(content().string(containsString("Eine Messreihe braucht eine Patronencharge und eine Waffe.")))
+                .andExpect(content().string(containsString("href=\"/cartridge-batches/new\"")))
                 .andExpect(content().string(containsString("href=\"/rifles/new\"")))
                 .andExpect(content().string(containsString("enctype=\"multipart/form-data\"")))
                 .andExpect(content().string(containsString(">SD</abbr>")))
@@ -185,7 +200,8 @@ class VelocitySeriesPagesTest {
         assertThat(series.getOwner()).isEqualTo(setup.owner());
         assertThat(series.getLoad()).isEqualTo(load.getId());
         assertThat(series.getRifle()).isEqualTo(setup.rifle());
-        assertThat(series.getCartridgeBatch()).isNull();
+        // the series belongs to the batch; its load is the one of the batch
+        assertThat(series.getCartridgeBatch()).isEqualTo(batchOf(setup, load).getId());
         assertThat(series.getMeasuredOn()).isEqualTo(LocalDate.of(2026, 11, 20));
         assertThat(series.getShotCount()).isEqualTo(4);
         assertThat(series.getVelocityMean()).isEqualByComparingTo("864.75");
@@ -199,6 +215,8 @@ class VelocitySeriesPagesTest {
         mvc.perform(get("/velocity-series").with(user("series-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("20.11.2026")))
+                .andExpect(content().string(containsString("href=\"/cartridge-batches/" + batchOf(setup, load).getId()
+                        + "/edit\"><code class=\"lb-code\">P-" + code(setup, load) + "</code></a>")))
                 .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>TRG series-user (6.5 Creedmoor)</td>")))
                 .andExpect(content().string(containsString(">4</td>")))
@@ -297,51 +315,91 @@ class VelocitySeriesPagesTest {
         assertThat(velocities(setup.owner(), only(setup.owner()).getId())).containsExactly("850", "852", "848");
 
         mvc.perform(multipart("/velocity-series").file(csv(GARMIN_CSV)).with(user("bad-file-user"))
-                        .param("load", load.getId().toString()))
+                        .param("cartridgeBatch", batchOf(setup, load).getId().toString()))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void shouldStartFromLoadOrCartridgeBatch() throws Exception {
+    void shouldBelongToACartridgeBatchAndTakeItsLoad() throws Exception {
         Bench.Setup setup = bench.setup("prefill-series-user");
         Load load = bench.load(setup, "42.5");
         Load heavier = bench.load(setup, "43");
+        CartridgeBatch older = bench.batch(setup, load, LocalDate.of(2026, 10, 1));
         CartridgeBatch batch = bench.batch(setup, load, LocalDate.of(2026, 11, 1));
         Bench.Setup stranger = bench.setup("prefill-series-stranger");
         CartridgeBatch foreign = bench.batch(stranger, bench.load(stranger, "42.5"), LocalDate.of(2026, 11, 2));
 
+        // there is no field for the load any more
+        mvc.perform(get("/velocity-series/new").with(user("prefill-series-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("name=\"load\""))))
+                .andExpect(content().string(not(containsString("selected=\"selected\">01.11.2026"))));
+        // the batch brings its rifle
+        mvc.perform(get("/velocity-series/new").param("batch", older.getId().toString()).with(user("prefill-series-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("selected=\"selected\">01.10.2026, 20 Stück, 42.5 gr Vihtavuori N555")))
+                .andExpect(content().string(containsString("selected=\"selected\">TRG prefill-series-user (6.5 Creedmoor)<")));
+        // from a load: its newest batch; a load without batches selects nothing
+        mvc.perform(get("/velocity-series/new").param("load", load.getId().toString()).with(user("prefill-series-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("selected=\"selected\">01.11.2026, 20 Stück, 42.5 gr Vihtavuori N555")));
         mvc.perform(get("/velocity-series/new").param("load", heavier.getId().toString()).with(user("prefill-series-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("selected=\"selected\">43 gr Vihtavuori N555")));
-        // the batch brings its load and its rifle
-        mvc.perform(get("/velocity-series/new").param("batch", batch.getId().toString()).with(user("prefill-series-user")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("selected=\"selected\">42.5 gr Vihtavuori N555")))
-                .andExpect(content().string(containsString("selected=\"selected\">01.11.2026, 20 Stück, 42.5 gr Vihtavuori N555")))
-                .andExpect(content().string(containsString("selected=\"selected\">TRG prefill-series-user (6.5 Creedmoor)<")));
+                .andExpect(content().string(not(containsString("selected=\"selected\">01."))));
         // ids of another user are ignored
         mvc.perform(get("/velocity-series/new").param("batch", foreign.getId().toString()).with(user("prefill-series-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("selected=\"selected\">01.11.2026"))))
                 .andExpect(content().string(not(containsString("02.11.2026"))));
 
-        mvc.perform(form("/velocity-series", setup, load, "cartridgeBatch", batch.getId().toString()))
+        // the load is the one of the batch, whatever the request says
+        mvc.perform(form("/velocity-series", setup, load, "cartridgeBatch", batch.getId().toString(),
+                        "load", heavier.getId().toString()))
                 .andExpect(status().is3xxRedirection());
-        assertThat(only(setup.owner()).getCartridgeBatch()).isEqualTo(batch.getId());
+        VelocitySeries series = only(setup.owner());
+        assertThat(series.getCartridgeBatch()).isEqualTo(batch.getId());
+        assertThat(series.getLoad()).isEqualTo(load.getId());
 
-        // the batch must be one of the load, and one of the user
-        mvc.perform(form("/velocity-series", setup, heavier, "cartridgeBatch", batch.getId().toString()))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Diese Patronencharge gehört zu einer anderen Ladung.")));
+        // moved to a batch of another load, the series moves to that load
+        CartridgeBatch heavy = bench.batch(setup, heavier, LocalDate.of(2026, 11, 3));
+        mvc.perform(form("/velocity-series/" + series.getId(), setup, load, "cartridgeBatch", heavy.getId().toString()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(only(setup.owner()).getCartridgeBatch()).isEqualTo(heavy.getId());
+        assertThat(only(setup.owner()).getLoad()).isEqualTo(heavier.getId());
+
+        // batch and rifle must be the user's own
         mvc.perform(form("/velocity-series", setup, load, "cartridgeBatch", foreign.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte eine Patronencharge aus der Liste wählen.")));
-        mvc.perform(form("/velocity-series", setup, bench.load(stranger, "44"), "rifle", stranger.rifle().toString()))
+        mvc.perform(form("/velocity-series", setup, load, "rifle", stranger.rifle().toString()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Bitte eine Ladung aus der Liste wählen.")))
                 .andExpect(content().string(containsString("Bitte eine Waffe aus der Liste wählen.")))
                 .andExpect(content().string(not(containsString("prefill-series-stranger"))));
         assertThat(repository.findByOwner(setup.owner())).hasSize(1);
+    }
+
+    @Test
+    void shouldKeepABatchThatHasSeries() throws Exception {
+        Bench.Setup setup = bench.setup("kept-batch-user");
+        Load load = bench.load(setup, "42.5");
+        CartridgeBatch batch = batchOf(setup, load);
+        mvc.perform(form("/velocity-series", setup, load))
+                .andExpect(status().is3xxRedirection());
+        UUID id = only(setup.owner()).getId();
+
+        mvc.perform(post("/cartridge-batches/" + batch.getId() + "/delete").with(user("kept-batch-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/cartridge-batches/" + batch.getId() + "/edit"))
+                .andExpect(flash().attribute("error", containsString("hat Messreihen und kann nicht gelöscht werden")));
+        assertThat(batchRepository.findByIdAndOwner(batch.getId(), setup.owner())).isPresent();
+
+        // without its series it can go
+        mvc.perform(post("/velocity-series/" + id + "/delete").with(user("kept-batch-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/cartridge-batches/" + batch.getId() + "/delete").with(user("kept-batch-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/cartridge-batches"));
+        assertThat(batchRepository.findByIdAndOwner(batch.getId(), setup.owner())).isEmpty();
     }
 
     @Test
@@ -382,9 +440,9 @@ class VelocitySeriesPagesTest {
         Load load = bench.load(setup, "42.5");
 
         mvc.perform(post("/velocity-series").with(user("strict-series-user")).with(csrf())
-                        .param("load", "").param("rifle", "").param("measuredOn", "").param("velocities", ""))
+                        .param("cartridgeBatch", "").param("rifle", "").param("measuredOn", "").param("velocities", ""))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Bitte eine Ladung wählen.")))
+                .andExpect(content().string(containsString("Bitte eine Patronencharge wählen.")))
                 .andExpect(content().string(containsString("Bitte eine Waffe wählen.")))
                 .andExpect(content().string(containsString("Bitte das Datum angeben.")))
                 .andExpect(content().string(containsString("Bitte mindestens eine Geschwindigkeit eintragen")));
@@ -403,7 +461,8 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("höchstens 3000 m/s")));
 
         mvc.perform(post("/velocity-series").with(user("strict-series-user"))
-                        .param("load", load.getId().toString()).param("rifle", setup.rifle().toString())
+                        .param("cartridgeBatch", batchOf(setup, load).getId().toString())
+                        .param("rifle", setup.rifle().toString())
                         .param("measuredOn", "2026-11-20").param("velocities", "850"))
                 .andExpect(status().isForbidden());
 

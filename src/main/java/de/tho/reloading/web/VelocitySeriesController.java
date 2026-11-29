@@ -13,6 +13,7 @@ import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.service.VelocitySeriesService;
 import de.tho.reloading.user.CurrentUser;
+import de.tho.reloading.utility.ShortCode;
 import de.tho.reloading.utility.NumberSeries;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -39,16 +40,19 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * User data: a string of shots of one load from one rifle whose muzzle velocities (V0) were measured.
- * A user only sees and changes their own series, and a series can only point to a load, a rifle and a cartridge
+ * User data: a string of shots of one cartridge batch from one rifle whose muzzle velocities (V0) were measured.
+ * The series belongs to the batch; its load is the one of the batch and is never taken from the request.
+ * A user only sees and changes their own series, and a series can only point to a rifle and a cartridge
  * batch of the same user; the ids from the form are looked up with the owner, and the database enforces it again
  * with its foreign keys.
  * <p>
@@ -130,11 +134,21 @@ public class VelocitySeriesController {
                 ? Map.of()
                 : userData.loads(user, loadRepository.findByOwnerAndIdIn(owner, loadIds));
         Map<UUID, String> rifles = userData.rifles(user);
+        // only the batches of this page
+        List<UUID> batchIds = all.stream().map(VelocitySeries::getCartridgeBatch).filter(Objects::nonNull).distinct()
+                .toList();
+        Map<UUID, String> codes = new HashMap<>();
+        if (!batchIds.isEmpty()) {
+            batchRepository.findByOwnerAndIdIn(owner, batchIds)
+                    .forEach(batch -> codes.put(batch.getId(), ShortCode.Kind.CARTRIDGES.format(batch.getCode())));
+        }
 
         List<VelocitySeriesRow> rows = all.stream()
                 .map(series -> new VelocitySeriesRow(
                         series.getId(),
                         DATE.format(series.getMeasuredOn()),
+                        series.getCartridgeBatch(),
+                        codes.getOrDefault(series.getCartridgeBatch(), ""),
                         loads.get(series.getLoad()),
                         rifles.get(series.getRifle()),
                         series.getShotCount() == null ? "" : series.getShotCount().toString(),
@@ -157,8 +171,9 @@ public class VelocitySeriesController {
     }
 
     /**
-     * @param load  optional: the load to start with, e.g. from the list of loads; its rifle is taken over
-     * @param batch optional: the cartridge batch that is shot; its load and its rifle are taken over
+     * @param load  optional: the load to start with, e.g. from the list of loads; its newest cartridge batch
+     *              is taken, with the rifle of that batch or else the one of the load
+     * @param batch optional: the cartridge batch that is shot; its rifle is taken over
      */
     @GetMapping("/new")
     public String create(@RequestParam(required = false) UUID load, @RequestParam(required = false) UUID batch,
@@ -170,13 +185,19 @@ public class VelocitySeriesController {
         if (batch != null) {
             batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(found -> {
                 form.setCartridgeBatch(found.getId());
-                form.setLoad(found.getLoad());
                 form.setRifle(found.getRifle());
             });
         } else if (load != null) {
             loadRepository.findByIdAndOwner(load, user.getId()).ifPresent(found -> {
-                form.setLoad(found.getId());
                 form.setRifle(found.getRifle());
+                batchRepository.findByOwnerAndLoad(user.getId(), found.getId()).stream()
+                        .max(Comparator.comparing(CartridgeBatch::getLoadedOn).thenComparing(CartridgeBatch::getId))
+                        .ifPresent(newest -> {
+                            form.setCartridgeBatch(newest.getId());
+                            if (newest.getRifle() != null) {
+                                form.setRifle(newest.getRifle());
+                            }
+                        });
             });
         }
         return form(form, null, user, model);
@@ -187,7 +208,6 @@ public class VelocitySeriesController {
         AppUser user = currentUser.get();
         VelocitySeries series = find(id, user);
         VelocitySeriesForm form = new VelocitySeriesForm();
-        form.setLoad(series.getLoad());
         form.setRifle(series.getRifle());
         form.setCartridgeBatch(series.getCartridgeBatch());
         form.setMeasuredOn(series.getMeasuredOn());
@@ -231,10 +251,8 @@ public class VelocitySeriesController {
             result.rejectValue("velocities", "required",
                     "Bitte mindestens eine Geschwindigkeit eintragen oder eine Garmin-Datei wählen.");
         }
-        // load, rifle and cartridge batch must belong to the user; the batch must be one of the load
-        if (form.getLoad() != null && loadRepository.findByIdAndOwner(form.getLoad(), owner).isEmpty()) {
-            result.rejectValue("load", "unknown", "Bitte eine Ladung aus der Liste wählen.");
-        }
+        // rifle and cartridge batch must belong to the user; the load is the one of the batch
+        UUID load = null;
         if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), owner).isEmpty()) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
         }
@@ -242,14 +260,14 @@ public class VelocitySeriesController {
             Optional<CartridgeBatch> batch = batchRepository.findByIdAndOwner(form.getCartridgeBatch(), owner);
             if (batch.isEmpty()) {
                 result.rejectValue("cartridgeBatch", "unknown", "Bitte eine Patronencharge aus der Liste wählen.");
-            } else if (form.getLoad() != null && !batch.get().getLoad().equals(form.getLoad())) {
-                result.rejectValue("cartridgeBatch", "otherLoad", "Diese Patronencharge gehört zu einer anderen Ladung.");
+            } else {
+                load = batch.get().getLoad();
             }
         }
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
             series.setOwner(owner);
-            series.setLoad(form.getLoad());
+            series.setLoad(load);
             series.setRifle(form.getRifle());
             series.setCartridgeBatch(form.getCartridgeBatch());
             series.setMeasuredOn(form.getMeasuredOn());
@@ -343,7 +361,6 @@ public class VelocitySeriesController {
     /** @param id null for a new series */
     private String form(VelocitySeriesForm form, UUID id, AppUser user, Model model) {
         model.addAttribute("form", form);
-        model.addAttribute("loads", userData.loads(user));
         model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("batches", batchOptions(user, form.getCartridgeBatch()));
         model.addAttribute("summary", summary(form.getVelocities()));

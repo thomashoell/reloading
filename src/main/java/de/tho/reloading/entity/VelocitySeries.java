@@ -10,8 +10,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * A string of shots of one {@link Load} from one rifle whose muzzle velocities were measured; the single
- * velocities are {@link Shot}s. Mean, standard deviation and extreme spread are calculated from the shots.
+ * A string of shots of one {@link CartridgeBatch} from one rifle whose muzzle velocities were measured; the single
+ * velocities are {@link Shot}s. The load is the one of the batch; it is kept here so that all series of a load
+ * can be put together. Mean, standard deviation and extreme spread are calculated from the shots.
  * Measures are stored in SI base units (m, kg, s, K); conversion is a concern of the UI.
  */
 @Getter
@@ -27,7 +28,7 @@ public class VelocitySeries {
 
     private UUID load;
     private UUID rifle;
-    // the cartridges that were shot; optional
+    // the cartridges that were shot; only series from before batches were required have none
     private UUID cartridgeBatch;
     private LocalDate measuredOn;
     // ambient temperature, kelvin; optional

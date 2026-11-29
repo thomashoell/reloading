@@ -23,6 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +49,9 @@ public class CartridgeBatchRepositoryTest {
 
     @Autowired
     private ShotRepository shotRepository;
+
+    @Autowired
+    private LoadRepository loadRepository;
 
     @Autowired
     private ProcessedCaseRepository processedCaseRepository;
@@ -134,17 +138,20 @@ public class CartridgeBatchRepositoryTest {
                 .hasMessageContaining("fk_cartridge_batch_");
     }
 
-    @Test
-    void shouldKeepSeriesAndCollectedCasesWhenABatchIsDeleted() {
-        CartridgeBatch batch = data.cartridgeBatch();
-        Rifle rifle = data.rifle();
+    private VelocitySeries series(CartridgeBatch batch, UUID load) {
         VelocitySeries series = new VelocitySeries();
         series.setOwner(batch.getOwner());
-        series.setLoad(batch.getLoad());
-        series.setRifle(rifle.getId());
+        series.setLoad(load);
+        series.setRifle(data.rifle().getId());
         series.setCartridgeBatch(batch.getId());
         series.setMeasuredOn(LocalDate.of(2026, 11, 10));
-        series = seriesRepository.save(series);
+        return series;
+    }
+
+    @Test
+    void shouldKeepCollectedCasesWhenABatchIsDeletedAndDeleteASeriesWithItsShots() {
+        CartridgeBatch batch = data.cartridgeBatch();
+        VelocitySeries series = seriesRepository.save(series(batch, batch.getLoad()));
         Shot shot = new Shot();
         shot.setOwner(batch.getOwner());
         shot.setVelocitySeries(series.getId());
@@ -156,19 +163,41 @@ public class CartridgeBatchRepositoryTest {
         collected.setId(null);
         collected.setSourceBatch(batch.getId());
         collected = processedCaseRepository.save(collected);
+        assertThat(seriesRepository.countByOwnerAndCartridgeBatch(batch.getOwner(), batch.getId())).isEqualTo(1);
 
+        // a series goes with its shots
+        seriesRepository.delete(series);
+        assertThat(shotRepository.findByOwnerAndVelocitySeriesOrderByNumber(batch.getOwner(), series.getId())).isEmpty();
+        assertThat(seriesRepository.countByOwnerAndCartridgeBatch(batch.getOwner(), batch.getId())).isZero();
+
+        // without series the batch can go; collected cases stay and forget where they came from
         sut.delete(batch);
-
-        VelocitySeries kept = seriesRepository.findByIdAndOwner(series.getId(), batch.getOwner()).orElseThrow();
-        assertThat(kept.getCartridgeBatch()).isNull();
-        assertThat(kept.getLoad()).isEqualTo(batch.getLoad());
-        assertThat(shotRepository.findByOwnerAndVelocitySeriesOrderByNumber(batch.getOwner(), series.getId())).hasSize(1);
         assertThat(processedCaseRepository.findByIdAndOwner(collected.getId(), batch.getOwner()).orElseThrow()
                 .getSourceBatch()).isNull();
+    }
 
-        // a series goes with its shots; a load with series stays
-        seriesRepository.delete(kept);
-        assertThat(shotRepository.findByOwnerAndVelocitySeriesOrderByNumber(batch.getOwner(), series.getId())).isEmpty();
+    @Test
+    void shouldNotDeleteABatchThatHasSeries() {
+        CartridgeBatch batch = data.cartridgeBatch();
+        seriesRepository.save(series(batch, batch.getLoad()));
+
+        assertThatThrownBy(() -> sut.delete(batch))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_velocity_series_cartridge_batch");
+    }
+
+    @Test
+    void shouldRejectASeriesWhoseLoadIsNotTheOneOfItsBatch() {
+        CartridgeBatch batch = data.cartridgeBatch();
+        // another recipe of the same user
+        Load other = data.newLoad();
+        other.setPowderCharge(new BigDecimal("0.0028"));
+        other = loadRepository.save(other);
+        VelocitySeries series = series(batch, other.getId());
+
+        assertThatThrownBy(() -> seriesRepository.save(series))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_velocity_series_cartridge_batch");
     }
 
     @Test

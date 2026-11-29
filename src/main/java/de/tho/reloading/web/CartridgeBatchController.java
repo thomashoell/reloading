@@ -18,6 +18,7 @@ import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.utility.ShortCode;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -80,6 +81,7 @@ public class CartridgeBatchController {
     private final PowderLotRepository powderLotRepository;
     private final PrimerLotRepository primerLotRepository;
     private final RifleRepository rifleRepository;
+    private final VelocitySeriesRepository velocitySeriesRepository;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
 
@@ -87,7 +89,8 @@ public class CartridgeBatchController {
                                     ProcessedCaseRepository processedCaseRepository,
                                     CasingLotRepository casingLotRepository, BulletLotRepository bulletLotRepository,
                                     PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
-                                    RifleRepository rifleRepository, UserDataLookup userData,
+                                    RifleRepository rifleRepository,
+                                    VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
                                     CurrentUser currentUser) {
         this.repository = repository;
         this.loadRepository = loadRepository;
@@ -97,6 +100,7 @@ public class CartridgeBatchController {
         this.powderLotRepository = powderLotRepository;
         this.primerLotRepository = primerLotRepository;
         this.rifleRepository = rifleRepository;
+        this.velocitySeriesRepository = velocitySeriesRepository;
         this.userData = userData;
         this.currentUser = currentUser;
     }
@@ -199,7 +203,15 @@ public class CartridgeBatchController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        repository.delete(find(id, currentUser.get()));
+        AppUser user = currentUser.get();
+        CartridgeBatch batch = find(id, user);
+        // the series belong to the batch; the foreign key refuses it as well
+        if (velocitySeriesRepository.countByOwnerAndCartridgeBatch(user.getId(), batch.getId()) > 0) {
+            redirect.addFlashAttribute("error", "Die Patronencharge hat Messreihen und kann nicht gelöscht werden. "
+                    + "Lösche zuerst die Messreihen.");
+            return "redirect:" + PATH + "/" + id + "/edit";
+        }
+        repository.delete(batch);
         redirect.addFlashAttribute("success", "Die Patronencharge wurde gelöscht.");
         return "redirect:" + PATH;
     }
