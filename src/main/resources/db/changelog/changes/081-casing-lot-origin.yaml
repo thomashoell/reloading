@@ -1,0 +1,20 @@
+# casing lots without a lot number: cases of fired factory ammunition (factory_ammunition, never with a lot
+# number), and cases whose lot number nobody knows any more – those need a note that says what they are.
+# Several lots of one casing can be without a lot number; UNIQUE (owner, casing, lot_number) lets them be.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1081-casing-lot-origin
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE casing_lot
+                ALTER COLUMN lot_number DROP NOT NULL,
+                ADD COLUMN factory_ammunition boolean NOT NULL DEFAULT false,
+                ADD COLUMN notes text,
+                ADD CONSTRAINT ck_casing_lot_lot_number CHECK (lot_number <> ''),
+                ADD CONSTRAINT ck_casing_lot_notes CHECK (notes <> ''),
+                ADD CONSTRAINT ck_casing_lot_factory_ammunition CHECK (NOT factory_ammunition OR lot_number IS NULL),
+                ADD CONSTRAINT ck_casing_lot_unknown_lot_number
+                  CHECK (lot_number IS NOT NULL OR factory_ammunition OR notes IS NOT NULL);

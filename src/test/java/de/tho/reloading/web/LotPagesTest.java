@@ -1,6 +1,7 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.Bullet;
+import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.repository.BulletLotRepository;
@@ -120,6 +121,92 @@ class LotPagesTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/casing-lots"));
         return casingLotRepository.findByOwnerAndCasingAndLotNumber(owner, lapuaCreedmoor, lotNumber).orElseThrow();
+    }
+
+    @Test
+    void shouldTakeCasesOfFactoryAmmunitionWithoutLotNumber() throws Exception {
+        UUID owner = register("factory-lot-user");
+
+        // whatever is typed as lot number is dropped
+        mvc.perform(post("/casing-lots").with(user("factory-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("kind", "FACTORY_AMMUNITION")
+                        .param("lotNumber", "ignored"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/casing-lots"));
+
+        CasingLot lot = casingLotRepository.findByOwner(owner).getFirst();
+        assertThat(lot.getLotNumber()).isNull();
+        assertThat(lot.isFactoryAmmunition()).isTrue();
+        mvc.perform(get("/casing-lots").with(user("factory-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<td>Werksmunition</td>")));
+        mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("factory-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Aus verschossener Werksmunition")));
+    }
+
+    @Test
+    void shouldNeedNotesForAnUnknownLotNumber() throws Exception {
+        UUID owner = register("unknown-lot-user");
+
+        mvc.perform(post("/casing-lots").with(user("unknown-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("kind", "UNKNOWN").param("notes", " "))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ohne Losnummer bitte im Kommentar festhalten")));
+        assertThat(casingLotRepository.findByOwner(owner)).isEmpty();
+
+        mvc.perform(post("/casing-lots").with(user("unknown-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("kind", "UNKNOWN")
+                        .param("notes", "vom Stand, gemischt"))
+                .andExpect(status().is3xxRedirection());
+
+        CasingLot lot = casingLotRepository.findByOwner(owner).getFirst();
+        assertThat(lot.getLotNumber()).isNull();
+        assertThat(lot.isFactoryAmmunition()).isFalse();
+        assertThat(lot.describe()).isEqualTo("Losnummer unbekannt – vom Stand, gemischt");
+
+        // bought cases still need their lot number
+        mvc.perform(post("/casing-lots").with(user("unknown-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("kind", "KNOWN").param("lotNumber", ""))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte eine Losnummer angeben.")));
+    }
+
+    @Test
+    void shouldTakeBulletLotsWithAnUnknownLotNumberButNotFromFactoryAmmunition() throws Exception {
+        UUID owner = register("unknown-bullet-lot-user");
+        String bullet = bulletRepository.findByName("Scenar-L").getFirst().getId().toString();
+
+        mvc.perform(get("/bullet-lots/new").with(user("unknown-bullet-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Losnummer unbekannt, Kommentar ist Pflicht")))
+                .andExpect(content().string(not(containsString("Werksmunition"))));
+        mvc.perform(post("/bullet-lots").with(user("unknown-bullet-lot-user")).with(csrf())
+                        .param("product", bullet).param("kind", "UNKNOWN"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ohne Losnummer bitte im Kommentar festhalten")));
+        // not an origin of bullets: treated like a lot with a lot number, which is missing
+        mvc.perform(post("/bullet-lots").with(user("unknown-bullet-lot-user")).with(csrf())
+                        .param("product", bullet).param("kind", "FACTORY_AMMUNITION"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte eine Losnummer angeben.")));
+        assertThat(bulletLotRepository.findByOwner(owner)).isEmpty();
+
+        mvc.perform(post("/bullet-lots").with(user("unknown-bullet-lot-user")).with(csrf())
+                        .param("product", bullet).param("kind", "UNKNOWN").param("notes", "Restposten, lose Tüte"))
+                .andExpect(status().is3xxRedirection());
+
+        BulletLot lot = bulletLotRepository.findByOwner(owner).getFirst();
+        assertThat(lot.getLotNumber()).isNull();
+        assertThat(lot.describe()).isEqualTo("Losnummer unbekannt – Restposten, lose Tüte");
+        mvc.perform(get("/bullet-lots").with(user("unknown-bullet-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<td>Losnummer unbekannt – Restposten, lose Tüte</td>")));
+
+        // powder and primer lots always have a lot number
+        mvc.perform(get("/powder-lots/new").with(user("unknown-bullet-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Losnummer unbekannt"))));
     }
 
     @Test

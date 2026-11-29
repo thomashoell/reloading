@@ -118,7 +118,7 @@ public class SlipController {
 
         List<Line> batch = List.of(
                 Line.of("Hülse", casingName(lot.getCasing())),
-                Line.of("Los", lot.getLotNumber()),
+                Line.of("Los", lot.describe()),
                 Line.of("Stück", cases.getQuantity().toString()),
                 Line.of("Verschossen", cases.getTimesFired() + "×"),
                 Line.of("Waffe", rifle(user, cases.getFiredFrom())),
@@ -196,12 +196,12 @@ public class SlipController {
 
         List<Line> lots = List.of(
                 Line.of("Geschoss", bulletLotRepository.findByIdAndOwner(batch.getBulletLot(), owner)
-                        .orElseThrow(SlipController::notFound).getLotNumber()),
+                        .orElseThrow(SlipController::notFound).describe()),
                 Line.of("Pulver", powderLotRepository.findByIdAndOwner(batch.getPowderLot(), owner)
                         .orElseThrow(SlipController::notFound).getLotNumber()),
                 Line.of("Zündhütchen", primerLotRepository.findByIdAndOwner(batch.getPrimerLot(), owner)
                         .orElseThrow(SlipController::notFound).getLotNumber()),
-                Line.of("Hülse", casingLot.getLotNumber() + ", Charge "
+                Line.of("Hülse", casingLot.describe() + ", Charge "
                         + ShortCode.Kind.CASES.format(cases.getCode())));
 
         List<Line> notes = List.of(

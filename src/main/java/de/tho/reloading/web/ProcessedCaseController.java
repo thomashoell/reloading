@@ -172,7 +172,7 @@ public class ProcessedCaseController {
                             ShortCode.Kind.CASES.format(batch.getCode()),
                             DATE.format(batch.getProcessedOn()),
                             casings.get(lot.getCasing()),
-                            lot.getLotNumber(),
+                            lot.describe(),
                             batch.getQuantity(),
                             batch.getTimesFired(),
                             batch.getFiredFrom() == null ? "" : rifles.get(batch.getFiredFrom()),
@@ -324,8 +324,15 @@ public class ProcessedCaseController {
      */
     private void validate(ProcessedCaseForm form, UUID id, AppUser user, BindingResult result) {
         UUID owner = user.getId();
-        if (form.getCasingLot() != null && casingLotRepository.findByIdAndOwner(form.getCasingLot(), owner).isEmpty()) {
+        CasingLot lot = form.getCasingLot() == null ? null
+                : casingLotRepository.findByIdAndOwner(form.getCasingLot(), owner).orElse(null);
+        if (form.getCasingLot() != null && lot == null) {
             result.rejectValue("casingLot", "unknown", "Bitte ein Hülsen-Los aus der Liste wählen.");
+        }
+        // the factory fired them once before they came to the bench
+        if (lot != null && lot.isFactoryAmmunition() && form.getTimesFired() != null && form.getTimesFired() == 0) {
+            result.rejectValue("timesFired", "factoryAmmunition",
+                    "Hülsen aus Werksmunition sind mindestens 1 mal verschossen.");
         }
         if (form.getFiredFrom() != null && rifleRepository.findByIdAndOwner(form.getFiredFrom(), owner).isEmpty()) {
             result.rejectValue("firedFrom", "unknown", "Bitte eine Waffe aus der Liste wählen.");
@@ -415,6 +422,9 @@ public class ProcessedCaseController {
 
         model.addAttribute("form", form);
         model.addAttribute("lotGroups", lotGroups(user));
+        // for these the form starts at "fired once", see static/js/factory-lot.js
+        model.addAttribute("factoryLots", casingLotRepository.findByOwner(user.getId()).stream()
+                .filter(CasingLot::isFactoryAmmunition).map(CasingLot::getId).collect(Collectors.toSet()));
         model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("calibrationMethods", Calibration.values());
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
@@ -468,7 +478,7 @@ public class ProcessedCaseController {
     private Map<String, List<ProductOption>> lotGroups(AppUser user) {
         Map<UUID, String> casings = casingNames();
         return casingLotRepository.findByOwner(user.getId()).stream()
-                .map(lot -> new ProductOption(lot.getId(), casings.get(lot.getCasing()), lot.getLotNumber()))
+                .map(lot -> new ProductOption(lot.getId(), casings.get(lot.getCasing()), lot.describe()))
                 .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(ProductOption::label, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.groupingBy(ProductOption::group, LinkedHashMap::new, Collectors.toList()));

@@ -89,6 +89,42 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         return "redirect:" + path() + "/" + id + "/edit";
     }
 
+    @Override
+    protected String labelOf(BulletLot lot) {
+        return lot.describe();
+    }
+
+    @Override
+    protected boolean lotNumberOptional() {
+        return true;
+    }
+
+    /** A lot has a lot number; if it is not known, the notes have to say what the bullets are. */
+    @Override
+    protected void validate(LotForm form, BindingResult result) {
+        if (form.getKind() != LotForm.Kind.UNKNOWN) {
+            super.validate(form, result);
+        } else if (form.getNotes() == null || form.getNotes().isBlank()) {
+            result.rejectValue("notes", "required",
+                    "Ohne Losnummer bitte im Kommentar festhalten, was das für Geschosse sind.");
+        }
+    }
+
+    @Override
+    protected void fill(LotForm form, BulletLot lot) {
+        form.setKind(lot.getLotNumber() == null ? LotForm.Kind.UNKNOWN : LotForm.Kind.KNOWN);
+        form.setNotes(lot.getNotes());
+    }
+
+    @Override
+    protected void applyMore(BulletLot lot, LotForm form) {
+        if (form.getKind() == LotForm.Kind.UNKNOWN) {
+            // whatever was typed into the field
+            lot.setLotNumber(null);
+        }
+        lot.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
+    }
+
     /** The lot page says what the measurements of the lot come to and links to them. */
     @Override
     protected void describe(UUID id, AppUser owner, Model model) {
@@ -103,7 +139,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         model.addAttribute("form", form);
         model.addAttribute("lotName", lookup.manufacturerNames().get(bullet.getManufacturer()) + " " + bullet.getName()
                 + ", " + weightUnit.format(bullet.getWeight()) + " " + weightUnit.getSymbol() + ", Los "
-                + lot.getLotNumber());
+                + lot.describe());
         model.addAttribute("weightSymbol", weightUnit.getSymbol());
         model.addAttribute("lengthSymbol", owner.getLengthUnit().getSymbol());
         // of what is stored, not of what is typed

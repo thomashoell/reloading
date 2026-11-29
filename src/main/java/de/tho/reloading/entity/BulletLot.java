@@ -19,5 +19,13 @@ public class BulletLot {
     private UUID owner;
 
     private UUID bullet;
+    // null if the lot number is not known
     private String lotNumber;
+    // required if the lot number is not known
+    private String notes;
+
+    /** What to call the lot: its lot number, or the notes that stand in for it. */
+    public String describe() {
+        return lotNumber != null ? lotNumber : "Losnummer unbekannt – " + notes;
+    }
 }

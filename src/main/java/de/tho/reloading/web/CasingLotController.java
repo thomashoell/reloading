@@ -7,6 +7,7 @@ import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.user.CurrentUser;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.util.Comparator;
@@ -119,5 +120,57 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
         lot.setOwner(owner);
         lot.setCasing(product);
         lot.setLotNumber(lotNumber);
+    }
+
+    @Override
+    protected String labelOf(CasingLot lot) {
+        return lot.describe();
+    }
+
+    @Override
+    protected boolean lotNumberOptional() {
+        return true;
+    }
+
+    @Override
+    protected boolean factoryAmmunitionPossible() {
+        return true;
+    }
+
+    /**
+     * Bought cases have a lot number. Cases of fired factory ammunition have none. If the lot number is not
+     * known, the notes have to say what the cases are.
+     */
+    @Override
+    protected void validate(LotForm form, BindingResult result) {
+        if (form.getKind() == LotForm.Kind.FACTORY_AMMUNITION) {
+            return;
+        }
+        if (form.getKind() == LotForm.Kind.UNKNOWN) {
+            if (form.getNotes() == null || form.getNotes().isBlank()) {
+                result.rejectValue("notes", "required",
+                        "Ohne Losnummer bitte im Kommentar festhalten, was das für Hülsen sind.");
+            }
+            return;
+        }
+        super.validate(form, result);
+    }
+
+    @Override
+    protected void fill(LotForm form, CasingLot lot) {
+        form.setKind(lot.isFactoryAmmunition() ? LotForm.Kind.FACTORY_AMMUNITION
+                : lot.getLotNumber() == null ? LotForm.Kind.UNKNOWN : LotForm.Kind.KNOWN);
+        form.setNotes(lot.getNotes());
+    }
+
+    @Override
+    protected void applyMore(CasingLot lot, LotForm form) {
+        LotForm.Kind kind = form.getKind() == null ? LotForm.Kind.KNOWN : form.getKind();
+        if (kind != LotForm.Kind.KNOWN) {
+            // whatever was typed into the field
+            lot.setLotNumber(null);
+        }
+        lot.setFactoryAmmunition(kind == LotForm.Kind.FACTORY_AMMUNITION);
+        lot.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
     }
 }
