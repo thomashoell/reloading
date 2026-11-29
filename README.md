@@ -91,11 +91,11 @@ With the profile `noauth` every request runs as the fixed user `developer`, who 
 
 ## Contributing
 
-Changes go through pull requests against `develop`, which are squash-merged. `develop` is the default branch until the application is usable; it is then merged to `main`, which publishes the first release. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`).
+Changes go through pull requests against `main`, which are squash-merged. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`); it becomes the commit message and decides the next version.
 
 ## Releases
 
-Nothing is released from `develop`. Every merge to `main` runs the [release workflow](.github/workflows/release.yml): after the full CI pipeline, [semantic-release](https://github.com/semantic-release/semantic-release) derives the version from the Conventional Commits since the last tag, updates [CHANGELOG.md](CHANGELOG.md), pushes the release commit and tag (no `v` prefix) and creates the GitHub release with the jar attached. Then the image is pushed to GHCR, and [thomashoell/helm-charts](https://github.com/thomashoell/helm-charts) is told to open the PR that updates the chart.
+Every merge to `main` runs the [release workflow](.github/workflows/release.yml): after the full CI pipeline, [semantic-release](https://github.com/semantic-release/semantic-release) derives the version from the Conventional Commits since the last tag, updates [CHANGELOG.md](CHANGELOG.md), pushes the release commit and tag (no `v` prefix) and creates the GitHub release with the jar attached. Then the image is pushed to GHCR, and [thomashoell/helm-charts](https://github.com/thomashoell/helm-charts) is told to open the PR that updates the chart.
 
 - `fix:`, `perf:`, `build(deps):` → patch; `feat:` → minor; `feat!:` / `BREAKING CHANGE:` footer in the PR description → major; `docs`, `ci`, `chore`, `refactor`, `test` → no release.
 - Don't edit CHANGELOG.md or create tags by hand.

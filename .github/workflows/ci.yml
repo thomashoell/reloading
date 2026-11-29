@@ -2,10 +2,6 @@ name: CI
 
 on:
   # pushes to main run this pipeline through release.yml (workflow_call)
-  # develop is the integration branch until the first release: check the merged state as well
-  push:
-    branches:
-      - develop
   pull_request:
   # weekly run so new CVEs in dependencies are detected even without commits
   schedule:
