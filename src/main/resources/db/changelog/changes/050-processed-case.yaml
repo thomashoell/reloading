@@ -1,0 +1,80 @@
+# a batch of cases of one lot that are prepared the same way. It is in progress until it is completed
+# (completed_on); only completed batches are loaded. The working steps done so far and the measurements of the
+# case capacity are rows of their own and go with the batch.
+# Nothing that follows from those rows is stored on the batch: whether the cases are trimmed is the step TRIM,
+# the case capacity is the median of the measurements.
+# Lengths in meters, the case capacity in kilograms of water.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1050-processed-case
+      author: tho
+
+      changes:
+        - sql:
+            comment: >-
+              source_batch is the cartridge batch whose fired cases make up this batch; its foreign key comes with
+              the table cartridge_batch. code is made by the database and never written by the application
+            sql: |
+              CREATE TABLE processed_case (
+                id                 uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner              uuid NOT NULL CONSTRAINT fk_processed_case_owner REFERENCES app_user (id),
+                code               text NOT NULL DEFAULT short_code(),
+                casing_lot         uuid NOT NULL,
+                quantity           integer NOT NULL,
+                processed_on       date NOT NULL,
+                completed_on       date,
+                source_batch       uuid,
+                times_fired        integer NOT NULL,
+                fired_from         uuid,
+                case_length        numeric,
+                calibration_method calibration,
+                calibration_die    text,
+                bushing            text,
+                mandrel_used       boolean,
+                mandrel_diameter   numeric,
+                CONSTRAINT uk_processed_case_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_processed_case_code UNIQUE (owner, code),
+                CONSTRAINT fk_processed_case_casing_lot FOREIGN KEY (casing_lot, owner) REFERENCES casing_lot (id, owner),
+                CONSTRAINT fk_processed_case_rifle FOREIGN KEY (fired_from, owner) REFERENCES rifle (id, owner),
+                CONSTRAINT ck_processed_case_code CHECK (code ~ '^[2-9A-HJ-NP-Z]{5}$'),
+                CONSTRAINT ck_processed_case_quantity CHECK (quantity > 0),
+                CONSTRAINT ck_processed_case_completed_on CHECK (completed_on >= processed_on),
+                CONSTRAINT ck_processed_case_times_fired CHECK (times_fired >= 0),
+                CONSTRAINT ck_processed_case_fired_from CHECK (times_fired = 0 OR fired_from IS NOT NULL),
+                CONSTRAINT ck_processed_case_case_length CHECK (case_length > 0),
+                CONSTRAINT ck_processed_case_completed_case_length CHECK (completed_on IS NULL OR case_length IS NOT NULL),
+                CONSTRAINT ck_processed_case_calibration_die CHECK (calibration_method IS NULL OR calibration_die IS NOT NULL),
+                CONSTRAINT ck_processed_case_mandrel_diameter CHECK (mandrel_used IS NOT TRUE OR mandrel_diameter IS NOT NULL),
+                CONSTRAINT ck_processed_case_mandrel_diameter_positive CHECK (mandrel_diameter > 0)
+              );
+              CREATE INDEX ix_processed_case_owner_processed_on ON processed_case (owner, processed_on DESC, id DESC);
+              CREATE INDEX ix_processed_case_casing_lot ON processed_case (casing_lot);
+              CREATE INDEX ix_processed_case_source_batch ON processed_case (source_batch);
+        - sql:
+            comment: "a step that is done, with the day it was done; every step once per batch"
+            sql: |
+              CREATE TABLE processed_case_step (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_processed_case_step_owner REFERENCES app_user (id),
+                processed_case uuid NOT NULL,
+                step           case_step NOT NULL,
+                done_on        date NOT NULL,
+                CONSTRAINT uk_processed_case_step UNIQUE (processed_case, step),
+                CONSTRAINT fk_processed_case_step_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner) ON DELETE CASCADE
+              );
+        - sql:
+            comment: "number is the position within the series, starting at 1"
+            sql: |
+              CREATE TABLE case_capacity_measurement (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_case_capacity_measurement_owner REFERENCES app_user (id),
+                processed_case uuid NOT NULL,
+                number         integer NOT NULL,
+                water_capacity numeric NOT NULL,
+                CONSTRAINT uk_case_capacity_measurement_number UNIQUE (processed_case, number),
+                CONSTRAINT fk_case_capacity_measurement_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner) ON DELETE CASCADE,
+                CONSTRAINT ck_case_capacity_measurement_number CHECK (number > 0),
+                CONSTRAINT ck_case_capacity_measurement_water_capacity CHECK (water_capacity > 0)
+              );

@@ -244,6 +244,19 @@ public class ProcessedCaseController {
         Map<CaseStep, LocalDate> steps = steps(form);
         List<BigDecimal> capacities = capacities(form, result);
         validate(form, id, user, result);
+        // a batch is only ready for loading once every step that is not optional is done
+        if (form.getCompletedOn() != null) {
+            List<String> missing = new ArrayList<>();
+            for (CaseStep step : CaseStep.values()) {
+                if (!step.isOptional() && !steps.containsKey(step)) {
+                    missing.add(step.getLabel());
+                }
+            }
+            if (!missing.isEmpty()) {
+                result.rejectValue("completedOn", "stepsMissing",
+                        "Zum Fertigmelden fehlt noch das Datum für: " + String.join(", ", missing) + ".");
+            }
+        }
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
             batch.setOwner(user.getId());

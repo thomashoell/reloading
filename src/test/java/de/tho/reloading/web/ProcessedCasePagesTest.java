@@ -243,7 +243,10 @@ class ProcessedCasePagesTest {
                         .param("timesFired", "2")
                         .param("firedFrom", rifle.toString())
                         .param("completedOn", "2026-11-16")
-                        .param("steps[0].step", "TRIM").param("steps[0].doneOn", "2026-11-15")
+                        .param("steps[0].step", "DEPRIME").param("steps[0].doneOn", "2026-11-15")
+                        .param("steps[3].step", "SIZE").param("steps[3].doneOn", "2026-11-15")
+                        .param("steps[6].step", "TRIM").param("steps[6].doneOn", "2026-11-15")
+                        .param("steps[8].step", "PRIME").param("steps[8].doneOn", "2026-11-16")
                         .param("caseLength", "48.6")
                         .param("waterCapacities", "52.5")
                         .param("calibrationMethod", "SHOULDER_AND_NECK")
@@ -370,6 +373,16 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("Eine fertige Charge braucht die Hülsenlänge.")))
                 .andExpect(content().string(containsString("Fertig kann die Charge erst ab dem Beginn sein.")));
 
+        // and every step that is not optional; the optional ones do not count
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot, "completedOn", "2026-11-20",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
+                        "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-03"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für: Kalibrieren, Zündern.")))
+                // what was entered is kept
+                .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")));
+
         // fired cases need the rifle, sized cases the die, a mandrel its diameter
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
                         "timesFired", "3",
@@ -397,6 +410,23 @@ class ProcessedCasePagesTest {
     }
 
     @Test
+    void shouldCompleteABatchOnceTheStepsThatAreNotOptionalAreDone() throws Exception {
+        UUID owner = register("complete-batch-user");
+        UUID lot = casingLot(owner, "COMPLETE-1");
+
+        // in progress, nothing is required
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", ""))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", "2026-11-20",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-02",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("fertig")));
+        assertThat(repository.findByOwner(owner)).hasSize(2);
+    }
+
+    @Test
     void shouldListNewestBatchFirst() throws Exception {
         UUID owner = register("sorted-batch-user");
         UUID lot = casingLot(owner, "SORT-1");
@@ -420,8 +450,15 @@ class ProcessedCasePagesTest {
         // first sitting: cases cleaned, nothing measured yet
         mvc.perform(get("/processed-cases/new").with(user("step-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString(">Zündhütchen ausstoßen</label>")))
-                .andExpect(content().string(containsString(">Zündglocke bearbeiten</label>")))
+                .andExpect(content().string(containsString(">Entzündern</span>")))
+                .andExpect(content().string(containsString(">Zündglocke bearbeiten</span>")))
+                .andExpect(content().string(not(containsString("Entgraten</span>"))))
+                // in working order: the mops come after expanding and before trimming, priming is last
+                .andExpect(content().string(containsString("name=\"steps[3].step\" value=\"SIZE\"")))
+                .andExpect(content().string(containsString("name=\"steps[4].step\" value=\"EXPAND\"")))
+                .andExpect(content().string(containsString("name=\"steps[5].step\" value=\"NECK_MOP\"")))
+                .andExpect(content().string(containsString("name=\"steps[6].step\" value=\"TRIM\"")))
+                .andExpect(content().string(containsString("name=\"steps[8].step\" value=\"PRIME\"")))
                 .andExpect(content().string(containsString("name=\"steps[0].step\" value=\"DEPRIME\"")));
         mvc.perform(form("/processed-cases", "step-user", lot, "caseLength", "",
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
@@ -441,23 +478,25 @@ class ProcessedCasePagesTest {
         mvc.perform(get("/processed-cases").with(user("step-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">in Bearbeitung</span>")))
-                .andExpect(content().string(containsString(">Reinigen am 02.11.2026</div>")));
+                .andExpect(content().string(containsString(">Waschen am 02.11.2026</div>")));
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("step-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")))
                 .andExpect(content().string(not(containsString("name=\"steps[2].doneOn\" value=\"2026"))));
 
-        // second sitting: trimmed and done; a step can also be taken back
+        // second sitting: sized, trimmed, primed and done; a step can also be taken back
         mvc.perform(form("/processed-cases/" + id, "step-user", lot, "caseLength", "48.5", "completedOn", "2026-11-09",
-                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "",
-                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
-                        "steps[4].step", "TRIM", "steps[4].doneOn", "2026-11-09"))
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-08",
+                        "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-09",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-09"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("success", containsString("fertig")));
 
         batch = only(owner);
         assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 9));
-        assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.CLEAN, CaseStep.TRIM);
+        assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.DEPRIME, CaseStep.SIZE, CaseStep.TRIM, CaseStep.PRIME);
         mvc.perform(get("/processed-cases").with(user("step-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">fertig 09.11.2026</span>")))
@@ -471,7 +510,10 @@ class ProcessedCasePagesTest {
         mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-02-02"))
                 .andExpect(status().is3xxRedirection());
         mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-03-03",
-                        "completedOn", "2026-03-04"))
+                        "completedOn", "2026-03-04",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-03-03",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-03-03",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-03-04"))
                 .andExpect(status().is3xxRedirection());
 
         mvc.perform(get("/processed-cases").with(user("filter-batch-user")))
@@ -713,7 +755,7 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Einträge 21–22 von 22")))
                 .andExpect(content().string(containsString("<td class=\"text-nowrap\">01.01.2026</td>")))
-                .andExpect(content().string(containsString(">Reinigen am 01.01.2026</div>")));
+                .andExpect(content().string(containsString(">Waschen am 01.01.2026</div>")));
 
         // the filter counts and pages on its own, and stays in the links
         mvc.perform(get("/processed-cases").param("status", "open").param("size", "5").with(user("paging-batch-user")))

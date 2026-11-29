@@ -76,7 +76,7 @@
                 <tbody>
                 <tr th:each="row : ${page.items}">
                     <td class="text-nowrap" th:text="${row.measuredOn}">20.11.2026</td>
-                    <td><a th:if="${row.batch != null}" th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a></td>
+                    <td><a th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a></td>
                     <td th:text="${row.load}">x</td>
                     <td th:text="${row.rifle}">x</td>
                     <td class="text-end" th:text="${row.shotCount}">14</td>

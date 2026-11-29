@@ -67,6 +67,7 @@ class ServiceAtomicityTest {
         series.setOwner(setup.owner());
         series.setLoad(load.getId());
         series.setRifle(setup.rifle());
+        series.setCartridgeBatch(bench.batch(setup, load, LocalDate.of(2026, 11, 1)).getId());
         series.setMeasuredOn(LocalDate.of(2026, 11, 20));
         return series;
     }

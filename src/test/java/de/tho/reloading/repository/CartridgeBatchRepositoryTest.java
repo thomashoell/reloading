@@ -202,32 +202,47 @@ public class CartridgeBatchRepositoryTest {
 
     @Test
     void shouldPageSeriesOfOneLoadAndRejectRifleOfAnotherOwner() {
-        Load load = data.load();
+        CartridgeBatch batch = data.cartridgeBatch();
+        UUID owner = batch.getOwner();
+        UUID load = batch.getLoad();
         Rifle rifle = data.rifle();
         for (int day = 1; day <= 3; day++) {
             VelocitySeries series = new VelocitySeries();
-            series.setOwner(load.getOwner());
-            series.setLoad(load.getId());
+            series.setOwner(owner);
+            series.setLoad(load);
+            series.setCartridgeBatch(batch.getId());
             series.setRifle(rifle.getId());
             series.setMeasuredOn(LocalDate.of(2026, 11, day));
             seriesRepository.save(series);
         }
         Sort newestFirst = Sort.by(Sort.Order.desc("measuredOn"), Sort.Order.desc("id"));
 
-        assertThat(seriesRepository.countByOwnerAndLoad(load.getOwner(), load.getId())).isEqualTo(3);
-        assertThat(seriesRepository.countByOwner(load.getOwner())).isEqualTo(3);
-        assertThat(seriesRepository.findByOwnerAndLoad(load.getOwner(), load.getId(), PageRequest.of(0, 2, newestFirst)))
+        assertThat(seriesRepository.countByOwnerAndLoad(owner, load)).isEqualTo(3);
+        assertThat(seriesRepository.countByOwner(owner)).isEqualTo(3);
+        assertThat(seriesRepository.findByOwnerAndLoad(owner, load, PageRequest.of(0, 2, newestFirst)))
                 .extracting(VelocitySeries::getMeasuredOn)
                 .containsExactly(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 2));
-        assertThat(seriesRepository.findByOwner(load.getOwner(), PageRequest.of(1, 2, newestFirst))).hasSize(1);
+        assertThat(seriesRepository.findByOwner(owner, PageRequest.of(1, 2, newestFirst))).hasSize(1);
 
         VelocitySeries foreign = new VelocitySeries();
-        foreign.setOwner(load.getOwner());
-        foreign.setLoad(load.getId());
+        foreign.setOwner(owner);
+        foreign.setLoad(load);
+        foreign.setCartridgeBatch(batch.getId());
         foreign.setRifle(data.rifle(data.otherOwner()).getId());
         foreign.setMeasuredOn(LocalDate.of(2026, 11, 4));
         assertThatThrownBy(() -> seriesRepository.save(foreign))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_velocity_series_rifle");
+    }
+
+    @Test
+    void shouldRejectASeriesWithoutABatch() {
+        CartridgeBatch batch = data.cartridgeBatch();
+        VelocitySeries series = series(batch, batch.getLoad());
+        series.setCartridgeBatch(null);
+
+        assertThatThrownBy(() -> seriesRepository.save(series))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("cartridge_batch");
     }
 }
