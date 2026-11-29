@@ -41,4 +41,22 @@ public enum WeightUnit {
     public String format(BigDecimal si) {
         return Units.format(si, factor, displayScale);
     }
+
+    /**
+     * The weight of a bullet with its unit. Bullets are named by their weight in grains, which says little to
+     * whoever thinks in grams, so grains come with the grams in brackets: "140 gr (9.1 g)". In grams it is
+     * just "9.072 g". Empty for null.
+     */
+    public String formatBullet(BigDecimal si) {
+        if (si == null) {
+            return "";
+        }
+        String text = format(si) + " " + symbol;
+        return this == GRAIN ? text + " (" + grams(si) + ")" : text;
+    }
+
+    /** Kilograms as grams with one decimal place, e.g. "9.1 g"; empty for null. */
+    public static String grams(BigDecimal si) {
+        return si == null ? "" : si.movePointRight(3).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString() + " g";
+    }
 }

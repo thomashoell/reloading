@@ -5,6 +5,7 @@ import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.LengthUnit;
+import de.tho.reloading.utility.WeightUnit;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -57,7 +58,10 @@ public class BulletController {
                         manufacturers.get(entity.getManufacturer()),
                         entity.getName(),
                         LengthUnit.formatDiameter(entity.getDiameter()),
-                        user.getWeightUnit().format(entity.getWeight()),
+                        // the column is headed with the unit, so only the grams in brackets carry one
+                        user.getWeightUnit() == WeightUnit.GRAIN
+                                ? user.getWeightUnit().format(entity.getWeight()) + " (" + WeightUnit.grams(entity.getWeight()) + ")"
+                                : user.getWeightUnit().format(entity.getWeight()),
                         user.getLengthUnit().format(entity.getLength()),
                         entity.getDiameter(),
                         entity.getWeight()))
@@ -87,7 +91,7 @@ public class BulletController {
                 .distinct()
                 .sorted()
                 .map(value -> new FilterOption(plain(value),
-                        user.getWeightUnit().format(value) + " " + user.getWeightUnit().getSymbol()))
+                        user.getWeightUnit().formatBullet(value)))
                 .toList();
         model.addAttribute("weights", weights);
         model.addAttribute("selectedWeight", weight == null ? null : plain(weight));

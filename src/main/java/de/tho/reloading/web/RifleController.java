@@ -30,7 +30,7 @@ import java.util.UUID;
  * User data: a user only sees and changes the rifles they own. Every access goes through
  * {@link RifleRepository#findByIdAndOwner}, so the id of another user's rifle leads to "not found".
  * The database stores SI units. The form always sends millimeters (an inch field next to each length is
- * converted in the browser, see static/js/length-pair.js); the list shows millimeters and inches.
+ * converted in the browser, see static/js/length-field.js); the list shows millimeters and inches.
  */
 @Controller
 @RequestMapping("/rifles")

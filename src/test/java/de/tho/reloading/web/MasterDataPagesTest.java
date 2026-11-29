@@ -227,7 +227,7 @@ class MasterDataPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("von 58")))
                 .andExpect(content().string(containsString(">ELD Match<")))
-                .andExpect(content().string(containsString(">140<")))
+                .andExpect(content().string(containsString(">140 (9.1 g)<")))
                 .andExpect(content().string(containsString(">.264 in (6.71 mm)<")))
                 .andExpect(content().string(containsString(">gr<")))
                 .andExpect(content().string(containsString(">mm<")));
@@ -251,8 +251,8 @@ class MasterDataPagesTest {
         mvc.perform(get("/bullets").param("diameter", "0.0067056").param("size", "100").with(user(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Einträge 1–25 von 25")))
-                .andExpect(content().string(containsString(">143<")))
-                .andExpect(content().string(not(containsString(">168<"))))
+                .andExpect(content().string(containsString(">143 (9.3 g)<")))
+                .andExpect(content().string(not(containsString(">168 (10.9 g)<"))))
                 .andExpect(content().string(containsString(">.264 in (6.71 mm)</option>")))
                 .andExpect(content().string(containsString(">.308 in (7.82 mm)</option>")))
                 .andExpect(content().string(containsString(">.264 in (6.71 mm)</td>")));
@@ -279,14 +279,14 @@ class MasterDataPagesTest {
                 .andExpect(content().string(containsString("Einträge 1–5 von 5")))
                 .andExpect(content().string(containsString("<td>Berger</td>")))
                 .andExpect(content().string(containsString("<td>Sierra</td>")))
-                .andExpect(content().string(containsString(">140 gr</option>")))
-                .andExpect(content().string(containsString(">168 gr</option>")));
+                .andExpect(content().string(containsString(">140 gr (9.1 g)</option>")))
+                .andExpect(content().string(containsString(">168 gr (10.9 g)</option>")));
 
         // with a diameter selected, only the weights of that diameter are offered
         mvc.perform(get("/bullets").param("diameter", "0.0067056").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString(">143 gr</option>")))
-                .andExpect(content().string(not(containsString(">168 gr</option>"))));
+                .andExpect(content().string(containsString(">143 gr (9.3 g)</option>")))
+                .andExpect(content().string(not(containsString(">168 gr (10.9 g)</option>"))));
 
         // the links to other pages keep the weight
         mvc.perform(get("/bullets").param("weight", "0.0090718474").param("size", "2").with(user(ADMIN)))

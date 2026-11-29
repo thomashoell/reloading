@@ -58,7 +58,7 @@ import java.util.stream.Stream;
  * A saved load shows the gyroscopic stability of its bullet in its rifle, see {@link StabilityGauge}. Like all
  * derived values it is calculated when the page is shown and not stored.
  * <p>
- * The database stores SI units. The form sends lengths in millimeters (see static/js/length-pair.js) and the
+ * The database stores SI units. The form sends lengths in millimeters (see static/js/length-field.js) and the
  * powder charge in the weight unit of the user.
  */
 @Slf4j
@@ -134,7 +134,7 @@ public class LoadController {
                     return new LoadRow(
                             load.getId(),
                             manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + ", "
-                                    + unit.format(bullet.getWeight()) + " " + unit.getSymbol(),
+                                    + unit.formatBullet(bullet.getWeight()),
                             manufacturers.get(powder.getManufacturer()) + " " + powder.getName(),
                             unit.format(load.getPowderCharge()) + " " + unit.getSymbol(),
                             manufacturers.get(primer.getManufacturer()) + " " + primer.getName(),
@@ -271,7 +271,7 @@ public class LoadController {
         model.addAttribute("bulletGroups", groups(bulletRepository.findAll().stream()
                 .map(bullet -> new ProductOption(bullet.getId(), manufacturers.get(bullet.getManufacturer()),
                         bullet.getName() + ", " + LengthUnit.formatDiameter(bullet.getDiameter()) + ", "
-                                + unit.format(bullet.getWeight()) + " " + unit.getSymbol()))));
+                                + unit.formatBullet(bullet.getWeight())))));
         model.addAttribute("powderGroups", groups(powderRepository.findAll().stream()
                 .map(powder -> new ProductOption(powder.getId(), manufacturers.get(powder.getManufacturer()),
                         powder.getName()))));

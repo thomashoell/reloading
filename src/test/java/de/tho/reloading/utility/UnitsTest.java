@@ -78,4 +78,14 @@ class UnitsTest {
         assertThat(LengthUnit.formatMillimetersAndInches(new BigDecimal("0.6604"))).isEqualTo("660.4 mm (26 in)");
         assertThat(LengthUnit.formatMillimetersAndInches(null)).isEmpty();
     }
+
+    @Test
+    void shouldNameBulletWeightsInGrainsWithGramsInBrackets() {
+        // 140 gr and 168 gr
+        assertThat(WeightUnit.GRAIN.formatBullet(new BigDecimal("0.0090718474"))).isEqualTo("140 gr (9.1 g)");
+        assertThat(WeightUnit.GRAIN.formatBullet(new BigDecimal("0.01088621688"))).isEqualTo("168 gr (10.9 g)");
+        assertThat(WeightUnit.GRAM.formatBullet(new BigDecimal("0.0090718474"))).isEqualTo("9.072 g");
+        assertThat(WeightUnit.GRAIN.formatBullet(null)).isEmpty();
+        assertThat(WeightUnit.grams(new BigDecimal("0.009"))).isEqualTo("9.0 g");
+    }
 }

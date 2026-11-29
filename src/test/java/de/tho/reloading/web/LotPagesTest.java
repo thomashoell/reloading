@@ -346,14 +346,14 @@ class LotPagesTest {
         mvc.perform(get("/bullet-lots/new").with(user("all-lots-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Geschoss-Los anlegen")))
-                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr<")));
+                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)<")));
         mvc.perform(post("/bullet-lots").with(user("all-lots-user")).with(csrf())
                         .param("product", bullet.getId().toString()).param("lotNumber", "B-1"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/bullet-lots"));
         mvc.perform(get("/bullet-lots").with(user("all-lots-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Hornady ELD Match, .264 in (6.71 mm), 140 gr</td>")))
+                .andExpect(content().string(containsString("<td>Hornady ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)</td>")))
                 .andExpect(content().string(containsString("aria-current=\"page\">Geschoss-Lose<")));
         assertThat(bulletLotRepository.findByOwnerAndBulletAndLotNumber(owner, bullet.getId(), "B-1")).isPresent();
 
