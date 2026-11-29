@@ -5,12 +5,13 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.2</version>
+        <version>4.2.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>de.tho</groupId>
     <artifactId>reloading</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <!-- the release workflow sets the version derived by semantic-release: ./mvnw -Drevision=x.y.z -->
+    <version>${revision}</version>
     <name>reloading</name>
     <description>reloading</description>
     <url/>
@@ -27,8 +28,9 @@
         <url/>
     </scm>
     <properties>
+        <revision>0.0.0-SNAPSHOT</revision>
         <java.version>25</java.version>
-        <datasource-micrometer.version>2.1.1</datasource-micrometer.version>
+        <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
     </properties>
     <dependencies>
         <dependency>
@@ -60,17 +62,26 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- Bootstrap, served from /webjars/bootstrap/...; the locator resolves the version in the URL -->
+        <dependency>
+            <groupId>org.webjars</groupId>
+            <artifactId>bootstrap</artifactId>
+            <version>5.3.8</version>
+        </dependency>
+        <dependency>
+            <groupId>org.webjars</groupId>
+            <artifactId>webjars-locator-lite</artifactId>
+        </dependency>
+        <dependency>
             <groupId>net.ttddyy.observation</groupId>
             <artifactId>datasource-micrometer-spring-boot</artifactId>
         </dependency>
         <dependency>
             <groupId>org.thymeleaf.extras</groupId>
             <artifactId>thymeleaf-extras-springsecurity6</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.uuid</groupId>
-            <artifactId>java-uuid-generator</artifactId>
-            <version>5.1.0</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -156,7 +167,7 @@
             <dependency>
                 <groupId>org.testcontainers</groupId>
                 <artifactId>testcontainers-bom</artifactId>
-                <version>2.0.2</version>
+                <version>2.0.5</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -164,6 +175,7 @@
     </dependencyManagement>
 
     <build>
+        <finalName>${project.artifactId}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

@@ -7,38 +7,52 @@ import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Column;
-import org.springframework.data.relational.core.mapping.Table;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * A batch of cases of one lot that are prepared the same way. The batch is in progress until it is completed;
+ * the working steps done so far are {@link ProcessedCaseStep}s. Only completed batches are loaded.
+ * What follows from other rows is not stored here: whether the cases are trimmed is the step TRIM, the case
+ * capacity is the median of the {@link CaseCapacityMeasurement}s.
+ * Measures are stored in SI base units (m, kg, s, K); conversion to grains, inches etc. is a concern of the UI.
+ */
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name = "processed_case")
 public class ProcessedCase {
 
     @Id
-    @ReadOnlyProperty
     private UUID id;
 
-    private UUID parentCase;
+    // the app_user this row belongs to
+    private UUID owner;
 
-    @Column("is_fired")
-    private Boolean fired;
+    // the short code printed on the slip, see ShortCode; made by the database when the row is inserted and never
+    // written by the application, so it is null on an object that was just saved and not read again
+    @ReadOnlyProperty
+    private String code;
 
+    private UUID casingLot;
+    private Integer quantity;
+    // the day the work on the batch began
+    private LocalDate processedOn;
+    // the day the batch was ready for loading; null while it is in progress
+    private LocalDate completedOn;
+    // the cartridge batch whose fired cases make up this batch, if any
+    private UUID sourceBatch;
+    // how often the cases of this batch have been fired so far
+    private Integer timesFired;
+    // rifle the cases were last fired from; required if timesFired > 0
     private UUID firedFrom;
-
-    @Column("is_trimmed")
-    private Boolean trimmed;
-
-    // millimeters
-    private Double caseLength;
-
+    // meters; required once the batch is completed
+    private BigDecimal caseLength;
     private Calibration calibrationMethod;
     private String calibrationDie;
     private String bushing;
     private Boolean mandrelUsed;
-
-    // millimeters
-    private Double mandrelDiameter;
+    // meters
+    private BigDecimal mandrelDiameter;
 }

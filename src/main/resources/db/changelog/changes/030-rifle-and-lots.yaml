@@ -1,0 +1,66 @@
+# user data. Every row belongs to one app_user (column owner) and a user only sees their own rows.
+# A row can only point to user data of the same owner: such tables have UNIQUE (id, owner), and whoever points
+# to them does it with a foreign key over (<column>, owner).
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1030-rifle
+      author: tho
+
+      changes:
+        - sql:
+            comment: "lengths in meters"
+            sql: |
+              CREATE TABLE rifle (
+                id              uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner           uuid NOT NULL CONSTRAINT fk_rifle_owner REFERENCES app_user (id),
+                manufacturer    uuid NOT NULL CONSTRAINT fk_rifle_manufacturer REFERENCES manufacturer (id),
+                name            text COLLATE case_insensitive NOT NULL,
+                caliber         uuid NOT NULL CONSTRAINT fk_rifle_caliber REFERENCES caliber (id),
+                barrel_length   numeric,
+                length_of_twist numeric,
+                CONSTRAINT uk_rifle_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_rifle_owner_manufacturer_name_caliber UNIQUE (owner, manufacturer, name, caliber),
+                CONSTRAINT ck_rifle_barrel_length CHECK (barrel_length > 0),
+                CONSTRAINT ck_rifle_length_of_twist CHECK (length_of_twist > 0)
+              );
+
+  - changeSet:
+      id: 20261204-1031-lots
+      author: tho
+
+      changes:
+        - sql:
+            comment: "what a user has in stock of a component: one lot of a product, known by its lot number"
+            sql: |
+              CREATE TABLE casing_lot (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_casing_lot_owner REFERENCES app_user (id),
+                casing     uuid NOT NULL CONSTRAINT fk_casing_lot_casing REFERENCES casing (id),
+                lot_number text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_casing_lot_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_casing_lot_owner_casing_lot_number UNIQUE (owner, casing, lot_number)
+              );
+              CREATE TABLE bullet_lot (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_bullet_lot_owner REFERENCES app_user (id),
+                bullet     uuid NOT NULL CONSTRAINT fk_bullet_lot_bullet REFERENCES bullet (id),
+                lot_number text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_bullet_lot_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_bullet_lot_owner_bullet_lot_number UNIQUE (owner, bullet, lot_number)
+              );
+              CREATE TABLE powder_lot (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_powder_lot_owner REFERENCES app_user (id),
+                powder     uuid NOT NULL CONSTRAINT fk_powder_lot_powder REFERENCES powder (id),
+                lot_number text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_powder_lot_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_powder_lot_owner_powder_lot_number UNIQUE (owner, powder, lot_number)
+              );
+              CREATE TABLE primer_lot (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_primer_lot_owner REFERENCES app_user (id),
+                primer     uuid NOT NULL CONSTRAINT fk_primer_lot_primer REFERENCES primer (id),
+                lot_number text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_primer_lot_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_primer_lot_owner_primer_lot_number UNIQUE (owner, primer, lot_number)
+              );

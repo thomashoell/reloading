@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' – Ladebuch'">Ladebuch</title>
+    <!-- light or dark like the system; set before the first paint -->
+    <script>document.documentElement.setAttribute('data-bs-theme', window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+
+<body>
+
+<!-- navSection and currentPath come from GlobalModel -->
+<nav th:fragment="navbar" class="navbar navbar-expand-lg lb-bar mb-4" aria-label="Hauptnavigation">
+    <div class="container">
+        <a class="navbar-brand lb-brand" th:href="@{/}">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+                 stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="8"/>
+                <circle cx="12" cy="12" r="2.25"/>
+                <path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/>
+            </svg>
+            <span>Ladebuch</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navigation"
+                aria-controls="navigation" aria-expanded="false" aria-label="Navigation ein- oder ausblenden">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navigation">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link" th:href="@{/}" th:classappend="${navSection == 'home'} ? 'active'"
+                       th:attr="aria-current=${navSection == 'home'} ? 'page'">Start</a>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"
+                       aria-expanded="false" th:classappend="${navSection == 'mydata'} ? 'active'">Meine Daten</a>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" th:href="@{/rifles}" th:classappend="${currentPath == '/rifles'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/rifles'} ? 'page'">Waffen</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/casing-lots}" th:classappend="${currentPath == '/casing-lots'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/casing-lots'} ? 'page'">Hülsen-Lose</a></li>
+                        <li><a class="dropdown-item" th:href="@{/bullet-lots}" th:classappend="${currentPath == '/bullet-lots'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/bullet-lots'} ? 'page'">Geschoss-Lose</a></li>
+                        <li><a class="dropdown-item" th:href="@{/powder-lots}" th:classappend="${currentPath == '/powder-lots'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/powder-lots'} ? 'page'">Pulver-Lose</a></li>
+                        <li><a class="dropdown-item" th:href="@{/primer-lots}" th:classappend="${currentPath == '/primer-lots'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/primer-lots'} ? 'page'">Zündhütchen-Lose</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/processed-cases}" th:classappend="${currentPath == '/processed-cases'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/processed-cases'} ? 'page'">Hülsenchargen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/loads}" th:classappend="${currentPath == '/loads'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/loads'} ? 'page'">Ladungen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/cartridge-batches}" th:classappend="${currentPath == '/cartridge-batches'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/cartridge-batches'} ? 'page'">Patronenchargen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/velocity-series}" th:classappend="${currentPath == '/velocity-series'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/velocity-series'} ? 'page'">V0-Messreihen</a></li>
+                    </ul>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown"
+                       aria-expanded="false" th:classappend="${navSection == 'masterdata'} ? 'active'">Stammdaten</a>
+                    <ul class="dropdown-menu">
+                        <li><a class="dropdown-item" th:href="@{/manufacturers}" th:classappend="${currentPath == '/manufacturers'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/manufacturers'} ? 'page'">Hersteller</a></li>
+                        <li><a class="dropdown-item" th:href="@{/calibers}" th:classappend="${currentPath == '/calibers'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/calibers'} ? 'page'">Kaliber</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/casings}" th:classappend="${currentPath == '/casings'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/casings'} ? 'page'">Hülsen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/bullets}" th:classappend="${currentPath == '/bullets'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/bullets'} ? 'page'">Geschosse</a></li>
+                        <li><a class="dropdown-item" th:href="@{/powders}" th:classappend="${currentPath == '/powders'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/powders'} ? 'page'">Pulver</a></li>
+                        <li><a class="dropdown-item" th:href="@{/primers}" th:classappend="${currentPath == '/primers'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/primers'} ? 'page'">Zündhütchen</a></li>
+                    </ul>
+                </li>
+            </ul>
+            <form class="lb-codesearch me-lg-3" role="search" method="get" th:action="@{/code}">
+                <label for="code-search" class="visually-hidden">Code vom Laufzettel oder Etikett</label>
+                <input type="search" id="code-search" name="q" class="form-control form-control-sm" placeholder="Code, z. B. H-7K3QF"
+                       maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+                <button type="submit" class="btn btn-outline-light btn-sm">Öffnen</button>
+            </form>
+            <a class="lb-user me-lg-2" th:href="@{/settings}" title="Einstellungen">
+                <span th:text="${user.username}">benutzer</span>
+                <span class="lb-role" th:text="${role.label}">Rolle</span>
+            </a>
+            <form th:action="@{/logout}" method="post">
+                <button type="submit" class="btn btn-outline-light btn-sm btn-logout">Abmelden</button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<div th:fragment="messages">
+    <div th:if="${success}" class="alert alert-success" role="alert" th:text="${success}">Gespeichert.</div>
+    <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}">Fehler.</div>
+</div>
+
+<!-- whose data a list shows: the own (default) or everybody's; needs scopeAll, see Access.describe -->
+<div th:fragment="scope" class="btn-group btn-group-sm mb-3" role="group" aria-label="Wessen Daten">
+    <a class="btn" th:classappend="${scopeAll} ? 'btn-outline-secondary' : 'btn-secondary'"
+       th:attr="aria-current=${!scopeAll} ? 'true'" th:href="@{${currentPath}}">Nur meine</a>
+    <a class="btn" th:classappend="${scopeAll} ? 'btn-secondary' : 'btn-outline-secondary'"
+       th:attr="aria-current=${scopeAll} ? 'true'" th:href="@{${currentPath}(scope='all')}">Alle Nutzer</a>
+</div>
+
+<!-- on the page of an entry of somebody else; needs dataOwner and readOnly, see Access.viewing -->
+<p th:fragment="ownernote" class="alert alert-secondary" role="status" th:if="${dataOwner != null}">
+    Eintrag von <strong th:text="${dataOwner}">name</strong>.
+    <span th:if="${readOnly}">Du kannst ihn ansehen, aber nicht ändern.</span>
+    <span th:unless="${readOnly}">Du änderst ihn als Administrator; er bleibt bei seinem Besitzer.</span>
+</p>
+
+<!-- page size selector of the filter forms; page is a PageView -->
+<div th:fragment="pagesize(page)" class="col-auto">
+    <label for="size" class="form-label">Pro Seite</label>
+    <select id="size" name="size" class="form-select">
+        <option value="20" th:selected="${page.size == 20}">20</option>
+        <option value="50" th:selected="${page.size == 50}">50</option>
+        <option value="100" th:selected="${page.size == 100}">100</option>
+    </select>
+</div>
+
+<!-- page is a PageView -->
+<div th:fragment="pagination(page)" class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="lb-pageinfo" th:unless="${page.empty}"
+          th:text="|Einträge ${page.firstItem}–${page.lastItem} von ${page.totalItems}|">Einträge 1–20 von 66</span>
+    <nav th:if="${page.totalPages > 1}" aria-label="Seiten">
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${page.first} ? 'disabled'">
+                <a class="page-link" th:href="@{${page.url(page.number - 1)}}">Zurück</a>
+            </li>
+            <li th:each="n : ${page.pages}" class="page-item"
+                th:classappend="${n == page.number ? 'active' : (n == 0 ? 'disabled' : '')}">
+                <span th:if="${n == 0}" class="page-link">…</span>
+                <a th:unless="${n == 0}" class="page-link" th:href="@{${page.url(n)}}" th:text="${n}"
+                   th:attr="aria-current=${n == page.number} ? 'page'">1</a>
+            </li>
+            <li class="page-item" th:classappend="${page.last} ? 'disabled'">
+                <a class="page-link" th:href="@{${page.url(page.number + 1)}}">Weiter</a>
+            </li>
+        </ul>
+    </nav>
+</div>
+
+<script th:fragment="scripts" th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+
+</body>
+</html>

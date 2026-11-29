@@ -1,0 +1,775 @@
+package de.tho.reloading.web;
+
+import de.tho.reloading.entity.Rifle;
+import de.tho.reloading.entity.CartridgeBatch;
+import de.tho.reloading.entity.CasingLot;
+import de.tho.reloading.entity.Load;
+import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.repository.CaliberRepository;
+import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.CasingLotRepository;
+import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.LoadRepository;
+import de.tho.reloading.repository.ManufacturerRepository;
+import de.tho.reloading.repository.ProcessedCaseRepository;
+import de.tho.reloading.service.ProcessedCaseService;
+import de.tho.reloading.utility.CaseStep;
+import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.StatisticsRepository;
+import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.user.UserService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static de.tho.reloading.Logins.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Case batches are user data: every user only sees and changes their own, and a batch can only use a casing lot
+ * and a rifle of the same user.
+ * The tests share one database and are not rolled back, so every test uses its own users.
+ */
+@SpringBootTest
+@Testcontainers
+@Import(Bench.class)
+class ProcessedCasePagesTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private ManufacturerRepository manufacturerRepository;
+
+    @Autowired
+    private CaliberRepository caliberRepository;
+
+    @Autowired
+    private CasingRepository casingRepository;
+
+    @Autowired
+    private CasingLotRepository casingLotRepository;
+
+    @Autowired
+    private RifleRepository rifleRepository;
+
+    @Autowired
+    private ProcessedCaseRepository repository;
+
+    @Autowired
+    private ProcessedCaseService service;
+
+    @Autowired
+    private StatisticsRepository statistics;
+
+    @Autowired
+    private Bench bench;
+
+    @Autowired
+    private LoadRepository loadRepository;
+
+    @Autowired
+    private CartridgeBatchRepository cartridgeBatchRepository;
+
+    private MockMvc mvc;
+    private UUID lapua;
+    private UUID creedmoor;
+    private UUID lapuaCreedmoor;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        lapua = manufacturerRepository.findByName("Lapua").orElseThrow().getId();
+        creedmoor = caliberRepository.findByName("6.5 Creedmoor").orElseThrow().getId();
+        lapuaCreedmoor = casingRepository.findByManufacturer(lapua).stream()
+                .filter(casing -> casing.getCaliber().equals(creedmoor))
+                .findFirst().orElseThrow().getId();
+    }
+
+    private UUID register(String subject) {
+        return userService.register(subject, subject).getId();
+    }
+
+    private UUID casingLot(UUID owner, String lotNumber) {
+        CasingLot lot = new CasingLot();
+        lot.setOwner(owner);
+        lot.setCasing(lapuaCreedmoor);
+        lot.setLotNumber(lotNumber);
+        return casingLotRepository.save(lot).getId();
+    }
+
+    private UUID rifle(UUID owner, String name) {
+        Rifle rifle = new Rifle();
+        rifle.setOwner(owner);
+        rifle.setName(name);
+        rifle.setManufacturer(lapua);
+        rifle.setCaliber(creedmoor);
+        return rifleRepository.save(rifle).getId();
+    }
+
+    /**
+     * A valid form for new, unfired cases.
+     *
+     * @param changes pairs of parameter name and value that replace or extend the defaults
+     */
+    private MockHttpServletRequestBuilder form(String url, String subject, UUID lot, String... changes) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("casingLot", lot.toString());
+        params.put("quantity", "50");
+        params.put("processedOn", "2026-11-01");
+        params.put("timesFired", "0");
+        params.put("caseLength", "48.51");
+        for (int i = 0; i < changes.length; i += 2) {
+            params.put(changes[i], changes[i + 1]);
+        }
+        MockHttpServletRequestBuilder request = post(url).with(user(subject)).with(csrf());
+        params.forEach(request::param);
+        return request;
+    }
+
+    private ProcessedCase only(UUID owner) {
+        assertThat(repository.findByOwner(owner)).hasSize(1);
+        return repository.findByOwner(owner).getFirst();
+    }
+
+    @Test
+    void shouldShowEmptyListAndPointToLotsWhenThereAreNone() throws Exception {
+        register("empty-batch-user");
+
+        mvc.perform(get("/processed-cases").with(user("empty-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Du hast noch keine Hülsencharge angelegt.")))
+                .andExpect(content().string(containsString("aria-current=\"page\">Hülsenchargen<")));
+        mvc.perform(get("/processed-cases/new").with(user("empty-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hülsencharge anlegen")))
+                .andExpect(content().string(containsString("href=\"/casing-lots/new\"")))
+                .andExpect(content().string(containsString(">Vollkalibriert<")))
+                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+        mvc.perform(get("/").with(user("empty-batch-user")))
+                .andExpect(content().string(containsString("href=\"/processed-cases\"")));
+    }
+
+    @Test
+    void shouldCreateNewCasesAndStoreMeters() throws Exception {
+        UUID owner = register("batch-user");
+        UUID lot = casingLot(owner, "B-LOT-1");
+
+        mvc.perform(get("/processed-cases/new").with(user("batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<optgroup label=\"Lapua 6.5 Creedmoor\">")))
+                .andExpect(content().string(containsString(">B-LOT-1<")))
+                .andExpect(content().string(not(containsString("href=\"/casing-lots/new\""))));
+
+        // the owner in the request is ignored
+        mvc.perform(form("/processed-cases", "batch-user", lot, "owner", UUID.randomUUID().toString()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/processed-cases"));
+
+        ProcessedCase batch = only(owner);
+        assertThat(batch.getOwner()).isEqualTo(owner);
+        assertThat(batch.getCasingLot()).isEqualTo(lot);
+        assertThat(batch.getQuantity()).isEqualTo(50);
+        assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(batch.getTimesFired()).isZero();
+        assertThat(batch.getFiredFrom()).isNull();
+        // not completed: the batch is in progress
+        assertThat(batch.getCompletedOn()).isNull();
+        assertThat(batch.getSourceBatch()).isNull();
+        assertThat(batch.getCaseLength()).isEqualByComparingTo("0.04851");
+        assertThat(batch.getCalibrationMethod()).isNull();
+        assertThat(batch.getMandrelUsed()).isFalse();
+        assertThat(batch.getMandrelDiameter()).isNull();
+
+        mvc.perform(get("/processed-cases").with(user("batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("01.11.2026")))
+                .andExpect(content().string(containsString("<td>Lapua 6.5 Creedmoor</td>")))
+                .andExpect(content().string(containsString("<td>B-LOT-1</td>")))
+                .andExpect(content().string(containsString("48.51 mm (1.91 in)")))
+                .andExpect(content().string(not(containsString("getrimmt"))))
+                .andExpect(content().string(containsString(">in Bearbeitung</span>")))
+                .andExpect(content().string(containsString("Einträge 1–1 von 1")));
+    }
+
+    @Test
+    void shouldEditAndDeleteFiredAndSizedCases() throws Exception {
+        UUID owner = register("sized-batch-user");
+        UUID lot = casingLot(owner, "S-LOT-1");
+        UUID rifle = rifle(owner, "TRG");
+
+        mvc.perform(form("/processed-cases", "sized-batch-user", lot))
+                .andExpect(status().is3xxRedirection());
+        UUID id = only(owner).getId();
+
+        mvc.perform(post("/processed-cases/" + id).with(user("sized-batch-user")).with(csrf())
+                        .param("casingLot", lot.toString())
+                        .param("quantity", "48")
+                        .param("processedOn", "2026-11-15")
+                        .param("timesFired", "2")
+                        .param("firedFrom", rifle.toString())
+                        .param("completedOn", "2026-11-16")
+                        .param("steps[0].step", "DEPRIME").param("steps[0].doneOn", "2026-11-15")
+                        .param("steps[3].step", "SIZE").param("steps[3].doneOn", "2026-11-15")
+                        .param("steps[6].step", "TRIM").param("steps[6].doneOn", "2026-11-15")
+                        .param("steps[8].step", "PRIME").param("steps[8].doneOn", "2026-11-16")
+                        .param("caseLength", "48.6")
+                        .param("waterCapacities", "52.5")
+                        .param("calibrationMethod", "SHOULDER_AND_NECK")
+                        .param("calibrationDie", " Redding Type S ")
+                        .param("bushing", "0.289")
+                        .param("mandrelUsed", "true")
+                        .param("mandrelDiameter", "6.668"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/processed-cases"));
+
+        ProcessedCase batch = only(owner);
+        assertThat(batch.getId()).isEqualTo(id);
+        assertThat(batch.getQuantity()).isEqualTo(48);
+        assertThat(batch.getTimesFired()).isEqualTo(2);
+        assertThat(batch.getFiredFrom()).isEqualTo(rifle);
+        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 16));
+        assertThat(batch.getCaseLength()).isEqualByComparingTo("0.0486");
+        // 52.5 grains of water in kilograms
+        assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
+        assertThat(batch.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
+        assertThat(batch.getCalibrationDie()).isEqualTo("Redding Type S");
+        assertThat(batch.getBushing()).isEqualTo("0.289");
+        assertThat(batch.getMandrelUsed()).isTrue();
+        assertThat(batch.getMandrelDiameter()).isEqualByComparingTo("0.006668");
+
+        mvc.perform(get("/processed-cases").with(user("sized-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("15.11.2026")))
+                .andExpect(content().string(containsString("<td>TRG (6.5 Creedmoor)</td>")))
+                .andExpect(content().string(containsString("getrimmt")))
+                .andExpect(content().string(containsString(">fertig 16.11.2026</span>")))
+                .andExpect(content().string(containsString("<td>Schulter und Hals</td>")));
+
+        mvc.perform(get("/processed-cases/" + id + "/edit").with(user("sized-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hülsencharge bearbeiten")))
+                .andExpect(content().string(containsString("value=\"2026-11-15\"")))
+                .andExpect(content().string(containsString("value=\"Redding Type S\"")))
+                .andExpect(content().string(containsString(">52.5</textarea>")))
+                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 1 Messung)")))
+                .andExpect(content().string(containsString("selected=\"selected\">S-LOT-1<")))
+                .andExpect(content().string(containsString("selected=\"selected\">TRG (6.5 Creedmoor)<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Schulter und Hals<")))
+                .andExpect(content().string(containsString("Endgültig löschen")));
+
+        // without the mandrel its diameter is dropped
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(only(owner).getMandrelUsed()).isFalse();
+        assertThat(only(owner).getMandrelDiameter()).isNull();
+
+        mvc.perform(post("/processed-cases/" + id + "/delete").with(user("sized-batch-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/processed-cases"));
+        assertThat(repository.findByOwner(owner)).isEmpty();
+    }
+
+    @Test
+    void shouldHideBatchesFromOtherUsers() throws Exception {
+        UUID owner = register("batch-owner-a");
+        UUID lot = casingLot(owner, "SECRET-LOT");
+        mvc.perform(form("/processed-cases", "batch-owner-a", lot))
+                .andExpect(status().is3xxRedirection());
+        UUID id = only(owner).getId();
+        UUID other = register("batch-owner-b");
+        UUID otherLot = casingLot(other, "OTHER-LOT");
+
+        mvc.perform(get("/processed-cases").with(user("batch-owner-b")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("SECRET-LOT"))));
+        mvc.perform(get("/processed-cases/new").with(user("batch-owner-b")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">OTHER-LOT<")))
+                .andExpect(content().string(not(containsString("SECRET-LOT"))));
+        mvc.perform(get("/processed-cases/" + id + "/edit").with(user("batch-owner-b")))
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
+        mvc.perform(form("/processed-cases/" + id, "batch-owner-b", otherLot))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/processed-cases/" + id + "/delete").with(user("batch-owner-b")).with(csrf()))
+                .andExpect(status().isForbidden());
+
+        assertThat(only(owner).getCasingLot()).isEqualTo(lot);
+        assertThat(repository.findByOwner(other)).isEmpty();
+    }
+
+    @Test
+    void shouldRejectLotAndRifleOfAnotherUser() throws Exception {
+        UUID owner = register("honest-batch-user");
+        UUID lot = casingLot(owner, "MINE-1");
+        UUID stranger = register("batch-stranger");
+        UUID foreignLot = casingLot(stranger, "FOREIGN-1");
+        UUID foreignRifle = rifle(stranger, "Foreign rifle");
+
+        mvc.perform(form("/processed-cases", "honest-batch-user", foreignLot))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte ein Hülsen-Los aus der Liste wählen.")));
+        mvc.perform(form("/processed-cases", "honest-batch-user", lot,
+                        "timesFired", "1", "firedFrom", foreignRifle.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte eine Waffe aus der Liste wählen.")))
+                .andExpect(content().string(not(containsString("Foreign rifle"))));
+
+        assertThat(repository.findByOwner(owner)).isEmpty();
+    }
+
+    @Test
+    void shouldRejectInvalidBatches() throws Exception {
+        UUID owner = register("strict-batch-user");
+        UUID lot = casingLot(owner, "STRICT-1");
+
+        mvc.perform(post("/processed-cases").with(user("strict-batch-user")).with(csrf())
+                        .param("casingLot", "").param("quantity", "0").param("processedOn", "")
+                        .param("timesFired", "-1").param("caseLength", ""))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte ein Hülsen-Los wählen.")))
+                .andExpect(content().string(containsString("Die Anzahl muss größer als 0 sein.")))
+                .andExpect(content().string(containsString("Bitte das Datum angeben.")))
+                .andExpect(content().string(containsString("Die Schusszahl darf nicht negativ sein.")));
+
+        // a completed batch needs its length and can't be completed before it was begun
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot,
+                        "caseLength", "", "completedOn", "2026-10-31"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Eine fertige Charge braucht die Hülsenlänge.")))
+                .andExpect(content().string(containsString("Fertig kann die Charge erst ab dem Beginn sein.")));
+
+        // and every step that is not optional; the optional ones do not count
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot, "completedOn", "2026-11-20",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
+                        "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-03"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für: Kalibrieren, Zündern.")))
+                // what was entered is kept
+                .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")));
+
+        // fired cases need the rifle, sized cases the die, a mandrel its diameter
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot,
+                        "timesFired", "3",
+                        "calibrationMethod", "FULL", "calibrationDie", " ",
+                        "mandrelUsed", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte die Waffe wählen, aus der die Hülsen zuletzt verschossen wurden.")))
+                .andExpect(content().string(containsString("Bitte die Matrize angeben.")))
+                .andExpect(content().string(containsString("Bitte den Durchmesser des Dorns angeben.")))
+                // what was entered is kept
+                .andExpect(content().string(containsString("selected=\"selected\">Vollkalibriert<")));
+
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot,
+                        "mandrelUsed", "true", "mandrelDiameter", "0", "waterCapacities", "52.5 0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Der Durchmesser muss größer als 0 sein.")))
+                .andExpect(content().string(containsString("Jeder Messwert muss größer als 0")));
+
+        mvc.perform(post("/processed-cases").with(user("strict-batch-user"))
+                        .param("casingLot", lot.toString()).param("quantity", "50")
+                        .param("processedOn", "2026-11-01").param("timesFired", "0").param("caseLength", "48.51"))
+                .andExpect(status().isForbidden());
+
+        assertThat(repository.findByOwner(owner)).isEmpty();
+    }
+
+    @Test
+    void shouldCompleteABatchOnceTheStepsThatAreNotOptionalAreDone() throws Exception {
+        UUID owner = register("complete-batch-user");
+        UUID lot = casingLot(owner, "COMPLETE-1");
+
+        // in progress, nothing is required
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", ""))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", "2026-11-20",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-02",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("fertig")));
+        assertThat(repository.findByOwner(owner)).hasSize(2);
+    }
+
+    @Test
+    void shouldListNewestBatchFirst() throws Exception {
+        UUID owner = register("sorted-batch-user");
+        UUID lot = casingLot(owner, "SORT-1");
+        mvc.perform(form("/processed-cases", "sorted-batch-user", lot, "processedOn", "2026-01-05"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(form("/processed-cases", "sorted-batch-user", lot, "processedOn", "2026-03-07"))
+                .andExpect(status().is3xxRedirection());
+
+        String html = mvc.perform(get("/processed-cases").with(user("sorted-batch-user")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html.indexOf("07.03.2026")).isPositive().isLessThan(html.indexOf("05.01.2026"));
+    }
+
+    @Test
+    void shouldTrackWorkingStepsUntilTheBatchIsCompleted() throws Exception {
+        UUID owner = register("step-user");
+        UUID lot = casingLot(owner, "STEP-1");
+
+        // first sitting: cases cleaned, nothing measured yet
+        mvc.perform(get("/processed-cases/new").with(user("step-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">Entzündern</span>")))
+                .andExpect(content().string(containsString(">Zündglocke bearbeiten</span>")))
+                .andExpect(content().string(not(containsString("Entgraten</span>"))))
+                // in working order: the mops come after expanding and before trimming, priming is last
+                .andExpect(content().string(containsString("name=\"steps[3].step\" value=\"SIZE\"")))
+                .andExpect(content().string(containsString("name=\"steps[4].step\" value=\"EXPAND\"")))
+                .andExpect(content().string(containsString("name=\"steps[5].step\" value=\"NECK_MOP\"")))
+                .andExpect(content().string(containsString("name=\"steps[6].step\" value=\"TRIM\"")))
+                .andExpect(content().string(containsString("name=\"steps[8].step\" value=\"PRIME\"")))
+                .andExpect(content().string(containsString("name=\"steps[0].step\" value=\"DEPRIME\"")));
+        mvc.perform(form("/processed-cases", "step-user", lot, "caseLength", "",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
+                        "steps[2].step", "ANNEAL", "steps[2].doneOn", ""))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("in Bearbeitung")));
+
+        ProcessedCase batch = only(owner);
+        UUID id = batch.getId();
+        assertThat(batch.getCompletedOn()).isNull();
+        assertThat(batch.getCaseLength()).isNull();
+        assertThat(service.steps(owner, id)).containsExactly(
+                Map.entry(CaseStep.DEPRIME, LocalDate.of(2026, 11, 1)),
+                Map.entry(CaseStep.CLEAN, LocalDate.of(2026, 11, 2)));
+
+        mvc.perform(get("/processed-cases").with(user("step-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">in Bearbeitung</span>")))
+                .andExpect(content().string(containsString(">Waschen am 02.11.2026</div>")));
+        mvc.perform(get("/processed-cases/" + id + "/edit").with(user("step-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")))
+                .andExpect(content().string(not(containsString("name=\"steps[2].doneOn\" value=\"2026"))));
+
+        // second sitting: sized, trimmed, primed and done; a step can also be taken back
+        mvc.perform(form("/processed-cases/" + id, "step-user", lot, "caseLength", "48.5", "completedOn", "2026-11-09",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-08",
+                        "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-09",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-09"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("fertig")));
+
+        batch = only(owner);
+        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 9));
+        assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.DEPRIME, CaseStep.SIZE, CaseStep.TRIM, CaseStep.PRIME);
+        mvc.perform(get("/processed-cases").with(user("step-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">fertig 09.11.2026</span>")))
+                .andExpect(content().string(containsString("getrimmt")));
+    }
+
+    @Test
+    void shouldFilterBatchesByStatus() throws Exception {
+        UUID owner = register("filter-batch-user");
+        UUID lot = casingLot(owner, "FILTER-1");
+        mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-02-02"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-03-03",
+                        "completedOn", "2026-03-04",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-03-03",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-03-03",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-03-04"))
+                .andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/processed-cases").with(user("filter-batch-user")))
+                .andExpect(content().string(containsString("02.02.2026")))
+                .andExpect(content().string(containsString("03.03.2026")));
+        mvc.perform(get("/processed-cases").param("status", "open").with(user("filter-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("02.02.2026")))
+                .andExpect(content().string(not(containsString("03.03.2026"))));
+        mvc.perform(get("/processed-cases").param("status", "done").with(user("filter-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("03.03.2026")))
+                .andExpect(content().string(not(containsString("02.02.2026"))));
+        // anything else shows all
+        mvc.perform(get("/processed-cases").param("status", "x").with(user("filter-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("02.02.2026")))
+                .andExpect(content().string(containsString("03.03.2026")));
+    }
+
+    /**
+     * A completed batch of 50 cases that was fired once from the rifle and measured to hold 52.4, 52.6 and 52.5
+     * grains of water, and 20 cartridges made of it with 42.5 gr N555 behind the 140 gr ELD Match.
+     */
+    private CartridgeBatch cartridges(UUID owner, UUID lot, UUID rifle) {
+        ProcessedCase cases = new ProcessedCase();
+        cases.setOwner(owner);
+        cases.setCasingLot(lot);
+        cases.setQuantity(50);
+        cases.setProcessedOn(LocalDate.of(2026, 10, 1));
+        cases.setCompletedOn(LocalDate.of(2026, 10, 2));
+        cases.setTimesFired(1);
+        cases.setFiredFrom(rifle);
+        cases.setCaseLength(new BigDecimal("0.04851"));
+        cases = service.save(cases, Map.of(), List.of(new BigDecimal("0.003395462884"),
+                new BigDecimal("0.003408422666"), new BigDecimal("0.003401942775")));
+
+        Load load = new Load();
+        load.setOwner(owner);
+        load.setCasing(lapuaCreedmoor);
+        load.setBullet(bench.bullet());
+        load.setPowder(bench.powder());
+        load.setPrimer(bench.primer());
+        load.setPowderCharge(new BigDecimal("0.002753953675"));
+        load.setOverallLength(new BigDecimal("0.07112"));
+        load = loadRepository.save(load);
+
+        CartridgeBatch batch = new CartridgeBatch();
+        batch.setOwner(owner);
+        batch.setLoad(load.getId());
+        batch.setProcessedCase(cases.getId());
+        batch.setBulletLot(bench.bulletLot(owner, bench.bullet(), "B-" + owner));
+        batch.setPowderLot(bench.powderLot(owner, "P-" + owner));
+        batch.setPrimerLot(bench.primerLot(owner, "Z-" + owner));
+        batch.setQuantity(20);
+        batch.setLoadedOn(LocalDate.of(2026, 11, 1));
+        batch.setRifle(rifle);
+        return cartridgeBatchRepository.save(batch);
+    }
+
+    @Test
+    void shouldCollectFiredCasesOfACartridgeBatchInANewBatch() throws Exception {
+        UUID owner = register("collect-user");
+        UUID lot = casingLot(owner, "COLLECT-1");
+        UUID rifle = rifle(owner, "TRG collect");
+        CartridgeBatch fired = cartridges(owner, lot, rifle);
+        UUID before = fired.getProcessedCase();
+
+        mvc.perform(get("/cartridge-batches").with(user("collect-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("href=\"/processed-cases/new?batch=" + fired.getId() + "\"")));
+
+        // lot, number of cases, rifle and one more firing come from the cartridge batch,
+        // the case capacity from its cases
+        mvc.perform(get("/processed-cases/new").param("batch", fired.getId().toString()).with(user("collect-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Abgefeuerte Hülsen der Patronencharge")))
+                .andExpect(content().string(containsString("01.11.2026, 20 Stück, 42.5 gr Vihtavuori N555")))
+                .andExpect(content().string(containsString("name=\"sourceBatch\" value=\"" + fired.getId() + "\"")))
+                .andExpect(content().string(containsString("selected=\"selected\">COLLECT-1<")))
+                .andExpect(content().string(containsString("selected=\"selected\">TRG collect (6.5 Creedmoor)<")))
+                .andExpect(content().string(containsString("name=\"quantity\" value=\"20\"")))
+                .andExpect(content().string(containsString("name=\"timesFired\" value=\"2\"")))
+                // only the median of the three measurements of the batch before, as one measurement
+                .andExpect(content().string(containsString(">52.5</textarea>")))
+                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 1 Messung)")));
+
+        // two cases were lost, and the capacity was measured again
+        mvc.perform(form("/processed-cases", "collect-user", lot, "caseLength", "",
+                        "sourceBatch", fired.getId().toString(), "quantity", "18", "waterCapacities", "52.8",
+                        "timesFired", "2", "firedFrom", rifle.toString()))
+                .andExpect(status().is3xxRedirection());
+
+        ProcessedCase collected = repository.findByOwner(owner).stream()
+                .filter(batch -> !batch.getId().equals(before)).findFirst().orElseThrow();
+        assertThat(collected.getSourceBatch()).isEqualTo(fired.getId());
+        assertThat(collected.getQuantity()).isEqualTo(18);
+        assertThat(collected.getTimesFired()).isEqualTo(2);
+        assertThat(collected.getCompletedOn()).isNull();
+        // 52.8 grains of water; the batch before keeps its own value
+        assertThat(statistics.caseCapacity(owner, collected.getId())).isEqualByComparingTo("0.003421382448");
+        assertThat(statistics.caseCapacity(owner, before)).isEqualByComparingTo("0.003401942775");
+        assertThat(service.capacities(owner, before)).hasSize(3);
+
+        // where the cases came from can't be changed afterwards
+        mvc.perform(form("/processed-cases/" + collected.getId(), "collect-user", lot, "sourceBatch", "",
+                        "timesFired", "2", "firedFrom", rifle.toString()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(repository.findByIdAndOwner(collected.getId(), owner).orElseThrow().getSourceBatch())
+                .isEqualTo(fired.getId());
+        mvc.perform(get("/processed-cases/" + collected.getId() + "/edit").with(user("collect-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Abgefeuerte Hülsen der Patronencharge")));
+
+        // the cartridge batch of another user is ignored and rejected
+        UUID strangerLot = casingLot(register("collect-stranger"), "STRANGER-1");
+        mvc.perform(get("/processed-cases/new").param("batch", fired.getId().toString()).with(user("collect-stranger")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Abgefeuerte Hülsen der Patronencharge"))));
+        mvc.perform(form("/processed-cases", "collect-stranger", strangerLot, "sourceBatch", fired.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("gibt es nicht")));
+    }
+
+    @Test
+    void shouldKeepABatchCompletedOnceItIsLoaded() throws Exception {
+        UUID owner = register("ready-user");
+        UUID lot = casingLot(owner, "READY-1");
+        UUID rifle = rifle(owner, "TRG ready");
+        CartridgeBatch loaded = cartridges(owner, lot, rifle);
+
+        mvc.perform(post("/processed-cases/" + loaded.getProcessedCase()).with(user("ready-user")).with(csrf())
+                        .param("casingLot", lot.toString()).param("quantity", "50")
+                        .param("processedOn", "2026-10-01").param("completedOn", "")
+                        .param("timesFired", "1").param("firedFrom", rifle.toString()).param("caseLength", "48.51"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Die Charge ist schon geladen und bleibt fertig.")));
+        assertThat(repository.findByIdAndOwner(loaded.getProcessedCase(), owner).orElseThrow().getCompletedOn())
+                .isEqualTo(LocalDate.of(2026, 10, 2));
+    }
+
+    @Test
+    void shouldNeedARifleForCasesThatAreNotSizedFully() throws Exception {
+        UUID owner = register("neck-batch-user");
+        UUID lot = casingLot(owner, "NECK-1");
+        UUID rifle = rifle(owner, "TRG neck");
+
+        mvc.perform(form("/processed-cases", "neck-batch-user", lot,
+                        "calibrationMethod", "NECK", "calibrationDie", "Redding"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Teilkalibrierte Hülsen gehören zu einer Waffe.")));
+        mvc.perform(form("/processed-cases", "neck-batch-user", lot,
+                        "calibrationMethod", "SHOULDER_AND_NECK", "calibrationDie", "Redding"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Teilkalibrierte Hülsen gehören zu einer Waffe.")));
+        assertThat(repository.findByOwner(owner)).isEmpty();
+
+        // fully sized cases fit every chamber
+        mvc.perform(form("/processed-cases", "neck-batch-user", lot,
+                        "calibrationMethod", "FULL", "calibrationDie", "Redding"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(form("/processed-cases", "neck-batch-user", lot,
+                        "calibrationMethod", "NECK", "calibrationDie", "Redding", "firedFrom", rifle.toString()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(repository.findByOwner(owner)).hasSize(2);
+    }
+
+    @Test
+    void shouldTakeTheMedianOfTheCapacityMeasurements() throws Exception {
+        UUID owner = register("capacity-user");
+        UUID lot = casingLot(owner, "CAP-1");
+
+        // decimal comma and point, blanks, line breaks and semicolons; 55.0 is an outlier
+        mvc.perform(form("/processed-cases", "capacity-user", lot,
+                        "waterCapacities", " 52,4 52.6;52.5\r\n55.0\n52,3 "))
+                .andExpect(status().is3xxRedirection());
+
+        ProcessedCase batch = only(owner);
+        UUID id = batch.getId();
+        // the median 52.5 gr, not the mean 52.96 gr
+        assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
+        assertThat(service.capacities(owner, id)).hasSize(5);
+        assertThat(service.capacities(owner, id).get(3)).isEqualByComparingTo("0.00356394005");
+
+        mvc.perform(get("/processed-cases/" + id + "/edit").with(user("capacity-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">52.4\n52.6\n52.5\n55\n52.3</textarea>")))
+                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 5 Messungen)")));
+
+        // an even number of measurements: the mean of the two in the middle
+        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", "52.4\n52.6"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(statistics.caseCapacity(owner, id)).isEqualByComparingTo("0.003401942775");
+        assertThat(service.capacities(owner, id)).hasSize(2);
+
+        // what is no number is rejected and kept in the field; nothing is changed
+        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", "52.4 abc"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Kein Messwert: abc.")))
+                .andExpect(content().string(containsString(">52.4 abc</textarea>")));
+        assertThat(service.capacities(owner, id)).hasSize(2);
+
+        // no measurements, no capacity
+        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", ""))
+                .andExpect(status().is3xxRedirection());
+        assertThat(statistics.caseCapacity(owner, id)).isNull();
+        assertThat(service.capacities(owner, id)).isEmpty();
+    }
+
+    @Test
+    void shouldPageInTheDatabaseNewestFirstAlsoWithAFilter() throws Exception {
+        UUID owner = register("paging-batch-user");
+        UUID lot = casingLot(owner, "PAGE-1");
+        // 22 batches begun on 22 days; the ones of even days are completed
+        for (int day = 1; day <= 22; day++) {
+            ProcessedCase batch = new ProcessedCase();
+            batch.setOwner(owner);
+            batch.setCasingLot(lot);
+            batch.setQuantity(10);
+            batch.setProcessedOn(LocalDate.of(2026, 1, day));
+            batch.setCompletedOn(day % 2 == 0 ? LocalDate.of(2026, 1, day) : null);
+            batch.setTimesFired(0);
+            batch.setCaseLength(new BigDecimal("0.04851"));
+            service.save(batch, day == 1 ? Map.of(CaseStep.CLEAN, LocalDate.of(2026, 1, 1)) : Map.of(), List.of());
+        }
+
+        String first = mvc.perform(get("/processed-cases").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 1–20 von 22")))
+                .andExpect(content().string(containsString("href=\"/processed-cases?page=2\"")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(first).contains("<td class=\"text-nowrap\">22.01.2026</td>", "<td class=\"text-nowrap\">03.01.2026</td>")
+                .doesNotContain("<td class=\"text-nowrap\">02.01.2026</td>", "<td class=\"text-nowrap\">01.01.2026</td>");
+        assertThat(first.indexOf("<td class=\"text-nowrap\">22.01.2026</td>"))
+                .isLessThan(first.indexOf("<td class=\"text-nowrap\">21.01.2026</td>"));
+
+        // the second page has the oldest two, with the step of the very first batch
+        mvc.perform(get("/processed-cases").param("page", "2").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 21–22 von 22")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">01.01.2026</td>")))
+                .andExpect(content().string(containsString(">Waschen am 01.01.2026</div>")));
+
+        // the filter counts and pages on its own, and stays in the links
+        mvc.perform(get("/processed-cases").param("status", "open").param("size", "5").with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 1–5 von 11")))
+                .andExpect(content().string(containsString("href=\"/processed-cases?page=2&amp;size=5&amp;status=open\"")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">21.01.2026</td>")))
+                .andExpect(content().string(not(containsString("<td class=\"text-nowrap\">22.01.2026</td>"))));
+        mvc.perform(get("/processed-cases").param("status", "done").param("size", "5").param("page", "3")
+                        .with(user("paging-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Einträge 11–11 von 11")))
+                .andExpect(content().string(containsString("<td class=\"text-nowrap\">02.01.2026</td>")));
+    }
+}

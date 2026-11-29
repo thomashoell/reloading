@@ -1,0 +1,50 @@
+# cartridges loaded in one go with one load: which case batch and which lots of bullet, powder and primer went
+# into them. code is made by the database and never written by the application.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1060-cartridge-batch
+      author: tho
+
+      changes:
+        - sql:
+            comment: "UNIQUE (id, load, owner) is for velocity_series, whose load must be the one of its batch"
+            sql: |
+              CREATE TABLE cartridge_batch (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_cartridge_batch_owner REFERENCES app_user (id),
+                code           text NOT NULL DEFAULT short_code(),
+                load           uuid NOT NULL,
+                processed_case uuid NOT NULL,
+                bullet_lot     uuid NOT NULL,
+                powder_lot     uuid NOT NULL,
+                primer_lot     uuid NOT NULL,
+                quantity       integer NOT NULL,
+                loaded_on      date NOT NULL,
+                rifle          uuid,
+                notes          text,
+                CONSTRAINT uk_cartridge_batch_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_cartridge_batch_id_load_owner UNIQUE (id, load, owner),
+                CONSTRAINT uk_cartridge_batch_code UNIQUE (code),
+                CONSTRAINT fk_cartridge_batch_load FOREIGN KEY (load, owner) REFERENCES load (id, owner),
+                CONSTRAINT fk_cartridge_batch_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner),
+                CONSTRAINT fk_cartridge_batch_bullet_lot FOREIGN KEY (bullet_lot, owner) REFERENCES bullet_lot (id, owner),
+                CONSTRAINT fk_cartridge_batch_powder_lot FOREIGN KEY (powder_lot, owner) REFERENCES powder_lot (id, owner),
+                CONSTRAINT fk_cartridge_batch_primer_lot FOREIGN KEY (primer_lot, owner) REFERENCES primer_lot (id, owner),
+                CONSTRAINT fk_cartridge_batch_rifle FOREIGN KEY (rifle, owner) REFERENCES rifle (id, owner),
+                CONSTRAINT ck_cartridge_batch_code CHECK (code ~ '^[2-9A-HJ-NP-Z]{5}$'),
+                CONSTRAINT ck_cartridge_batch_quantity CHECK (quantity > 0)
+              );
+              CREATE INDEX ix_cartridge_batch_owner_loaded_on ON cartridge_batch (owner, loaded_on DESC, id DESC);
+              CREATE INDEX ix_cartridge_batch_load ON cartridge_batch (load);
+              CREATE INDEX ix_cartridge_batch_processed_case ON cartridge_batch (processed_case);
+              CREATE INDEX ix_cartridge_batch_bullet_lot ON cartridge_batch (bullet_lot);
+              CREATE INDEX ix_cartridge_batch_powder_lot ON cartridge_batch (powder_lot);
+              CREATE INDEX ix_cartridge_batch_primer_lot ON cartridge_batch (primer_lot);
+        - sql:
+            comment: "cases collected from a deleted batch stay and forget where they came from"
+            sql: |
+              ALTER TABLE processed_case
+                ADD CONSTRAINT fk_processed_case_source_batch
+                  FOREIGN KEY (source_batch, owner) REFERENCES cartridge_batch (id, owner)
+                  ON DELETE SET NULL (source_batch);

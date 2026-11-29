@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Ladung')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Ladung anlegen' : 'Ladung bearbeiten'">Ladung</h1>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="alert alert-secondary" role="status" th:if="${locked}">
+        Diese Ladung ist schon geladen oder gemessen und bleibt, wie sie ist. Für ein geändertes Rezept:
+        <a class="alert-link" th:href="@{/loads/new(copy=${id})}">als Kopie anlegen</a>.
+    </div>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <fieldset th:disabled="${locked or readOnly}">
+            <h2 class="lb-eyebrow d-block mb-3">Komponenten</h2>
+            <div class="mb-3">
+                <label for="casing" class="form-label">Hülse</label>
+                <select id="casing" class="form-select" th:field="*{casing}"
+                        th:classappend="${#fields.hasErrors('casing')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('casing')} ? 'casing-error'">
+                    <option value="">Bitte wählen</option>
+                    <optgroup th:each="group : ${casingGroups}" th:label="${group.key}">
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Eintrag</option>
+                    </optgroup>
+                </select>
+                <div class="invalid-feedback" id="casing-error" th:if="${#fields.hasErrors('casing')}" th:errors="*{casing}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="bullet" class="form-label">Geschoss</label>
+                <select id="bullet" class="form-select" th:field="*{bullet}"
+                        th:classappend="${#fields.hasErrors('bullet')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('bullet')} ? 'bullet-error'">
+                    <option value="">Bitte wählen</option>
+                    <optgroup th:each="group : ${bulletGroups}" th:label="${group.key}">
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Eintrag</option>
+                    </optgroup>
+                </select>
+                <div class="invalid-feedback" id="bullet-error" th:if="${#fields.hasErrors('bullet')}" th:errors="*{bullet}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="powder" class="form-label">Pulver</label>
+                <select id="powder" class="form-select" th:field="*{powder}"
+                        th:classappend="${#fields.hasErrors('powder')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('powder')} ? 'powder-error'">
+                    <option value="">Bitte wählen</option>
+                    <optgroup th:each="group : ${powderGroups}" th:label="${group.key}">
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Eintrag</option>
+                    </optgroup>
+                </select>
+                <div class="invalid-feedback" id="powder-error" th:if="${#fields.hasErrors('powder')}" th:errors="*{powder}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="primer" class="form-label">Zündhütchen</label>
+                <select id="primer" class="form-select" th:field="*{primer}"
+                        th:classappend="${#fields.hasErrors('primer')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('primer')} ? 'primer-error'">
+                    <option value="">Bitte wählen</option>
+                    <optgroup th:each="group : ${primerGroups}" th:label="${group.key}">
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Eintrag</option>
+                    </optgroup>
+                </select>
+                <div class="invalid-feedback" id="primer-error" th:if="${#fields.hasErrors('primer')}" th:errors="*{primer}">Fehler</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Ladedaten</h2>
+            <div class="mb-3">
+                <label for="powderCharge" class="form-label">Pulverladung</label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="powderCharge" class="form-control" th:field="*{powderCharge}"
+                           th:classappend="${#fields.hasErrors('powderCharge')} ? 'is-invalid'" aria-describedby="powderCharge-help">
+                    <span class="input-group-text" th:text="${weightSymbol}">gr</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('powderCharge')}" th:errors="*{powderCharge}">Fehler</div>
+                </div>
+                <div class="form-text" id="powderCharge-help">Einheit wie in deinen <a th:href="@{/settings}">Einstellungen</a>.</div>
+            </div>
+            <fieldset class="mb-3" data-length-pair data-mm-decimals="3">
+                <legend class="form-label">Patronenlänge
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
+                          title="Cartridge Overall Length: Länge der ganzen Patrone, vom Hülsenboden bis zur Geschossspitze.">COAL</abbr>
+                </legend>
+                <div class="row g-2">
+                    <div class="col-sm-6">
+                        <div class="input-group has-validation">
+                            <input type="number" step="any" min="0" inputmode="decimal" id="overallLength" class="form-control"
+                                   th:field="*{overallLength}" data-unit="mm" aria-label="Patronenlänge in Millimetern"
+                                   th:classappend="${#fields.hasErrors('overallLength')} ? 'is-invalid'" aria-describedby="overallLength-help">
+                            <span class="input-group-text">mm</span>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('overallLength')}" th:errors="*{overallLength}">Fehler</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="input-group">
+                            <!-- no name: converted in the browser, only millimeters are sent -->
+                            <input type="number" step="any" min="0" inputmode="decimal" id="overallLength-in" class="form-control"
+                                   data-unit="in" aria-label="Patronenlänge in Zoll" aria-describedby="overallLength-help">
+                            <span class="input-group-text">in</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-text" id="overallLength-help">Millimeter oder Zoll eingeben, das andere Feld rechnet mit.</div>
+            </fieldset>
+            <fieldset class="mb-3" data-length-pair data-mm-decimals="3">
+                <legend class="form-label">Boden bis Ogive
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
+                          title="Cartridge Base To Ogive: Länge vom Hülsenboden bis zur Ogive des Geschosses, gemessen mit einem Komparator. Genauer als die Gesamtlänge, weil Geschossspitzen streuen.">CBTO</abbr>
+                    <span class="lb-optional">optional</span>
+                </legend>
+                <div class="row g-2">
+                    <div class="col-sm-6">
+                        <div class="input-group has-validation">
+                            <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive" class="form-control"
+                                   th:field="*{baseToOgive}" data-unit="mm" aria-label="Boden bis Ogive in Millimetern"
+                                   th:classappend="${#fields.hasErrors('baseToOgive')} ? 'is-invalid'" aria-describedby="baseToOgive-help">
+                            <span class="input-group-text">mm</span>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToOgive')}" th:errors="*{baseToOgive}">Fehler</div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="input-group">
+                            <!-- no name: converted in the browser, only millimeters are sent -->
+                            <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive-in" class="form-control"
+                                   data-unit="in" aria-label="Boden bis Ogive in Zoll" aria-describedby="baseToOgive-help">
+                            <span class="input-group-text">in</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-text" id="baseToOgive-help">Gemessen mit einem Komparator.</div>
+            </fieldset>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Entwickelt für Waffe <span class="lb-optional">optional</span></label>
+                <select id="rifle" class="form-select" th:field="*{rifle}"
+                        th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error'">
+                    <option value="">Keine Waffe</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
+            </div>
+            </fieldset>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${locked or readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/loads}" th:text="${locked or readOnly} ? 'Zurück' : 'Abbrechen'">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Ladung löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Ladung mit Patronenchargen oder Messreihen kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/length-pair.js}" defer></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+</body>
+</html>

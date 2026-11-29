@@ -1,0 +1,19 @@
+# who is logged in: the subject comes from the identity provider. A user chooses the units the UI shows;
+# the database always stores SI units.
+# What a user may do is not stored: the role comes from the identity provider with every login.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1020-app-user
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE app_user (
+                id          uuid PRIMARY KEY DEFAULT uuidv7(),
+                subject     text NOT NULL,
+                username    text NOT NULL,
+                weight_unit weight_unit NOT NULL,
+                length_unit length_unit NOT NULL,
+                CONSTRAINT uk_app_user_subject UNIQUE (subject)
+              );

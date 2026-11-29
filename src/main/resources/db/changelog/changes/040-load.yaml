@@ -1,0 +1,30 @@
+# a load is a recipe: which case, bullet, powder and primer (products, not lots), how much powder and how long.
+# A user has every recipe once; NULLS NOT DISTINCT makes that hold for recipes without base to ogive or rifle too.
+# Weight in kilograms, lengths in meters.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1040-load
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE load (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_load_owner REFERENCES app_user (id),
+                casing         uuid NOT NULL CONSTRAINT fk_load_casing REFERENCES casing (id),
+                bullet         uuid NOT NULL CONSTRAINT fk_load_bullet REFERENCES bullet (id),
+                powder         uuid NOT NULL CONSTRAINT fk_load_powder REFERENCES powder (id),
+                primer         uuid NOT NULL CONSTRAINT fk_load_primer REFERENCES primer (id),
+                powder_charge  numeric NOT NULL,
+                overall_length numeric NOT NULL,
+                base_to_ogive  numeric,
+                rifle          uuid,
+                CONSTRAINT uk_load_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_load_recipe UNIQUE NULLS NOT DISTINCT
+                  (owner, casing, bullet, powder, primer, powder_charge, overall_length, base_to_ogive, rifle),
+                CONSTRAINT fk_load_rifle FOREIGN KEY (rifle, owner) REFERENCES rifle (id, owner),
+                CONSTRAINT ck_load_powder_charge CHECK (powder_charge > 0),
+                CONSTRAINT ck_load_overall_length CHECK (overall_length > 0),
+                CONSTRAINT ck_load_base_to_ogive CHECK (base_to_ogive > 0)
+              );

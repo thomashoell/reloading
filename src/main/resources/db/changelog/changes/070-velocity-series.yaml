@@ -1,0 +1,49 @@
+# a string of shots of one cartridge batch from one rifle whose muzzle velocities were measured; the single
+# velocities are the rows of shot and go with the series.
+# The load stays on the series, so all series of a load can be put together without a detour; the foreign key
+# over (cartridge_batch, load, owner) makes sure it is the load of the batch. A batch with series can't be
+# deleted.
+# Number of shots, mean, standard deviation and extreme spread are not stored; they are calculated from the shots.
+# Velocities in meters per second, the temperature in kelvin.
+databaseChangeLog:
+  - changeSet:
+      id: 20261204-1070-velocity-series
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE velocity_series (
+                id              uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner           uuid NOT NULL CONSTRAINT fk_velocity_series_owner REFERENCES app_user (id),
+                load            uuid NOT NULL,
+                cartridge_batch uuid NOT NULL,
+                rifle           uuid NOT NULL,
+                measured_on     date NOT NULL,
+                temperature     numeric,
+                notes           text,
+                CONSTRAINT uk_velocity_series_id_owner UNIQUE (id, owner),
+                CONSTRAINT fk_velocity_series_load FOREIGN KEY (load, owner) REFERENCES load (id, owner),
+                CONSTRAINT fk_velocity_series_cartridge_batch
+                  FOREIGN KEY (cartridge_batch, load, owner) REFERENCES cartridge_batch (id, load, owner),
+                CONSTRAINT fk_velocity_series_rifle FOREIGN KEY (rifle, owner) REFERENCES rifle (id, owner),
+                CONSTRAINT ck_velocity_series_temperature CHECK (temperature > 0)
+              );
+              CREATE INDEX ix_velocity_series_owner_measured_on ON velocity_series (owner, measured_on DESC, id DESC);
+              CREATE INDEX ix_velocity_series_load_measured_on ON velocity_series (load, measured_on DESC, id DESC);
+              CREATE INDEX ix_velocity_series_cartridge_batch ON velocity_series (cartridge_batch);
+        - sql:
+            comment: "number is the position within the string of shots, starting at 1"
+            sql: |
+              CREATE TABLE shot (
+                id              uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner           uuid NOT NULL CONSTRAINT fk_shot_owner REFERENCES app_user (id),
+                velocity_series uuid NOT NULL,
+                number          integer NOT NULL,
+                velocity        numeric NOT NULL,
+                CONSTRAINT uk_shot_number UNIQUE (velocity_series, number),
+                CONSTRAINT fk_shot_velocity_series
+                  FOREIGN KEY (velocity_series, owner) REFERENCES velocity_series (id, owner) ON DELETE CASCADE,
+                CONSTRAINT ck_shot_number CHECK (number > 0),
+                CONSTRAINT ck_shot_velocity CHECK (velocity > 0)
+              );

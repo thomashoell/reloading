@@ -1,14 +1,50 @@
 # reloading - digital reloading logbook
 
-[![CI](https://github.com/thomashoell/reloading/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/thomashoell/reloading/actions/workflows/ci.yml)
+[![Release](https://github.com/thomashoell/reloading/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/thomashoell/reloading/actions/workflows/release.yml)
 
-*reloading* is a digital logbook for handloading ammunition: components (cases, bullets, powders), rifles, case preparation and, later on, loads and their results.
+*reloading* is a digital logbook for handloading ammunition: components and their lots, rifles, case preparation step by step, loads, cartridge batches and measured velocities, with printable slips for case and cartridge batches.
 
-The project is at an early stage: only the persistence layer exists so far.
+## Running
+
+The application needs a PostgreSQL database (version 18 or newer) and an OpenID Connect provider for the login; it is made for Keycloak.
+
+### Docker
+
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR:
+
+```
+docker run -p 8080:8080 \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:5432/reloading \
+  -e SPRING_DATASOURCE_USERNAME=<user> -e SPRING_DATASOURCE_PASSWORD=<password> \
+  -e SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI=https://<keycloak>/realms/<realm> \
+  -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID=<client id> \
+  -e SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET=<client secret> \
+  ghcr.io/thomashoell/reloading:latest
+```
+
+Tags: `x.y.z`, `x.y`, `x` and `latest`. The image is based on `distroless/java25` and runs as the non-root user `65532`; it only writes to `/tmp`, so the root filesystem can be read-only. Behind a reverse proxy set `SERVER_FORWARD_HEADERS_STRATEGY=framework`, so the redirect URI of the login is built from the forwarded host.
+
+Port 8080 is the application and requires a login. Port 8081 serves `/actuator/health` and `/actuator/prometheus` **without** login: publish it to your monitoring only, never to the outside.
+
+Jar and image have [build provenance attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations), the image is also signed keyless with [Sigstore](https://www.sigstore.dev/):
+
+```
+gh attestation verify oci://ghcr.io/thomashoell/reloading:<version> --owner thomashoell
+```
+
+### Kubernetes
+
+A Helm chart is in [thomashoell/helm-charts](https://github.com/thomashoell/helm-charts/tree/main/charts/reloading):
+
+```
+helm install reloading oci://ghcr.io/thomashoell/charts/reloading --version <version> -f values.yaml
+```
 
 ## Development
 
 Requirements: Java 25, Docker (the tests start PostgreSQL 18 with Testcontainers).
+
+CI lints the workflows ([actionlint](https://github.com/rhysd/actionlint)) and the Dockerfile ([hadolint](https://github.com/hadolint/hadolint)), builds the image and starts it once against a PostgreSQL container. To run the linters before each commit, install [pre-commit](https://pre-commit.com) and enable the hooks once per clone: `pre-commit install`.
 
 ```
 ./mvnw verify
@@ -16,10 +52,51 @@ Requirements: Java 25, Docker (the tests start PostgreSQL 18 with Testcontainers
 
 To run the application, a PostgreSQL 18 database `reloading` (user and password `reloading`) is expected on `localhost:5432`, see [application.yaml](src/main/resources/application.yaml). The schema is created by Liquibase on startup.
 
+Without login, for local development only (every request runs as the user `developer`, the application only listens on `localhost`):
+
 ```
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=noauth
 ```
+
+By default the application requires an OAuth2/OIDC login (e.g. Keycloak; redirect URI `<base URL>/login/oauth2/code/keycloak`) and doesn't start without these environment variables:
+
+```
+SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI=https://<keycloak>/realms/<realm>
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID=<client id>
+SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET=<client secret>
+```
+
+## Data model
+
+Components are split into a product and its purchased lots (`casing`/`casing_lot`, `bullet`/`bullet_lot`, `powder`/`powder_lot`, `primer`/`primer_lot`). A `processed_case` is a batch of cases of one lot that are prepared the same way, with the working steps done so far. A `load` is a recipe (case, bullet, powder, primer, charge, lengths), a `cartridge_batch` the cartridges loaded with it from one case batch and one lot of each component, and a `velocity_series` the velocities measured for a cartridge batch, shot by shot.
+
+All measures are stored in SI base units: lengths in m, masses in kg, velocities in m/s, temperatures in K. The user interface converts to and from the units each user picks in the settings (weights in grains or grams, lengths in millimeters or inches).
+
+## Users and permissions
+
+The identity provider supplies the identity and the role. Users live in the application (`app_user`, keyed by the OIDC subject) and are created on the first request after the first login. The role is not stored: it is read at every login from the client roles of the client the application logs in with (claim `resource_access.<client id>.roles`).
+
+| Client role | May |
+|---|---|
+| `viewer` (also: no role) | read the data of every user |
+| `editor` | also create data and change their own |
+| `admin` | also change the data of others |
+
+In Keycloak, client roles are only added to the access token by default. Switch on *Add to ID token* (or *Add to userinfo*) for the mapper `client roles` of the client scope `roles`, otherwise everybody is a viewer. A changed role takes effect with the next login.
+
+- Master data (manufacturers, calibers and the component products `casing`, `bullet`, `powder`, `primer`) is visible to everybody and immutable: the application only reads it. Rows come from Liquibase changesets (`src/main/resources/db/changelog/changes/1xx-seed-*.yaml`), so a missing entry is added with a new changeset and a new version. Released changesets are never edited.
+- User data (rifles, lots, case batches, loads, cartridge batches, velocity series) belongs to the user who created it (`owner`). Everybody can read it; lists show the own data unless everybody's is asked for. Composite foreign keys make sure that user data only references user data of the same owner, whoever changes it.
+
+With the profile `noauth` every request runs as the fixed user `developer`, who may do everything.
 
 ## Contributing
 
-Changes go through pull requests, which are squash-merged. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`).
+Changes go through pull requests against `main`, which are squash-merged. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`); it becomes the commit message and decides the next version.
+
+## Releases
+
+Every merge to `main` runs the [release workflow](.github/workflows/release.yml): after the full CI pipeline, [semantic-release](https://github.com/semantic-release/semantic-release) derives the version from the Conventional Commits since the last tag, updates [CHANGELOG.md](CHANGELOG.md), pushes the release commit and tag (no `v` prefix) and creates the GitHub release with the jar attached. Then the image is pushed to GHCR, and [thomashoell/helm-charts](https://github.com/thomashoell/helm-charts) is told to open the PR that updates the chart.
+
+- `fix:`, `perf:`, `build(deps):` → patch; `feat:` → minor; `feat!:` / `BREAKING CHANGE:` footer in the PR description → major; `docs`, `ci`, `chore`, `refactor`, `test` → no release.
+- Don't edit CHANGELOG.md or create tags by hand.
+- The release commit is pushed by the GitHub App `thomashoell-release-bot`, the only actor allowed to bypass the `main` ruleset.

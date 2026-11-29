@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Ladungen')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Ladungen</h1>
+            <p class="lb-lead">Deine Rezepte: Hülse, Geschoss, Pulver mit Ladung, Zündhütchen und Maße. Geladen wird daraus eine Patronencharge.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/loads/new}">Ladung anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Du hast noch keine Ladung angelegt.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/loads/new}">Erste Ladung anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Geschoss</th>
+                    <th scope="col">Pulver</th>
+                    <th scope="col" class="text-end">Ladung</th>
+                    <th scope="col">Zündhütchen</th>
+                    <th scope="col">Hülse</th>
+                    <th scope="col" class="text-end">Patronenlänge</th>
+                    <th scope="col">Waffe</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                    <td th:text="${row.bullet}">x</td>
+                    <td th:text="${row.powder}">x</td>
+                    <td class="text-end text-nowrap" th:text="${row.powderCharge}">42.5 gr</td>
+                    <td th:text="${row.primer}">x</td>
+                    <td th:text="${row.casing}">x</td>
+                    <td class="text-end text-nowrap" th:text="${row.overallLength}">x</td>
+                    <td th:text="${row.rifle}">x</td>
+                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/cartridge-batches/new(load=${row.id})}"
+                           th:attr="aria-label=|Patronen laden mit ${row.powderCharge} ${row.powder}, ${row.bullet}|">Laden</a>
+                        <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/velocity-series/new(load=${row.id})}"
+                           th:attr="aria-label=|V0 messen für ${row.powderCharge} ${row.powder}, ${row.bullet}|">V0 messen</a>
+                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series(load=${row.id})}"
+                           th:attr="aria-label=|Messreihen zu ${row.powderCharge} ${row.powder}, ${row.bullet}|">Messreihen</a>
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/loads/{id}/edit(id=${row.id})}"
+                           th:attr="aria-label=|Ladung ${row.powderCharge} ${row.powder}, ${row.bullet} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('V0-Messreihe')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Messreihe anlegen' : 'Messreihe bearbeiten'">Messreihe</h1>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="alert alert-info" role="status" th:if="${batches.isEmpty() or rifles.isEmpty()}">
+        Eine Messreihe braucht eine Patronencharge und eine Waffe. Es fehlt noch:
+        <a class="alert-link" th:if="${batches.isEmpty()}" th:href="@{/cartridge-batches/new}">Patronencharge</a>
+        <a class="alert-link" th:if="${rifles.isEmpty()}" th:href="@{/rifles/new}">Waffe</a>
+    </div>
+    <div class="lb-card lb-formcard">
+        <form method="post" enctype="multipart/form-data" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mb-3">Was und womit</h2>
+            <div class="mb-3">
+                <label for="cartridgeBatch" class="form-label">Patronencharge</label>
+                <select id="cartridgeBatch" class="form-select" th:field="*{cartridgeBatch}"
+                        th:classappend="${#fields.hasErrors('cartridgeBatch')} ? 'is-invalid'"
+                        aria-describedby="cartridgeBatch-help">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${batches}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="cartridgeBatch-error" th:if="${#fields.hasErrors('cartridgeBatch')}" th:errors="*{cartridgeBatch}">Fehler</div>
+                <div class="form-text" id="cartridgeBatch-help">Aus welcher Charge die Patronen waren. Die Ladung ergibt sich daraus.</div>
+            </div>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Waffe</label>
+                <select id="rifle" class="form-select" th:field="*{rifle}"
+                        th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="measuredOn" class="form-label">Gemessen am</label>
+                    <div class="input-group has-validation">
+                        <input type="date" id="measuredOn" class="form-control" th:field="*{measuredOn}"
+                               th:classappend="${#fields.hasErrors('measuredOn')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('measuredOn')} ? 'measuredOn-error'">
+                        <button type="button" class="btn btn-outline-secondary" data-today>Heute</button>
+                        <div class="invalid-feedback" id="measuredOn-error" th:if="${#fields.hasErrors('measuredOn')}" th:errors="*{measuredOn}">Fehler</div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <label for="temperature" class="form-label">Umgebungstemperatur <span class="lb-optional">optional</span></label>
+                    <div class="input-group has-validation">
+                        <input type="number" step="any" inputmode="decimal" id="temperature" class="form-control" th:field="*{temperature}"
+                               th:classappend="${#fields.hasErrors('temperature')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('temperature')} ? 'temperature-error'">
+                        <span class="input-group-text">°C</span>
+                        <div class="invalid-feedback" id="temperature-error" th:if="${#fields.hasErrors('temperature')}" th:errors="*{temperature}">Fehler</div>
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Geschwindigkeiten</h2>
+            <div class="mb-3">
+                <label for="velocities" class="form-label">Messreihe in m/s</label>
+                <textarea id="velocities" class="form-control" rows="6" autocomplete="off" spellcheck="false"
+                          th:field="*{velocities}"
+                          th:classappend="${#fields.hasErrors('velocities')} ? 'is-invalid'"
+                          aria-describedby="velocities-summary velocities-help"></textarea>
+                <div class="invalid-feedback" id="velocities-error" th:if="${#fields.hasErrors('velocities')}" th:errors="*{velocities}">Fehler</div>
+                <div class="mt-1" id="velocities-summary">
+                    <strong th:if="${summary != null}" th:text="${summary}">14 Schüsse, Mittelwert 863.51 m/s, SD 3.09 m/s, ES 11.4 m/s</strong>
+                </div>
+                <div class="form-text" id="velocities-help">
+                    Ein Wert je Zeile oder mit Leerzeichen getrennt, in der Reihenfolge der Schüsse. Mittelwert,
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip" title="Standardabweichung: wie stark die Geschwindigkeiten um den Mittelwert streuen. Kleiner ist gleichmäßiger.">SD</abbr> und
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip" title="Extreme Spread: Spanne zwischen dem langsamsten und dem schnellsten Schuss.">ES</abbr>
+                    rechnet das Ladebuch beim Speichern.
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="file" class="form-label">Oder: Datei aus Garmin Xero <span class="lb-optional">optional</span></label>
+                <input type="file" id="file" name="file" class="form-control" accept=".csv,text/csv" aria-describedby="file-help">
+                <div class="form-text" id="file-help">
+                    CSV-Export der App ShotView, in m/s oder fps. Gelesen werden nur die Geschwindigkeiten der einzelnen
+                    Schüsse; sie ersetzen die Messreihe oben. Die Datei wird nicht gespeichert.
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="notes" class="form-label">Kommentar <span class="lb-optional">optional</span></label>
+                <textarea id="notes" class="form-control" rows="3" maxlength="2000" th:field="*{notes}"
+                          th:classappend="${#fields.hasErrors('notes')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('notes')} ? 'notes-error'"></textarea>
+                <div class="invalid-feedback" id="notes-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">Fehler</div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/velocity-series}">Abbrechen</a>
+            </div>
+        </fieldset>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Messreihe löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Die Einzelschüsse gehen mit.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/today.js}" defer></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+</body>
+</html>

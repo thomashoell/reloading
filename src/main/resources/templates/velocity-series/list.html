@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('V0-Messreihen')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>V0-Messreihen</h1>
+            <p class="lb-lead">Gemessene Geschwindigkeiten deiner Patronenchargen, von Hand oder aus einem Garmin Xero. Andere können sie ansehen, ändern kannst nur du sie.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Messreihe anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <p class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2" th:if="${filterLoad != null}">
+        <span>Nur Ladung <strong th:text="${filterLoadName}">42.5 gr Vihtavuori N555</strong></span>
+        <a class="alert-link" th:href="@{/velocity-series}">Alle zeigen</a>
+    </p>
+    <section class="lb-card p-4 mb-3" th:if="${loadSummary != null}" aria-labelledby="summary-title">
+        <h2 class="h6 mb-1" id="summary-title">Alle Messreihen dieser Ladung</h2>
+        <p class="mb-0">
+            <strong th:text="|Median ${loadSummary.median} m/s|">Median 863.6 m/s</strong>,
+            <span th:text="|SD ${loadSummary.standardDeviation} m/s|">SD 3.74 m/s</span>
+            <span class="text-body-secondary"
+                  th:text="|aus ${loadSummary.shots} Schüssen in ${loadSummary.series} ${loadSummary.series == 1 ? 'Messreihe' : 'Messreihen'}|">aus 68 Schüssen in 6 Messreihen</span>
+        </p>
+        <figure class="lb-chart mt-3 mb-0" th:if="${chart != null}">
+            <figcaption class="small text-body-secondary mb-2">
+                Mittelwert je Messreihe in m/s nach Umgebungstemperatur<span th:if="${chart.slope != null}" th:text="| · Trend ${chart.slope}|"> · Trend +0.39 m/s je °C</span>
+            </figcaption>
+            <!-- every point is a row of the table below; the points carry their values as tooltips -->
+            <svg role="img" aria-label="Diagramm: Mittelwert der Geschwindigkeit je Messreihe nach Umgebungstemperatur"
+                 th:attr="viewBox=|0 0 ${chart.width} ${chart.height}|">
+                <g class="lb-chart-grid">
+                    <line th:each="tick : ${chart.yTicks}"
+                          th:attr="x1=${chart.left},x2=${chart.width - chart.right},y1=${tick.position},y2=${tick.position}"/>
+                </g>
+                <g class="lb-chart-labels">
+                    <text th:each="tick : ${chart.yTicks}" text-anchor="end" dominant-baseline="middle"
+                          th:attr="x=${chart.left - 8},y=${tick.position}" th:text="${tick.label}">860</text>
+                    <text th:each="tick : ${chart.xTicks}" text-anchor="middle"
+                          th:attr="x=${tick.position},y=${chart.height - chart.bottom + 18}" th:text="${tick.label}">10</text>
+                    <text text-anchor="end" th:attr="x=${chart.width - chart.right},y=${chart.height - 6}">Umgebungstemperatur in °C</text>
+                </g>
+                <line class="lb-chart-axis"
+                      th:attr="x1=${chart.left},x2=${chart.width - chart.right},y1=${chart.height - chart.bottom},y2=${chart.height - chart.bottom}"/>
+                <line class="lb-chart-trend" th:if="${chart.trend != null}"
+                      th:attr="x1=${chart.trend.x1},y1=${chart.trend.y1},x2=${chart.trend.x2},y2=${chart.trend.y2}"/>
+                <circle class="lb-chart-point" r="5" tabindex="0" data-bs-toggle="tooltip" th:each="point : ${chart.points}"
+                        th:attr="cx=${point.x},cy=${point.y},data-bs-title=${point.label},aria-label=${point.label}"/>
+            </svg>
+        </figure>
+    </section>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Noch keine Messreihe.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Erste Messreihe anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Datum</th>
+                    <th scope="col">Charge</th>
+                    <th scope="col">Ladung</th>
+                    <th scope="col">Waffe</th>
+                    <th scope="col" class="text-end">Schüsse</th>
+                    <th scope="col" class="text-end">Mittelwert</th>
+                    <th scope="col" class="text-end"><abbr title="Standardabweichung der Geschwindigkeit in m/s">SD</abbr></th>
+                    <th scope="col" class="text-end"><abbr title="Extreme Spread: Spanne zwischen langsamstem und schnellstem Schuss in m/s">ES</abbr></th>
+                    <th scope="col" class="text-end">Temperatur</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                    <td class="text-nowrap" th:text="${row.measuredOn}">20.11.2026</td>
+                    <td><a th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a></td>
+                    <td th:text="${row.load}">x</td>
+                    <td th:text="${row.rifle}">x</td>
+                    <td class="text-end" th:text="${row.shotCount}">14</td>
+                    <td class="text-end text-nowrap" th:text="${row.velocityMean}">863.51 m/s</td>
+                    <td class="text-end" th:text="${row.velocitySd}">3.09</td>
+                    <td class="text-end" th:text="${row.velocityEs}">11.4</td>
+                    <td class="text-end text-nowrap" th:text="${row.temperature}">12 °C</td>
+                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
+                    <td class="text-end">
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/velocity-series/{id}/edit(id=${row.id})}"
+                           th:attr="aria-label=|Messreihe vom ${row.measuredOn}, ${row.load} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+</body>
+</html>
