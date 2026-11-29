@@ -56,7 +56,7 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
         Map<UUID, String> calibers = lookup.caliberNames();
         return options(products.findAll(),
                 casing -> new ProductOption(casing.getId(), manufacturers.get(casing.getManufacturer()),
-                        calibers.get(casing.getCaliber())),
+                        casing.describe(null, calibers.get(casing.getCaliber()))),
                 Comparator.comparing((Casing casing) -> calibers.get(casing.getCaliber()), String.CASE_INSENSITIVE_ORDER));
     }
 

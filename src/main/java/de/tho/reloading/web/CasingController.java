@@ -42,9 +42,10 @@ public class CasingController {
                 .filter(entity -> manufacturer == null || entity.getManufacturer().equals(manufacturer))
                 .filter(entity -> caliber == null || entity.getCaliber().equals(caliber))
                 .map(entity -> new CasingRow(entity.getId(), manufacturers.get(entity.getManufacturer()),
-                        calibers.get(entity.getCaliber())))
+                        entity.getModel() == null ? "" : entity.getModel(), calibers.get(entity.getCaliber())))
                 .sorted(Comparator.comparing(CasingRow::manufacturer, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(CasingRow::caliber, String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(CasingRow::caliber, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(CasingRow::model, String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
         Map<String, Object> filters = new LinkedHashMap<>();

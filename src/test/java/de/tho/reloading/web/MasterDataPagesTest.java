@@ -209,6 +209,7 @@ class MasterDataPagesTest {
         mvc.perform(get("/casings").param("caliber", creedmoor).with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<td>Lapua</td>")))
+                .andExpect(content().string(containsString("<td>Match</td>")))
                 .andExpect(content().string(containsString("<td>Starline</td>")))
                 .andExpect(content().string(not(containsString("<td>RWS</td>"))));
         mvc.perform(get("/casings").param("manufacturer", peterson).param("caliber", creedmoor).with(user(USER)))

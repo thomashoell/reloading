@@ -490,7 +490,7 @@ public class ProcessedCaseController {
         Map<UUID, String> calibers = lookup.caliberNames();
         Map<UUID, String> names = new HashMap<>();
         casingRepository.findAll().forEach(casing -> names.put(casing.getId(),
-                manufacturers.get(casing.getManufacturer()) + " " + calibers.get(casing.getCaliber())));
+                casing.describe(manufacturers.get(casing.getManufacturer()), calibers.get(casing.getCaliber()))));
         return names;
     }
 

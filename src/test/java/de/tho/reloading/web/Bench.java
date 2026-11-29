@@ -99,7 +99,7 @@ public class Bench {
                 .findFirst().orElseThrow().getId();
     }
 
-    /** Lapua 6.5 Creedmoor. */
+    /** Lapua Match 6.5 Creedmoor. */
     public UUID casing() {
         return casing("Lapua");
     }

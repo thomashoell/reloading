@@ -41,12 +41,14 @@
                 <thead>
                 <tr>
                 <th scope="col">Hersteller</th>
+                <th scope="col">Modell</th>
                 <th scope="col">Kaliber</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
                 <td th:text="${row.manufacturer}">manufacturer</td>
+                <td th:text="${row.model}">model</td>
                 <td th:text="${row.caliber}">caliber</td>
                 </tr>
                 </tbody>

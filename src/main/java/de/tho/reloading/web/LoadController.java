@@ -149,11 +149,14 @@ public class LoadController {
                             manufacturers.get(powder.getManufacturer()) + " " + powder.getName(),
                             unit.format(load.getPowderCharge()) + " " + unit.getSymbol(),
                             manufacturers.get(primer.getManufacturer()) + " " + primer.getName(),
-                            manufacturers.get(casing.getManufacturer()) + " " + calibers.get(casing.getCaliber()),
+                            calibers.get(casing.getCaliber()),
+                            // the caliber has a column of its own
+                            casing.describe(manufacturers.get(casing.getManufacturer()), null),
                             LengthUnit.formatMillimetersAndInches(load.getOverallLength(), 3),
                             load.getRifle() == null ? "" : rifles.get(load.getRifle()));
                 })
-                .sorted(Comparator.comparing(LoadRow::casing, String.CASE_INSENSITIVE_ORDER)
+                .sorted(Comparator.comparing(LoadRow::caliber, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(LoadRow::casing, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LoadRow::bullet, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LoadRow::powder, String.CASE_INSENSITIVE_ORDER))
                 .toList();
@@ -313,9 +316,13 @@ public class LoadController {
         model.addAttribute("bulletDiameters", plain(bulletRepository.findAll().stream()
                 .collect(Collectors.toMap(Bullet::getId, Bullet::getDiameter))));
         model.addAttribute("diameterTolerance", DIAMETER_TOLERANCE.toPlainString());
-        model.addAttribute("casingGroups", groups(casingRepository.findAll().stream()
-                .map(casing -> new ProductOption(casing.getId(), manufacturers.get(casing.getManufacturer()),
-                        calibers.get(casing.getCaliber())))));
+        // the caliber is chosen above, so a casing is only its manufacturer and model: "Lapua Match", "RWS"
+        Map<UUID, String> casingOptions = new LinkedHashMap<>();
+        casingRepository.findAll().stream()
+                .map(casing -> Map.entry(casing.getId(), casing.describe(manufacturers.get(casing.getManufacturer()), null)))
+                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+                .forEach(entry -> casingOptions.put(entry.getKey(), entry.getValue()));
+        model.addAttribute("casings", casingOptions);
         model.addAttribute("bulletGroups", groups(bulletRepository.findAll().stream()
                 .map(bullet -> new ProductOption(bullet.getId(), manufacturers.get(bullet.getManufacturer()),
                         bullet.getName() + ", " + LengthUnit.formatDiameter(bullet.getDiameter()) + ", "

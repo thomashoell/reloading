@@ -1,0 +1,14 @@
+# Models of the seeded casings. The casings of a manufacturer that makes only one kind of case per caliber
+# get their model in place, so lots and loads that use them keep pointing to them.
+# Master data is immutable: never change this file after its release, add a new changeset file instead.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1112-seed-casing-models
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              -- all Lapua cases of the seed are of the Match line
+              UPDATE casing SET model = 'Match'
+               WHERE manufacturer = (SELECT id FROM manufacturer WHERE name = 'Lapua');

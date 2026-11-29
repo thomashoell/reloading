@@ -183,7 +183,7 @@ public class SlipController {
                 Line.of("Pulver", manufacturers.get(powder.getManufacturer()) + " " + powder.getName()),
                 Line.of("Ladung", unit.format(load.getPowderCharge()) + " " + unit.getSymbol()),
                 Line.of("Zündhütchen", manufacturers.get(primer.getManufacturer()) + " " + primer.getName()),
-                Line.of("Hülse", manufacturers.get(casing.getManufacturer()) + ", " + cases.getTimesFired()
+                Line.of("Hülse", casing.describe(manufacturers.get(casing.getManufacturer()), null) + ", " + cases.getTimesFired()
                         + "× verschossen"),
                 Line.of("Länge L6", LengthUnit.formatMillimetersAndInches(load.getOverallLength(), 3)),
                 Line.of("Boden bis Ogive", load.getBaseToOgive() == null
@@ -219,8 +219,8 @@ public class SlipController {
 
     private String casingName(UUID casing) {
         Casing product = casingRepository.findById(casing).orElseThrow(SlipController::notFound);
-        return lookup.manufacturerNames().get(product.getManufacturer()) + " "
-                + lookup.caliberNames().get(product.getCaliber());
+        return product.describe(lookup.manufacturerNames().get(product.getManufacturer()),
+                lookup.caliberNames().get(product.getCaliber()));
     }
 
     /** The name of the rifle; null, i.e. room to write, for no rifle. */
