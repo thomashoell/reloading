@@ -222,7 +222,7 @@ class LotPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsen-Los anlegen")))
                 .andExpect(content().string(containsString("<optgroup label=\"Lapua\">")))
-                .andExpect(content().string(containsString(">6.5 Creedmoor<")))
+                .andExpect(content().string(containsString(">Match 6.5 Creedmoor<")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
     }
 
@@ -233,7 +233,7 @@ class LotPagesTest {
 
         mvc.perform(get("/casing-lots").with(user("lot-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Lapua 6.5 Creedmoor</td>")))
+                .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>L-2026-001</td>")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
 
@@ -241,7 +241,7 @@ class LotPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsen-Los bearbeiten")))
                 .andExpect(content().string(containsString("value=\"L-2026-001\"")))
-                .andExpect(content().string(containsString("selected=\"selected\">6.5 Creedmoor<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Match 6.5 Creedmoor<")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         mvc.perform(post("/casing-lots/" + lot.getId()).with(user("lot-user")).with(csrf())

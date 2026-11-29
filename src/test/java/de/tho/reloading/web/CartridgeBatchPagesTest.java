@@ -115,7 +115,7 @@ class CartridgeBatchPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Zuerst die Ladung.")))
                 .andExpect(content().string(containsString("value=\"" + load.getId() + "\"")))
-                .andExpect(content().string(containsString(">42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua 6.5 Creedmoor<")));
+                .andExpect(content().string(containsString(">42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor<")));
         // the load of somebody else is no choice either
         bench.register("choose-stranger");
         mvc.perform(get("/cartridge-batches/new").param("load", load.getId().toString()).with(user("choose-stranger")))
@@ -137,7 +137,7 @@ class CartridgeBatchPagesTest {
         mvc.perform(get("/cartridge-batches/new").param("load", load.getId().toString()).with(user("batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Patronencharge anlegen")))
-                .andExpect(content().string(containsString(">42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua 6.5 Creedmoor</strong>")))
+                .andExpect(content().string(containsString(">42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</strong>")))
                 .andExpect(content().string(containsString(">Los C-batch-user, 01.10.2026, 100 Stück, 0× verschossen<")))
                 .andExpect(content().string(containsString(">B-batch-user<")))
                 .andExpect(content().string(containsString(">P-batch-user<")))
@@ -168,7 +168,7 @@ class CartridgeBatchPagesTest {
         mvc.perform(get("/cartridge-batches").with(user("batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("01.11.2026")))
-                .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua 6.5 Creedmoor</td>")))
+                .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>Geschoss B-batch-user, Pulver P-batch-user, Zündhütchen Z-batch-user</td>")))
                 .andExpect(content().string(containsString("href=\"/velocity-series/new?batch=" + batch.getId() + "\"")))
                 .andExpect(content().string(containsString("href=\"/processed-cases/new?batch=" + batch.getId() + "\"")))

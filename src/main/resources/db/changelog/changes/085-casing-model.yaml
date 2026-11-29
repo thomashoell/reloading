@@ -1,0 +1,16 @@
+# the model of a casing as its maker calls it, e.g. "Match" for Lapua: some makers offer more than one case
+# per caliber. Optional; a casing is known by manufacturer, caliber and model (NULLS NOT DISTINCT: one casing
+# without a model per manufacturer and caliber, as before).
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1085-casing-model
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE casing
+                ADD COLUMN model text COLLATE case_insensitive,
+                ADD CONSTRAINT ck_casing_model CHECK (model <> ''),
+                DROP CONSTRAINT uk_casing_manufacturer_caliber,
+                ADD CONSTRAINT uk_casing_manufacturer_caliber_model UNIQUE NULLS NOT DISTINCT (manufacturer, caliber, model);

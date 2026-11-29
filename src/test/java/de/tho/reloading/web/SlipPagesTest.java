@@ -215,7 +215,7 @@ class SlipPagesTest {
         assertThat(page).doesNotContain("Hauptnavigation");
         // known: printed
         assertThat(page).contains(
-                ">Lapua 6.5 Creedmoor</span>", ">C-SLIP</span>", ">100</span>", ">1×</span>",
+                ">Lapua Match 6.5 Creedmoor</span>", ">C-SLIP</span>", ">100</span>", ">1×</span>",
                 ">TRG slip-user (6.5 Creedmoor)</span>", ">01.10.2026</span>", ">03.10.2026</span>", ">Redding</span>");
         // done and not done: one box is ticked for the step, one for the sizing
         assertThat(page.split("lb-slip-box lb-slip-box-checked", -1)).hasSize(1 + 4 * 2);
@@ -243,7 +243,7 @@ class SlipPagesTest {
                 "href=\"/cartridge-batches/" + batch.getId() + "/edit\"");
         assertThat(page).contains(
                 ">6.5 Creedmoor</span>", ">Hornady ELD Match, 140 gr</span>", ">Vihtavuori N555</span>", ">42.5 gr</span>",
-                ">CCI BR-4</span>", ">Lapua, 0× verschossen</span>", ">71.12 mm (2.8 in)</span>",
+                ">CCI BR-4</span>", ">Lapua Match, 0× verschossen</span>", ">71.12 mm (2.8 in)</span>",
                 ">20</span>", ">01.11.2026</span>", ">TRG label-user (6.5 Creedmoor)</span>",
                 ">B-label-user</span>", ">P-label-user</span>", ">Z-label-user</span>",
                 ">C-label-user, Charge H-" + cases(setup).getCode() + "</span>", ">Leiter, Stufe 3</span>");

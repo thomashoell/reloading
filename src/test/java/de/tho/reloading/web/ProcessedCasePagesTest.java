@@ -191,7 +191,7 @@ class ProcessedCasePagesTest {
 
         mvc.perform(get("/processed-cases/new").with(user("batch-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<optgroup label=\"Lapua 6.5 Creedmoor\">")))
+                .andExpect(content().string(containsString("<optgroup label=\"Lapua Match 6.5 Creedmoor\">")))
                 .andExpect(content().string(containsString(">B-LOT-1<")))
                 .andExpect(content().string(not(containsString("href=\"/casing-lots/new\""))));
 
@@ -218,7 +218,7 @@ class ProcessedCasePagesTest {
         mvc.perform(get("/processed-cases").with(user("batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("01.11.2026")))
-                .andExpect(content().string(containsString("<td>Lapua 6.5 Creedmoor</td>")))
+                .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>B-LOT-1</td>")))
                 .andExpect(content().string(containsString("48.51 mm (1.91 in)")))
                 .andExpect(content().string(not(containsString("getrimmt"))))

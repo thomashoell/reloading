@@ -39,10 +39,8 @@
                         th:classappend="${#fields.hasErrors('casing')} ? 'is-invalid'"
                         th:attr="aria-describedby=${#fields.hasErrors('casing')} ? 'casing-error'">
                     <option value="">Bitte wählen</option>
-                    <optgroup th:each="group : ${casingGroups}" th:label="${group.key}">
-                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}"
-                                th:attr="data-caliber=${casingCalibers[option.id]}">Eintrag</option>
-                    </optgroup>
+                    <option th:each="item : ${casings}" th:value="${item.key}" th:text="${item.value}"
+                            th:attr="data-caliber=${casingCalibers[item.key]}">Eintrag</option>
                 </select>
                 <div class="invalid-feedback" id="casing-error" th:if="${#fields.hasErrors('casing')}" th:errors="*{casing}">Fehler</div>
             </div>

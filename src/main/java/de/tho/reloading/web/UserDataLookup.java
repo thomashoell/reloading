@@ -84,7 +84,7 @@ public class UserDataLookup {
                     + manufacturers.get(powder.getManufacturer()) + " " + powder.getName() + ", "
                     + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
                     + unit.formatBullet(bullet.getWeight()) + ", "
-                    + manufacturers.get(casing.getManufacturer()) + " " + calibers.get(casing.getCaliber()));
+                    + casing.describe(manufacturers.get(casing.getManufacturer()), calibers.get(casing.getCaliber())));
         }
         return names;
     }

@@ -226,7 +226,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("20.11.2026")))
                 .andExpect(content().string(containsString("href=\"/cartridge-batches/" + batchOf(setup, load).getId()
                         + "/edit\"><code class=\"lb-code\">P-" + code(setup, load) + "</code></a>")))
-                .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua 6.5 Creedmoor</td>")))
+                .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>TRG series-user (6.5 Creedmoor)</td>")))
                 .andExpect(content().string(containsString(">4</td>")))
                 .andExpect(content().string(containsString(">864.75 m/s</td>")))
