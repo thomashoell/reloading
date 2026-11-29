@@ -88,7 +88,12 @@ public class Bench {
 
     /** A casing of this manufacturer in 6.5 Creedmoor. */
     public UUID casing(String manufacturer) {
-        UUID caliber = creedmoor();
+        return casing(manufacturer, "6.5 Creedmoor");
+    }
+
+    /** A casing of this manufacturer in this caliber. */
+    public UUID casing(String manufacturer, String caliberName) {
+        UUID caliber = caliberRepository.findByName(caliberName).orElseThrow().getId();
         return casingRepository.findByManufacturer(manufacturer(manufacturer)).stream()
                 .filter(casing -> casing.getCaliber().equals(caliber))
                 .findFirst().orElseThrow().getId();

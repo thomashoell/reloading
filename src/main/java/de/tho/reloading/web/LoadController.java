@@ -8,6 +8,7 @@ import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.BulletRepository;
+import de.tho.reloading.repository.CaliberCatalog;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.LoadRepository;
@@ -68,6 +69,13 @@ public class LoadController {
 
     private static final String PATH = "/loads";
 
+    /**
+     * How far the diameter of a bullet may be from the bullet diameter of a caliber to fit it, in meters. The
+     * calibers carry the diameter of their standard (7.82 mm for .308 Winchester), bullets the one they are sold
+     * by (.308 in = 7.8232 mm); neighbouring diameters like .308 and .311 are further apart than this.
+     */
+    static final BigDecimal DIAMETER_TOLERANCE = new BigDecimal("0.00005");
+
     private final LoadRepository repository;
     private final CartridgeBatchRepository batchRepository;
     private final VelocitySeriesRepository seriesRepository;
@@ -76,6 +84,7 @@ public class LoadController {
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
+    private final CaliberCatalog caliberCatalog;
     private final StatisticsRepository statistics;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
@@ -86,7 +95,8 @@ public class LoadController {
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          StatisticsRepository statistics, MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+                          CaliberCatalog caliberCatalog, StatisticsRepository statistics, MasterDataLookup lookup,
+                          UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -95,6 +105,7 @@ public class LoadController {
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
+        this.caliberCatalog = caliberCatalog;
         this.statistics = statistics;
         this.lookup = lookup;
         this.userData = userData;
@@ -226,13 +237,31 @@ public class LoadController {
         return form(form, id, user, model);
     }
 
-    /** The products must exist, the rifle must belong to the user. */
+    /**
+     * The products must exist, the rifle must belong to the user. Casing and bullet must fit the caliber that
+     * was chosen first; the form only offers those, see static/js/load-caliber.js.
+     */
     private void validate(LoadForm form, AppUser user, BindingResult result) {
-        if (form.getCasing() != null && casingRepository.findById(form.getCasing()).isEmpty()) {
-            result.rejectValue("casing", "unknown", "Bitte eine Hülse aus der Liste wählen.");
+        UUID caliber = form.getCaliber();
+        if (caliber != null && !lookup.caliberNames().containsKey(caliber)) {
+            result.rejectValue("caliber", "unknown", "Bitte ein Kaliber aus der Liste wählen.");
+            caliber = null;
         }
-        if (form.getBullet() != null && bulletRepository.findById(form.getBullet()).isEmpty()) {
-            result.rejectValue("bullet", "unknown", "Bitte ein Geschoss aus der Liste wählen.");
+        if (form.getCasing() != null) {
+            Casing casing = casingRepository.findById(form.getCasing()).orElse(null);
+            if (casing == null) {
+                result.rejectValue("casing", "unknown", "Bitte eine Hülse aus der Liste wählen.");
+            } else if (caliber != null && !casing.getCaliber().equals(caliber)) {
+                result.rejectValue("casing", "wrongCaliber", "Diese Hülse hat nicht das gewählte Kaliber.");
+            }
+        }
+        if (form.getBullet() != null) {
+            Bullet bullet = bulletRepository.findById(form.getBullet()).orElse(null);
+            if (bullet == null) {
+                result.rejectValue("bullet", "unknown", "Bitte ein Geschoss aus der Liste wählen.");
+            } else if (caliber != null && !fits(bullet, caliberCatalog.bulletDiameters().get(caliber))) {
+                result.rejectValue("bullet", "wrongDiameter", "Dieses Geschoss passt nicht zum gewählten Kaliber.");
+            }
         }
         if (form.getPowder() != null && powderRepository.findById(form.getPowder()).isEmpty()) {
             result.rejectValue("powder", "unknown", "Bitte ein Pulver aus der Liste wählen.");
@@ -245,8 +274,15 @@ public class LoadController {
         }
     }
 
+    /** A caliber without a bullet diameter takes any bullet. */
+    static boolean fits(Bullet bullet, BigDecimal caliberDiameter) {
+        return caliberDiameter == null
+                || bullet.getDiameter().subtract(caliberDiameter).abs().compareTo(DIAMETER_TOLERANCE) <= 0;
+    }
+
     private LoadForm toForm(Load load, AppUser user) {
         LoadForm form = new LoadForm();
+        form.setCaliber(casingRepository.findById(load.getCasing()).map(Casing::getCaliber).orElse(null));
         form.setCasing(load.getCasing());
         form.setBullet(load.getBullet());
         form.setPowder(load.getPowder());
@@ -265,6 +301,18 @@ public class LoadController {
         Map<UUID, String> calibers = lookup.caliberNames();
 
         model.addAttribute("form", form);
+        // the caliber comes first; what the casing and bullet options carry lets the page offer only what fits it
+        Map<UUID, String> caliberOptions = new LinkedHashMap<>();
+        calibers.entrySet().stream()
+                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+                .forEach(entry -> caliberOptions.put(entry.getKey(), entry.getValue()));
+        model.addAttribute("calibers", caliberOptions);
+        model.addAttribute("caliberDiameters", plain(caliberCatalog.bulletDiameters()));
+        model.addAttribute("casingCalibers", casingRepository.findAll().stream()
+                .collect(Collectors.toMap(Casing::getId, Casing::getCaliber)));
+        model.addAttribute("bulletDiameters", plain(bulletRepository.findAll().stream()
+                .collect(Collectors.toMap(Bullet::getId, Bullet::getDiameter))));
+        model.addAttribute("diameterTolerance", DIAMETER_TOLERANCE.toPlainString());
         model.addAttribute("casingGroups", groups(casingRepository.findAll().stream()
                 .map(casing -> new ProductOption(casing.getId(), manufacturers.get(casing.getManufacturer()),
                         calibers.get(casing.getCaliber())))));
@@ -323,6 +371,13 @@ public class LoadController {
         }
         StatisticsRepository.LoadFigures figures = statistics.ofLoad(load.getOwner(), load.getId());
         return StabilityGauge.of(weight, bullet.getDiameter(), length, text, rifle, figures.median(), figures.shots());
+    }
+
+    /** Meters as plain numbers for data attributes, e.g. "0.0067056". */
+    private static Map<UUID, String> plain(Map<UUID, BigDecimal> values) {
+        Map<UUID, String> texts = new java.util.HashMap<>();
+        values.forEach((id, value) -> texts.put(id, value.stripTrailingZeros().toPlainString()));
+        return texts;
     }
 
     private boolean inUse(Load load) {

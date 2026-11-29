@@ -87,6 +87,7 @@ class LoadPagesTest {
     /** A valid form: 42.5 gr N555 behind the 140 gr ELD Match in a Lapua case, 71.12 mm long. */
     private MockHttpServletRequestBuilder form(String url, String subject, String... changes) {
         Map<String, String> defaults = new LinkedHashMap<>();
+        defaults.put("caliber", bench.creedmoor().toString());
         defaults.put("casing", bench.casing().toString());
         defaults.put("bullet", bench.bullet().toString());
         defaults.put("powder", bench.powder().toString());
@@ -113,6 +114,12 @@ class LoadPagesTest {
         mvc.perform(get("/loads/new").with(user("empty-load-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Ladung anlegen")))
+                // the caliber comes first; casings and bullets carry what the page filters them by
+                .andExpect(content().string(containsString("<label for=\"caliber\"")))
+                .andExpect(content().string(containsString("data-tolerance=\"0.00005\"")))
+                .andExpect(content().string(containsString("data-diameter=\"0.0067056\"")))
+                .andExpect(content().string(containsString("data-caliber=\"" + bench.creedmoor() + "\"")))
+                .andExpect(content().string(containsString("src=\"/js/load-caliber.js\"")))
                 .andExpect(content().string(containsString("<optgroup label=\"Lapua\">")))
                 .andExpect(content().string(containsString(">6.5 Creedmoor<")))
                 .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)<")))
@@ -303,9 +310,11 @@ class LoadPagesTest {
         UUID foreignRifle = bench.rifle(bench.register("strict-load-stranger"), "Foreign rifle");
 
         mvc.perform(post("/loads").with(user("strict-load-user")).with(csrf())
-                        .param("casing", "").param("bullet", "").param("powder", "").param("primer", "")
+                        .param("caliber", "").param("casing", "").param("bullet", "").param("powder", "")
+                        .param("primer", "")
                         .param("powderCharge", "").param("overallLength", ""))
                 .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte ein Kaliber wählen.")))
                 .andExpect(content().string(containsString("Bitte eine Hülse wählen.")))
                 .andExpect(content().string(containsString("Bitte ein Geschoss wählen.")))
                 .andExpect(content().string(containsString("Bitte ein Pulver wählen.")))
@@ -334,6 +343,16 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("Bitte ein Zündhütchen aus der Liste wählen.")))
                 .andExpect(content().string(containsString("Bitte eine Waffe aus der Liste wählen.")))
                 .andExpect(content().string(not(containsString("Foreign rifle"))));
+
+        // casing and bullet have to fit the caliber that was chosen first
+        mvc.perform(form("/loads", "strict-load-user",
+                        "casing", bench.casing("Lapua", ".308 Winchester").toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Diese Hülse hat nicht das gewählte Kaliber.")));
+        mvc.perform(form("/loads", "strict-load-user",
+                        "bullet", bench.bullet("168").toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Dieses Geschoss passt nicht zum gewählten Kaliber.")));
 
         mvc.perform(post("/loads").with(user("strict-load-user"))
                         .param("casing", bench.casing().toString()).param("powderCharge", "42.5"))
