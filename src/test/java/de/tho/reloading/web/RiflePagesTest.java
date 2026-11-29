@@ -106,12 +106,12 @@ class RiflePagesTest {
                 .andExpect(content().string(containsString(">Sako<")))
                 .andExpect(content().string(containsString(">6.5 Creedmoor<")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))))
-                // each length has a millimeter field that is sent and an inch field that is only converted
+                // each length is one millimeter field; the script lets the user switch it to inches
                 .andExpect(content().string(containsString("name=\"barrelLength\"")))
-                .andExpect(content().string(containsString("id=\"barrelLength-in\"")))
-                .andExpect(content().string(not(containsString("name=\"barrelLength-in\""))))
-                .andExpect(content().string(containsString("src=\"/js/length-pair.js\"")));
-        mvc.perform(get("/js/length-pair.js").with(user("empty-user")))
+                .andExpect(content().string(containsString("data-unit=\"mm\"")))
+                .andExpect(content().string(containsString("data-length-unit")))
+                .andExpect(content().string(containsString("src=\"/js/length-field.js\"")));
+        mvc.perform(get("/js/length-field.js").with(user("empty-user")))
                 .andExpect(status().isOk());
     }
 

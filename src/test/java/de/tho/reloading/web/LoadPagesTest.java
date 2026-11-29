@@ -115,7 +115,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("Ladung anlegen")))
                 .andExpect(content().string(containsString("<optgroup label=\"Lapua\">")))
                 .andExpect(content().string(containsString(">6.5 Creedmoor<")))
-                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr<")))
+                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)<")))
                 .andExpect(content().string(containsString(">N555<")))
                 .andExpect(content().string(containsString(">BR-4 (Small Rifle)<")))
                 .andExpect(content().string(containsString(">gr</span>")))
@@ -152,7 +152,7 @@ class LoadPagesTest {
 
         mvc.perform(get("/loads").with(user("load-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Hornady ELD Match, 140 gr</td>")))
+                .andExpect(content().string(containsString("<td>Hornady ELD Match, 140 gr (9.1 g)</td>")))
                 .andExpect(content().string(containsString("<td>Vihtavuori N555</td>")))
                 .andExpect(content().string(containsString(">42.5 gr</td>")))
                 .andExpect(content().string(containsString("<td>CCI BR-4</td>")))

@@ -138,7 +138,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         WeightUnit weightUnit = owner.getWeightUnit();
         model.addAttribute("form", form);
         model.addAttribute("lotName", lookup.manufacturerNames().get(bullet.getManufacturer()) + " " + bullet.getName()
-                + ", " + weightUnit.format(bullet.getWeight()) + " " + weightUnit.getSymbol() + ", Los "
+                + ", " + weightUnit.formatBullet(bullet.getWeight()) + ", Los "
                 + lot.describe());
         model.addAttribute("weightSymbol", weightUnit.getSymbol());
         model.addAttribute("lengthSymbol", owner.getLengthUnit().getSymbol());
@@ -216,7 +216,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         return options(products.findAll(),
                 bullet -> new ProductOption(bullet.getId(), manufacturers.get(bullet.getManufacturer()),
                         bullet.getName() + ", " + LengthUnit.formatDiameter(bullet.getDiameter()) + ", "
-                                + user.getWeightUnit().format(bullet.getWeight()) + " " + user.getWeightUnit().getSymbol()),
+                                + user.getWeightUnit().formatBullet(bullet.getWeight())),
                 Comparator.comparing(Bullet::getName, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(Bullet::getDiameter)
                         .thenComparing(Bullet::getWeight));

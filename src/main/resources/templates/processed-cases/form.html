@@ -113,29 +113,18 @@
             <div class="form-text mb-3" id="timesFired-help">Neue Hülsen: 0 mal, keine Waffe. Hülsen aus Werksmunition: mindestens 1 mal. Ab dem ersten Schuss ist die Waffe Pflicht, ebenso für teilkalibrierte Hülsen.</div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Maße</h2>
-            <fieldset class="mb-3" data-length-pair>
-                <legend class="form-label">Hülsenlänge <span class="lb-optional">Pflicht, wenn fertig</span></legend>
-                <div class="row g-2">
-                    <div class="col-sm-6">
-                        <div class="input-group has-validation">
-                            <input type="number" step="any" min="0" inputmode="decimal" id="caseLength" class="form-control"
-                                   th:field="*{caseLength}" data-unit="mm" aria-label="Hülsenlänge in Millimetern"
-                                   th:classappend="${#fields.hasErrors('caseLength')} ? 'is-invalid'" aria-describedby="caseLength-help">
-                            <span class="input-group-text">mm</span>
-                            <div class="invalid-feedback" th:if="${#fields.hasErrors('caseLength')}" th:errors="*{caseLength}">Fehler</div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="input-group">
-                            <!-- no name: converted in the browser, only millimeters are sent -->
-                            <input type="number" step="any" min="0" inputmode="decimal" id="caseLength-in" class="form-control"
-                                   data-unit="in" aria-label="Hülsenlänge in Zoll" aria-describedby="caseLength-help">
-                            <span class="input-group-text">in</span>
-                        </div>
-                    </div>
+            <div class="mb-3" data-length-field th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="caseLength" class="form-label">Hülsenlänge <span class="lb-optional">Pflicht, wenn fertig</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="caseLength" class="form-control"
+                           th:field="*{caseLength}" th:classappend="${#fields.hasErrors('caseLength')} ? 'is-invalid'"
+                           aria-describedby="caseLength-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('caseLength')}" th:errors="*{caseLength}">Fehler</div>
                 </div>
-                <div class="form-text" id="caseLength-help">Millimeter oder Zoll eingeben, das andere Feld rechnet mit.</div>
-            </fieldset>
+                <div class="form-text" id="caseLength-help"><span class="lb-length-other" data-length-other></span> Ein Klick auf die Einheit schaltet zwischen Millimetern und Zoll um.</div>
+            </div>
             <div class="mb-3">
                 <label for="waterCapacities" class="form-label">Hülsenvolumen <span class="lb-optional">optional</span></label>
                 <textarea id="waterCapacities" class="form-control" rows="4" autocomplete="off" spellcheck="false"
@@ -179,29 +168,18 @@
                 <input type="checkbox" id="mandrelUsed" class="form-check-input" th:field="*{mandrelUsed}">
                 <label for="mandrelUsed" class="form-check-label">Hals mit Dorn aufgeweitet</label>
             </div>
-            <fieldset class="mb-3" data-length-pair data-mm-decimals="4" data-in-decimals="4">
-                <legend class="form-label">Durchmesser des Dorns</legend>
-                <div class="row g-2">
-                    <div class="col-sm-6">
-                        <div class="input-group has-validation">
-                            <input type="number" step="any" min="0" inputmode="decimal" id="mandrelDiameter" class="form-control"
-                                   th:field="*{mandrelDiameter}" data-unit="mm" aria-label="Durchmesser des Dorns in Millimetern"
-                                   th:classappend="${#fields.hasErrors('mandrelDiameter')} ? 'is-invalid'" aria-describedby="mandrelDiameter-help">
-                            <span class="input-group-text">mm</span>
-                            <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrelDiameter')}" th:errors="*{mandrelDiameter}">Fehler</div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="input-group">
-                            <!-- no name: converted in the browser, only millimeters are sent -->
-                            <input type="number" step="any" min="0" inputmode="decimal" id="mandrelDiameter-in" class="form-control"
-                                   data-unit="in" aria-label="Durchmesser des Dorns in Zoll" aria-describedby="mandrelDiameter-help">
-                            <span class="input-group-text">in</span>
-                        </div>
-                    </div>
+            <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="mandrelDiameter" class="form-label">Durchmesser des Dorns</label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="mandrelDiameter" class="form-control"
+                           th:field="*{mandrelDiameter}" th:classappend="${#fields.hasErrors('mandrelDiameter')} ? 'is-invalid'"
+                           aria-describedby="mandrelDiameter-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrelDiameter')}" th:errors="*{mandrelDiameter}">Fehler</div>
                 </div>
-                <div class="form-text" id="mandrelDiameter-help">Pflicht mit Dorn, z. B. .2625 in (6.6675 mm). Ohne Haken wird der Wert nicht gespeichert.</div>
-            </fieldset>
+                <div class="form-text" id="mandrelDiameter-help"><span class="lb-length-other" data-length-other></span> Pflicht mit Dorn, z. B. .2625 in (6.6675 mm). Ohne Haken wird der Wert nicht gespeichert.</div>
+            </div>
 
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
@@ -219,7 +197,7 @@
     </section>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
-<script th:src="@{/js/length-pair.js}" defer></script>
+<script th:src="@{/js/length-field.js}" defer></script>
 <script th:src="@{/js/today.js}" defer></script>
 <script th:src="@{/js/factory-lot.js}" defer></script>
 </body>

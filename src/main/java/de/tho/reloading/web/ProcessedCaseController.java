@@ -62,7 +62,7 @@ import java.util.stream.Collectors;
  * <p>
  * Batches keep growing, so the list is paged in the database.
  * <p>
- * The database stores SI units. The form always sends millimeters (see static/js/length-pair.js) and the case
+ * The database stores SI units. The form always sends millimeters (see static/js/length-field.js) and the case
  * capacity as a series of measurements in grains of water; the capacity of the batch is their median.
  */
 @Slf4j

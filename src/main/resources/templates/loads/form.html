@@ -80,59 +80,35 @@
                 </div>
                 <div class="form-text" id="powderCharge-help">Einheit wie in deinen <a th:href="@{/settings}">Einstellungen</a>.</div>
             </div>
-            <fieldset class="mb-3" data-length-pair data-mm-decimals="3">
-                <legend class="form-label">Patronenlänge
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="overallLength" class="form-label">Patronenlänge
                     <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
-                          title="Cartridge Overall Length: Länge der ganzen Patrone, vom Hülsenboden bis zur Geschossspitze.">COAL</abbr>
-                </legend>
-                <div class="row g-2">
-                    <div class="col-sm-6">
-                        <div class="input-group has-validation">
-                            <input type="number" step="any" min="0" inputmode="decimal" id="overallLength" class="form-control"
-                                   th:field="*{overallLength}" data-unit="mm" aria-label="Patronenlänge in Millimetern"
-                                   th:classappend="${#fields.hasErrors('overallLength')} ? 'is-invalid'" aria-describedby="overallLength-help">
-                            <span class="input-group-text">mm</span>
-                            <div class="invalid-feedback" th:if="${#fields.hasErrors('overallLength')}" th:errors="*{overallLength}">Fehler</div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="input-group">
-                            <!-- no name: converted in the browser, only millimeters are sent -->
-                            <input type="number" step="any" min="0" inputmode="decimal" id="overallLength-in" class="form-control"
-                                   data-unit="in" aria-label="Patronenlänge in Zoll" aria-describedby="overallLength-help">
-                            <span class="input-group-text">in</span>
-                        </div>
-                    </div>
+                          title="Cartridge Overall Length: Länge der ganzen Patrone, vom Hülsenboden bis zur Geschossspitze.">COAL</abbr></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="overallLength" class="form-control"
+                           th:field="*{overallLength}" th:classappend="${#fields.hasErrors('overallLength')} ? 'is-invalid'"
+                           aria-describedby="overallLength-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('overallLength')}" th:errors="*{overallLength}">Fehler</div>
                 </div>
-                <div class="form-text" id="overallLength-help">Millimeter oder Zoll eingeben, das andere Feld rechnet mit.</div>
-            </fieldset>
-            <fieldset class="mb-3" data-length-pair data-mm-decimals="3">
-                <legend class="form-label">Boden bis Ogive
+                <div class="form-text" id="overallLength-help"><span class="lb-length-other" data-length-other></span> Ein Klick auf die Einheit schaltet zwischen Millimetern und Zoll um.</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="baseToOgive" class="form-label">Boden bis Ogive
                     <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
                           title="Cartridge Base To Ogive: Länge vom Hülsenboden bis zur Ogive des Geschosses, gemessen mit einem Komparator. Genauer als die Gesamtlänge, weil Geschossspitzen streuen.">CBTO</abbr>
-                    <span class="lb-optional">optional</span>
-                </legend>
-                <div class="row g-2">
-                    <div class="col-sm-6">
-                        <div class="input-group has-validation">
-                            <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive" class="form-control"
-                                   th:field="*{baseToOgive}" data-unit="mm" aria-label="Boden bis Ogive in Millimetern"
-                                   th:classappend="${#fields.hasErrors('baseToOgive')} ? 'is-invalid'" aria-describedby="baseToOgive-help">
-                            <span class="input-group-text">mm</span>
-                            <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToOgive')}" th:errors="*{baseToOgive}">Fehler</div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="input-group">
-                            <!-- no name: converted in the browser, only millimeters are sent -->
-                            <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive-in" class="form-control"
-                                   data-unit="in" aria-label="Boden bis Ogive in Zoll" aria-describedby="baseToOgive-help">
-                            <span class="input-group-text">in</span>
-                        </div>
-                    </div>
+                    <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive" class="form-control"
+                           th:field="*{baseToOgive}" th:classappend="${#fields.hasErrors('baseToOgive')} ? 'is-invalid'"
+                           aria-describedby="baseToOgive-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToOgive')}" th:errors="*{baseToOgive}">Fehler</div>
                 </div>
-                <div class="form-text" id="baseToOgive-help">Gemessen mit einem Komparator.</div>
-            </fieldset>
+                <div class="form-text" id="baseToOgive-help"><span class="lb-length-other" data-length-other></span> Gemessen mit einem Komparator.</div>
+            </div>
             <div class="mb-3">
                 <label for="rifle" class="form-label">Entwickelt für Waffe <span class="lb-optional">optional</span></label>
                 <select id="rifle" class="form-select" th:field="*{rifle}"
@@ -199,7 +175,7 @@
     </section>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
-<script th:src="@{/js/length-pair.js}" defer></script>
+<script th:src="@{/js/length-field.js}" defer></script>
 <script th:src="@{/js/tooltips.js}" defer></script>
 </body>
 </html>
