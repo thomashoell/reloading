@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -322,11 +322,13 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString(">OTHER-LOT<")))
                 .andExpect(content().string(not(containsString("SECRET-LOT"))));
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("batch-owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(form("/processed-cases/" + id, "batch-owner-b", otherLot))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/processed-cases/" + id + "/delete").with(user("batch-owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         assertThat(only(owner).getCasingLot()).isEqualTo(lot);
         assertThat(repository.findByOwner(other)).isEmpty();

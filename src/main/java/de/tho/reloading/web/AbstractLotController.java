@@ -37,10 +37,12 @@ public abstract class AbstractLotController<L> {
 
     protected final MasterDataLookup lookup;
     private final CurrentUser currentUser;
+    private final Access access;
 
-    protected AbstractLotController(MasterDataLookup lookup, CurrentUser currentUser) {
+    protected AbstractLotController(MasterDataLookup lookup, CurrentUser currentUser, Access access) {
         this.lookup = lookup;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     /** Path of the list, e.g. /casing-lots. */
@@ -61,6 +63,14 @@ public abstract class AbstractLotController<L> {
     protected abstract List<L> findByOwner(UUID owner);
 
     protected abstract Optional<L> findByIdAndOwner(UUID id, UUID owner);
+
+    /** The lots of all users. */
+    protected abstract List<L> findAll();
+
+    /** Whoever it belongs to. */
+    protected abstract Optional<L> findById(UUID id);
+
+    protected abstract UUID ownerOf(L lot);
 
     protected abstract L newLot();
 
@@ -85,18 +95,22 @@ public abstract class AbstractLotController<L> {
     }
 
     @GetMapping
-    public String list(@RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
         AppUser user = currentUser.get();
         Map<UUID, String> names = products(user).stream()
                 .collect(Collectors.toMap(ProductOption::id, ProductOption::fullName));
-        List<LotRow> rows = findByOwner(user.getId()).stream()
+        boolean all = Access.ALL.equals(scope);
+        List<L> lots = all ? findAll() : findByOwner(user.getId());
+        access.describe(model, all, lots, this::idOf, this::ownerOf);
+        List<LotRow> rows = lots.stream()
                 .map(lot -> new LotRow(idOf(lot), names.get(productOf(lot)), lotNumberOf(lot)))
                 .sorted(Comparator.comparing(LotRow::product, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LotRow::lotNumber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, path(), Map.of()));
+        model.addAttribute("page", PageView.of(rows, page, size, path(), Access.filters(all)));
         return "lots/list";
     }
 
@@ -107,7 +121,7 @@ public abstract class AbstractLotController<L> {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(owner(id), model);
         L lot = find(id, user);
         LotForm form = new LotForm();
         form.setProduct(productOf(lot));
@@ -118,18 +132,19 @@ public abstract class AbstractLotController<L> {
     @PostMapping
     public String saveNew(@Valid @ModelAttribute("form") LotForm form, BindingResult result, Model model,
                           RedirectAttributes redirect) {
-        return save(newLot(), null, form, result, model, redirect);
+        return save(newLot(), null, currentUser.get(), form, result, model, redirect);
     }
 
     @PostMapping("/{id}")
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") LotForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
-        return save(find(id, currentUser.get()), id, form, result, model, redirect);
+        AppUser user = access.changing(owner(id), model);
+        return save(find(id, user), id, user, form, result, model, redirect);
     }
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        L lot = find(id, currentUser.get());
+        L lot = find(id, access.changing(owner(id)));
         String name = singular() + " " + lotNumberOf(lot);
         try {
             delete(lot);
@@ -140,8 +155,9 @@ public abstract class AbstractLotController<L> {
         return "redirect:" + path();
     }
 
-    private String save(L lot, UUID id, LotForm form, BindingResult result, Model model, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+    /** @param user the owner of the lot: who creates it, or who an existing one belongs to */
+    private String save(L lot, UUID id, AppUser user, LotForm form, BindingResult result, Model model,
+                        RedirectAttributes redirect) {
         if (form.getProduct() != null
                 && products(user).stream().noneMatch(option -> option.id().equals(form.getProduct()))) {
             result.rejectValue("product", "unknown", "Bitte ein Produkt aus der Liste wählen.");
@@ -170,6 +186,11 @@ public abstract class AbstractLotController<L> {
         model.addAttribute("action", id == null ? path() : path() + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : path() + "/" + id + "/delete");
         return "lots/form";
+    }
+
+    /** Whose lot this is; 404 if there is none with this id. */
+    private UUID owner(UUID id) {
+        return findById(id).map(this::ownerOf).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private L find(UUID id, AppUser user) {

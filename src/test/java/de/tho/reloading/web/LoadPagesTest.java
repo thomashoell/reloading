@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -285,11 +285,13 @@ class LoadPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Du hast noch keine Ladung angelegt.")));
         mvc.perform(get("/loads/" + id + "/edit").with(user("load-owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(form("/loads/" + id, "load-owner-b", "powderCharge", "50"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/loads/" + id + "/delete").with(user("load-owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         assertThat(only(owner).getPowderCharge()).isEqualByComparingTo("0.002753953675");
         assertThat(repository.findByOwner(other)).isEmpty();

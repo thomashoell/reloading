@@ -2,7 +2,6 @@ package de.tho.reloading.user;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.repository.AppUserRepository;
-import de.tho.reloading.utility.UserRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
@@ -32,28 +31,14 @@ class UserServiceTest {
     private AppUserRepository appUserRepository;
 
     @Test
-    void shouldMakeOnlyTheFirstUserAdministrator() {
+    void shouldCreateAUserOnTheFirstLoginAndFindItOnLaterOnes() {
         AppUser first = sut.register("subject-1", "anna");
         AppUser second = sut.register("subject-2", "bert");
-        AppUser third = sut.register("subject-3", "cleo");
-
-        assertThat(first.getId()).isNotNull();
-        assertThat(first.getRole()).isEqualTo(UserRole.ADMIN);
-        assertThat(first.isAdmin()).isTrue();
-        assertThat(second.getRole()).isEqualTo(UserRole.USER);
-        assertThat(second.isAdmin()).isFalse();
-        assertThat(third.getRole()).isEqualTo(UserRole.USER);
-    }
-
-    @Test
-    void shouldReturnTheExistingUserOnLaterLogins() {
-        AppUser first = sut.register("subject-1", "anna");
-        sut.register("subject-2", "bert");
-
         AppUser again = sut.register("subject-1", "anna");
 
+        assertThat(first.getId()).isNotNull();
+        assertThat(second.getId()).isNotNull().isNotEqualTo(first.getId());
         assertThat(again.getId()).isEqualTo(first.getId());
-        assertThat(again.getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(appUserRepository.count()).isEqualTo(2);
     }
 
@@ -66,6 +51,5 @@ class UserServiceTest {
         AppUser actual = appUserRepository.findBySubject("subject-1").orElseThrow();
         assertThat(actual.getId()).isEqualTo(user.getId());
         assertThat(actual.getUsername()).isEqualTo("anna.new");
-        assertThat(actual.getRole()).isEqualTo(UserRole.ADMIN);
     }
 }

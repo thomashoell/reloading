@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static de.tho.reloading.Logins.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -316,11 +316,13 @@ class CartridgeBatchPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Du hast noch keine Patronencharge angelegt.")));
         mvc.perform(get("/cartridge-batches/" + batch.getId() + "/edit").with(user("batch-owner-b")))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                // everybody may look at it, only its owner or an administrator may change it
+                .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")));
         mvc.perform(form("/cartridge-batches/" + batch.getId(), other, otherLoad))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/cartridge-batches/" + batch.getId() + "/delete").with(user("batch-owner-b")).with(csrf()))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         assertThat(only(setup.owner()).getQuantity()).isEqualTo(20);
         assertThat(repository.findByOwner(other.owner())).isEmpty();

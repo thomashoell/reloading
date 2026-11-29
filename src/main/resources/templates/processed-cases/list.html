@@ -10,9 +10,10 @@
             <h1>Hülsenchargen</h1>
             <p class="lb-lead">Hülsen eines Loses, die du gleich vorbereitest. Schritt für Schritt, bis sie fertig zum Laden sind.</p>
         </div>
-        <a class="btn btn-primary" th:href="@{/processed-cases/new}">Hülsencharge anlegen</a>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/processed-cases/new}">Hülsencharge anlegen</a>
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
     <ul class="nav nav-pills mb-3" aria-label="Chargen filtern">
         <li class="nav-item"><a class="nav-link" th:href="@{/processed-cases}" th:classappend="${status == null} ? 'active'"
                                 th:attr="aria-current=${status == null} ? 'true'">Alle</a></li>
@@ -24,7 +25,7 @@
     <div class="lb-card lb-tablecard">
         <div th:if="${page.empty and status == null}" class="lb-empty">
             <p class="mb-3">Du hast noch keine Hülsencharge angelegt.</p>
-            <a class="btn btn-outline-primary" th:href="@{/processed-cases/new}">Erste Hülsencharge anlegen</a>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/processed-cases/new}">Erste Hülsencharge anlegen</a>
         </div>
         <div th:if="${page.empty and status != null}" class="lb-empty">
             <p class="mb-0" th:text="${status == 'open'} ? 'Keine Charge in Bearbeitung.' : 'Noch keine Charge fertig.'">Keine Charge.</p>
@@ -43,6 +44,7 @@
                     <th scope="col">Waffe</th>
                     <th scope="col" class="text-end">Hülsenlänge</th>
                     <th scope="col">Kalibrierung</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
                 </thead>
@@ -65,11 +67,12 @@
                         <span class="badge text-bg-secondary ms-1" th:if="${row.trimmed}">getrimmt</span>
                     </td>
                     <td th:text="${row.calibration}">calibration</td>
+                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
                     <td class="text-end text-nowrap">
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/processed-cases/{id}/slip(id=${row.id})}"
                            th:attr="aria-label=|Laufzettel ${row.code} drucken|">Laufzettel</a>
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/processed-cases/{id}/edit(id=${row.id})}"
-                           th:attr="aria-label=|Charge vom ${row.processedOn}, Los ${row.lotNumber} bearbeiten|">Bearbeiten</a>
+                           th:attr="aria-label=|Charge vom ${row.processedOn}, Los ${row.lotNumber} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
                     </td>
                 </tr>
                 </tbody>

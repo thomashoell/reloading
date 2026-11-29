@@ -84,6 +84,7 @@ public class CartridgeBatchController {
     private final VelocitySeriesRepository velocitySeriesRepository;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
+    private final Access access;
 
     public CartridgeBatchController(CartridgeBatchRepository repository, LoadRepository loadRepository,
                                     ProcessedCaseRepository processedCaseRepository,
@@ -91,7 +92,7 @@ public class CartridgeBatchController {
                                     PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
-                                    CurrentUser currentUser) {
+                                    CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.loadRepository = loadRepository;
         this.processedCaseRepository = processedCaseRepository;
@@ -103,20 +104,32 @@ public class CartridgeBatchController {
         this.velocitySeriesRepository = velocitySeriesRepository;
         this.userData = userData;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     @GetMapping
-    public String list(@RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
-        AppUser user = currentUser.get();
-        UUID owner = user.getId();
+        UUID owner = currentUser.id();
+        boolean all = Access.ALL.equals(scope);
         int pageSize = PageView.sizeOf(size);
-        long total = repository.countByOwner(owner);
+        long total = all ? repository.count() : repository.countByOwner(owner);
         int number = PageView.numberOf(page, pageSize, total);
-        List<CartridgeBatch> batches = repository.findByOwner(owner, PageRequest.of(number - 1, pageSize, NEWEST_FIRST));
+        PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
+        List<CartridgeBatch> batches = all ? repository.findAllBy(request) : repository.findByOwner(owner, request);
 
-        // only the loads of this page
+        List<CartridgeBatchRow> rows = access.rows(batches, CartridgeBatch::getOwner, CartridgeBatch::getId,
+                CartridgeBatchRow::id, this::rows);
+        access.describe(model, all, batches, CartridgeBatch::getId, CartridgeBatch::getOwner);
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, Access.filters(all)));
+        return "cartridge-batches/list";
+    }
+
+    /** The rows of batches of one owner; what they point to is looked up among the data of that owner. */
+    private List<CartridgeBatchRow> rows(List<CartridgeBatch> batches, AppUser user) {
+        UUID owner = user.getId();
         List<UUID> loadIds = batches.stream().map(CartridgeBatch::getLoad).distinct().toList();
         Map<UUID, String> loads = loadIds.isEmpty()
                 ? Map.of()
@@ -129,7 +142,7 @@ public class CartridgeBatchController {
                 .collect(Collectors.toMap(PrimerLot::getId, PrimerLot::getLotNumber));
         Map<UUID, String> rifles = userData.rifles(user);
 
-        List<CartridgeBatchRow> rows = batches.stream()
+        return batches.stream()
                 .map(batch -> new CartridgeBatchRow(
                         batch.getId(),
                         ShortCode.Kind.CARTRIDGES.format(batch.getCode()),
@@ -141,8 +154,6 @@ public class CartridgeBatchController {
                                 + primerLots.get(batch.getPrimerLot()),
                         batch.getRifle() == null ? "" : rifles.get(batch.getRifle())))
                 .toList();
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, Map.of()));
-        return "cartridge-batches/list";
     }
 
     /** @param load the load to make cartridges of; without it, or with one of another user, the user picks one */
@@ -163,7 +174,7 @@ public class CartridgeBatchController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(ownerOf(id), model);
         CartridgeBatch batch = find(id, user);
         CartridgeBatchForm form = new CartridgeBatchForm();
         form.setLoad(batch.getLoad());
@@ -194,7 +205,7 @@ public class CartridgeBatchController {
     @PostMapping("/{id}")
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") CartridgeBatchForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+        AppUser user = access.changing(ownerOf(id), model);
         CartridgeBatch batch = find(id, user);
         // the load of a batch is fixed, whatever the request says
         form.setLoad(batch.getLoad());
@@ -203,7 +214,7 @@ public class CartridgeBatchController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+        AppUser user = access.changing(ownerOf(id));
         CartridgeBatch batch = find(id, user);
         // the series belong to the batch; the foreign key refuses it as well
         if (velocitySeriesRepository.countByOwnerAndCartridgeBatch(user.getId(), batch.getId()) > 0) {
@@ -369,6 +380,12 @@ public class CartridgeBatchController {
 
     private CartridgeBatch find(UUID id, AppUser user) {
         return repository.findByIdAndOwner(id, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(CartridgeBatch::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

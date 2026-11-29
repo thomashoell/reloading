@@ -92,12 +92,13 @@ public class VelocitySeriesController {
     private final RifleRepository rifleRepository;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
+    private final Access access;
 
     public VelocitySeriesController(VelocitySeriesRepository repository, VelocitySeriesService service,
                                     StatisticsRepository statistics,
                                     LoadRepository loadRepository, CartridgeBatchRepository batchRepository,
                                     RifleRepository rifleRepository, UserDataLookup userData,
-                                    CurrentUser currentUser) {
+                                    CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.service = service;
         this.statistics = statistics;
@@ -106,27 +107,53 @@ public class VelocitySeriesController {
         this.rifleRepository = rifleRepository;
         this.userData = userData;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     /** @param load optional: only the series of this load; one of another user is ignored */
     @GetMapping
-    public String list(@RequestParam(required = false) UUID load,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) UUID load,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
-        AppUser user = currentUser.get();
-        UUID owner = user.getId();
-        Optional<Load> filter = load == null ? Optional.empty() : loadRepository.findByIdAndOwner(load, owner);
+        UUID current = currentUser.id();
+        boolean everybody = Access.ALL.equals(scope);
+        // a load brings its owner along: its series are the ones of that owner, whose ever data is asked for
+        Optional<Load> filter = load == null ? Optional.empty() : loadRepository.findById(load);
         int pageSize = PageView.sizeOf(size);
-        long total = filter.isPresent()
-                ? repository.countByOwnerAndLoad(owner, filter.get().getId())
-                : repository.countByOwner(owner);
+        long total = filter.isPresent() ? repository.countByOwnerAndLoad(filter.get().getOwner(), filter.get().getId())
+                : everybody ? repository.count()
+                : repository.countByOwner(current);
         int number = PageView.numberOf(page, pageSize, total);
         PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
-        List<VelocitySeries> all = filter.isPresent()
-                ? repository.findByOwnerAndLoad(owner, filter.get().getId(), request)
-                : repository.findByOwner(owner, request);
+        List<VelocitySeries> series = filter.isPresent()
+                ? repository.findByOwnerAndLoad(filter.get().getOwner(), filter.get().getId(), request)
+                : everybody ? repository.findAllBy(request)
+                : repository.findByOwner(current, request);
 
+        List<VelocitySeriesRow> rows = access.rows(series, VelocitySeries::getOwner, VelocitySeries::getId,
+                VelocitySeriesRow::id, this::rows);
+        access.describe(model, everybody, series, VelocitySeries::getId, VelocitySeries::getOwner);
+        Map<String, Object> filters = Access.filters(everybody);
+        filters.put("load", filter.map(Load::getId).orElse(null));
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
+        model.addAttribute("filterLoad", filter.map(Load::getId).orElse(null));
+        // the load as the current user sees it: among the data of its owner, in the units of the current user
+        AppUser loadOwner = filter.map(found -> access.scope(found.getOwner())).orElse(null);
+        model.addAttribute("filterLoadName",
+                filter.map(found -> userData.loads(loadOwner, List.of(found)).get(found.getId())).orElse(null));
+        // figures over all series of the load, not only the ones on this page
+        model.addAttribute("loadSummary",
+                filter.map(found -> summary(found.getOwner(), found.getId())).orElse(null));
+        model.addAttribute("chart", filter
+                .map(found -> chart(found.getOwner(), found.getId(), userData.rifles(loadOwner))).orElse(null));
+        return "velocity-series/list";
+    }
+
+    /** The rows of series of one owner; what they point to is looked up among the data of that owner. */
+    private List<VelocitySeriesRow> rows(List<VelocitySeries> all, AppUser user) {
+        UUID owner = user.getId();
         // only the loads of this page
         List<UUID> loadIds = all.stream().map(VelocitySeries::getLoad).distinct().toList();
         Map<UUID, String> loads = loadIds.isEmpty()
@@ -145,19 +172,9 @@ public class VelocitySeriesController {
         Map<UUID, StatisticsRepository.VelocityFigures> figures =
                 statistics.ofSeries(owner, all.stream().map(VelocitySeries::getId).toList());
 
-        List<VelocitySeriesRow> rows = all.stream()
+        return all.stream()
                 .map(series -> row(series, figures.get(series.getId()), codes, loads, rifles))
                 .toList();
-        Map<String, Object> filters = new HashMap<>();
-        filters.put("load", filter.map(Load::getId).orElse(null));
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
-        model.addAttribute("filterLoad", filter.map(Load::getId).orElse(null));
-        model.addAttribute("filterLoadName",
-                filter.map(found -> userData.loads(user, List.of(found)).get(found.getId())).orElse(null));
-        // figures over all series of the load, not only the ones on this page
-        model.addAttribute("loadSummary", filter.map(found -> summary(owner, found.getId())).orElse(null));
-        model.addAttribute("chart", filter.map(found -> chart(owner, found.getId(), rifles)).orElse(null));
-        return "velocity-series/list";
     }
 
     /**
@@ -195,7 +212,7 @@ public class VelocitySeriesController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(ownerOf(id), model);
         VelocitySeries series = find(id, user);
         VelocitySeriesForm form = new VelocitySeriesForm();
         form.setRifle(series.getRifle());
@@ -220,13 +237,13 @@ public class VelocitySeriesController {
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") VelocitySeriesForm form,
                                BindingResult result, @RequestParam(required = false) MultipartFile file,
                                Model model, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+        AppUser user = access.changing(ownerOf(id), model);
         return save(find(id, user), id, user, form, file, result, model, redirect);
     }
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        repository.delete(find(id, currentUser.get()));
+        repository.delete(find(id, access.changing(ownerOf(id))));
         redirect.addFlashAttribute("success", "Die Messreihe wurde gelöscht.");
         return "redirect:" + PATH;
     }
@@ -439,5 +456,11 @@ public class VelocitySeriesController {
 
     private static String withUnit(BigDecimal value, String unit) {
         return value == null ? "" : plain(value) + " " + unit;
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(VelocitySeries::getOwner)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

@@ -15,7 +15,6 @@ import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.PrimerLot;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.Rifle;
-import de.tho.reloading.utility.UserRole;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
@@ -75,7 +74,6 @@ public class TestData {
             AppUser user = new AppUser();
             user.setSubject(subject);
             user.setUsername(subject);
-            user.setRole(UserRole.USER);
             return appUserRepository.save(user);
         });
     }

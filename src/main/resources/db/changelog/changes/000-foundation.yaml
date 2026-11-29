@@ -12,7 +12,6 @@ databaseChangeLog:
             sql: "CREATE COLLATION case_insensitive (provider = icu, locale = 'und-u-ks-level2', deterministic = false);"
         - sql:
             sql: |
-              CREATE TYPE user_role AS ENUM ('ADMIN', 'USER');
               CREATE TYPE weight_unit AS ENUM ('GRAIN', 'GRAM');
               CREATE TYPE length_unit AS ENUM ('MILLIMETER', 'INCH');
               CREATE TYPE primer_size AS ENUM
@@ -21,7 +20,6 @@ databaseChangeLog:
               CREATE TYPE calibration AS ENUM ('FULL', 'NECK', 'SHOULDER_AND_NECK');
               CREATE TYPE case_step AS ENUM
                 ('DEPRIME', 'CLEAN', 'ANNEAL', 'SIZE', 'EXPAND', 'NECK_MOP', 'TRIM', 'PRIMER_POCKET', 'PRIME');
-              CREATE CAST (varchar AS user_role) WITH INOUT AS IMPLICIT;
               CREATE CAST (varchar AS weight_unit) WITH INOUT AS IMPLICIT;
               CREATE CAST (varchar AS length_unit) WITH INOUT AS IMPLICIT;
               CREATE CAST (varchar AS primer_size) WITH INOUT AS IMPLICIT;
@@ -29,7 +27,8 @@ databaseChangeLog:
               CREATE CAST (varchar AS case_step) WITH INOUT AS IMPLICIT;
         - sql:
             comment: >-
-              a short code is printed on a slip and typed in to open the entry: five characters without the ones
+              a short code is printed on a slip and typed in to open the entry, whoever it belongs to; so it is unique
+              among all case batches and among all cartridge batches. Five characters without the ones
               that are easily mixed up (no 0, O, 1, I). No semicolon inside the function, so the statement is not
               split there
             sql: >

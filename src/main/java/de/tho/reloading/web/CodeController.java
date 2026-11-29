@@ -34,7 +34,7 @@ public class CodeController {
     /** @param q what the user typed, e.g. "h-7k3qf"; see {@link ShortCode#parse} */
     @GetMapping("/code")
     public String open(@RequestParam(required = false) String q, RedirectAttributes redirect) {
-        return target(ShortCode.parse(q), currentUser.id())
+        return target(ShortCode.parse(q))
                 // the target is built from an id of the database, never from the request
                 .map(path -> "redirect:" + path)
                 .orElseGet(() -> {
@@ -43,20 +43,20 @@ public class CodeController {
                 });
     }
 
-    private Optional<String> target(ShortCode code, UUID owner) {
+    private Optional<String> target(ShortCode code) {
         if (code == null) {
             return Optional.empty();
         }
         // without the letter for the kind both are tried, case batches first
         if (code.kind() != ShortCode.Kind.CARTRIDGES) {
-            Optional<String> cases = processedCaseRepository.findByOwnerAndCode(owner, code.value())
+            Optional<String> cases = processedCaseRepository.findByCode(code.value())
                     .map(batch -> "/processed-cases/" + batch.getId() + "/edit");
             if (cases.isPresent()) {
                 return cases;
             }
         }
         if (code.kind() != ShortCode.Kind.CASES) {
-            return cartridgeBatchRepository.findByOwnerAndCode(owner, code.value())
+            return cartridgeBatchRepository.findByCode(code.value())
                     .map(batch -> "/cartridge-batches/" + batch.getId() + "/edit");
         }
         return Optional.empty();

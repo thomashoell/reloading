@@ -17,10 +17,15 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
 
     long countByOwner(UUID owner);
 
+    /** One page of the entries of all users. */
+    List<CartridgeBatch> findAllBy(Pageable pageable);
+
+    long count();
+
     long countByOwnerAndLoad(UUID owner, UUID load);
 
     /** The batch with this short code, see ShortCode. */
-    Optional<CartridgeBatch> findByOwnerAndCode(UUID owner, String code);
+    Optional<CartridgeBatch> findByCode(String code);
 
     List<CartridgeBatch> findByOwnerAndLoad(UUID owner, UUID load);
 

@@ -8,6 +8,7 @@
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Ladung anlegen' : 'Ladung bearbeiten'">Ladung</h1>
     </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
     <div class="alert alert-secondary" role="status" th:if="${locked}">
         Diese Ladung ist schon geladen oder gemessen und bleibt, wie sie ist. Für ein geändertes Rezept:
         <a class="alert-link" th:href="@{/loads/new(copy=${id})}">als Kopie anlegen</a>.
@@ -17,7 +18,7 @@
             <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
-            <fieldset th:disabled="${locked}">
+            <fieldset th:disabled="${locked or readOnly}">
             <h2 class="lb-eyebrow d-block mb-3">Komponenten</h2>
             <div class="mb-3">
                 <label for="casing" class="form-label">Hülse</label>
@@ -144,12 +145,12 @@
             </div>
             </fieldset>
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn btn-primary" th:unless="${locked}">Speichern</button>
-                <a class="btn btn-link" th:href="@{/loads}" th:text="${locked} ? 'Zurück' : 'Abbrechen'">Abbrechen</a>
+                <button type="submit" class="btn btn-primary" th:unless="${locked or readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/loads}" th:text="${locked or readOnly} ? 'Zurück' : 'Abbrechen'">Abbrechen</a>
             </div>
         </form>
     </div>
-    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null}" aria-labelledby="delete-title">
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Ladung löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Ladung mit Patronenchargen oder Messreihen kann nicht gelöscht werden.</p>
         <form method="post" th:action="@{${deleteAction}}">

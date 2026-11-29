@@ -8,11 +8,12 @@
         <div>
             <span class="lb-eyebrow">Meine Daten</span>
             <h1>V0-Messreihen</h1>
-            <p class="lb-lead">Gemessene Geschwindigkeiten deiner Patronenchargen, von Hand oder aus einem Garmin Xero. Nur du siehst sie.</p>
+            <p class="lb-lead">Gemessene Geschwindigkeiten deiner Patronenchargen, von Hand oder aus einem Garmin Xero. Andere können sie ansehen, ändern kannst nur du sie.</p>
         </div>
-        <a class="btn btn-primary" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Messreihe anlegen</a>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Messreihe anlegen</a>
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
     <p class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2" th:if="${filterLoad != null}">
         <span>Nur Ladung <strong th:text="${filterLoadName}">42.5 gr Vihtavuori N555</strong></span>
         <a class="alert-link" th:href="@{/velocity-series}">Alle zeigen</a>
@@ -55,7 +56,7 @@
     <div class="lb-card lb-tablecard">
         <div th:if="${page.empty}" class="lb-empty">
             <p class="mb-3">Noch keine Messreihe.</p>
-            <a class="btn btn-outline-primary" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Erste Messreihe anlegen</a>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Erste Messreihe anlegen</a>
         </div>
         <div th:unless="${page.empty}" class="table-responsive">
             <table class="table table-hover align-middle">
@@ -70,6 +71,7 @@
                     <th scope="col" class="text-end"><abbr title="Standardabweichung der Geschwindigkeit in m/s">SD</abbr></th>
                     <th scope="col" class="text-end"><abbr title="Extreme Spread: Spanne zwischen langsamstem und schnellstem Schuss in m/s">ES</abbr></th>
                     <th scope="col" class="text-end">Temperatur</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
                 </thead>
@@ -84,9 +86,10 @@
                     <td class="text-end" th:text="${row.velocitySd}">3.09</td>
                     <td class="text-end" th:text="${row.velocityEs}">11.4</td>
                     <td class="text-end text-nowrap" th:text="${row.temperature}">12 °C</td>
+                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
                     <td class="text-end">
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/velocity-series/{id}/edit(id=${row.id})}"
-                           th:attr="aria-label=|Messreihe vom ${row.measuredOn}, ${row.load} bearbeiten|">Bearbeiten</a>
+                           th:attr="aria-label=|Messreihe vom ${row.measuredOn}, ${row.load} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
                     </td>
                 </tr>
                 </tbody>

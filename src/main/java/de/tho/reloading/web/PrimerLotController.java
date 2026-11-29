@@ -23,8 +23,8 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     private final PrimerRepository products;
 
     public PrimerLotController(PrimerLotRepository repository, PrimerRepository products, MasterDataLookup lookup,
-                             CurrentUser currentUser) {
-        super(lookup, currentUser);
+                             CurrentUser currentUser, Access access) {
+        super(lookup, currentUser, access);
         this.repository = repository;
         this.products = products;
     }
@@ -66,6 +66,21 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     @Override
     protected Optional<PrimerLot> findByIdAndOwner(UUID id, UUID owner) {
         return repository.findByIdAndOwner(id, owner);
+    }
+
+    @Override
+    protected List<PrimerLot> findAll() {
+        return repository.findAll();
+    }
+
+    @Override
+    protected Optional<PrimerLot> findById(UUID id) {
+        return repository.findById(id);
+    }
+
+    @Override
+    protected UUID ownerOf(PrimerLot lot) {
+        return lot.getOwner();
     }
 
     @Override

@@ -17,7 +17,13 @@ public interface OwnedRepository<T> extends Repository<T, UUID> {
 
     <S extends T> S save(S entity);
 
+    /** Whoever it belongs to: every user may read the data of every user. */
+    Optional<T> findById(UUID id);
+
     Optional<T> findByIdAndOwner(UUID id, UUID owner);
+
+    /** The entries of all users. */
+    List<T> findAll();
 
     List<T> findByOwner(UUID owner);
 

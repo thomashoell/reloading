@@ -90,7 +90,7 @@
             </form>
             <a class="lb-user me-lg-2" th:href="@{/settings}" title="Einstellungen">
                 <span th:text="${user.username}">benutzer</span>
-                <span class="lb-role" th:text="${user.admin} ? 'Administrator' : 'Benutzer'">Rolle</span>
+                <span class="lb-role" th:text="${role.label}">Rolle</span>
             </a>
             <form th:action="@{/logout}" method="post">
                 <button type="submit" class="btn btn-outline-light btn-sm btn-logout">Abmelden</button>
@@ -103,6 +103,21 @@
     <div th:if="${success}" class="alert alert-success" role="alert" th:text="${success}">Gespeichert.</div>
     <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}">Fehler.</div>
 </div>
+
+<!-- whose data a list shows: the own (default) or everybody's; needs scopeAll, see Access.describe -->
+<div th:fragment="scope" class="btn-group btn-group-sm mb-3" role="group" aria-label="Wessen Daten">
+    <a class="btn" th:classappend="${scopeAll} ? 'btn-outline-secondary' : 'btn-secondary'"
+       th:attr="aria-current=${!scopeAll} ? 'true'" th:href="@{${currentPath}}">Nur meine</a>
+    <a class="btn" th:classappend="${scopeAll} ? 'btn-secondary' : 'btn-outline-secondary'"
+       th:attr="aria-current=${scopeAll} ? 'true'" th:href="@{${currentPath}(scope='all')}">Alle Nutzer</a>
+</div>
+
+<!-- on the page of an entry of somebody else; needs dataOwner and readOnly, see Access.viewing -->
+<p th:fragment="ownernote" class="alert alert-secondary" role="status" th:if="${dataOwner != null}">
+    Eintrag von <strong th:text="${dataOwner}">name</strong>.
+    <span th:if="${readOnly}">Du kannst ihn ansehen, aber nicht ändern.</span>
+    <span th:unless="${readOnly}">Du änderst ihn als Administrator; er bleibt bei seinem Besitzer.</span>
+</p>
 
 <!-- page size selector of the filter forms; page is a PageView -->
 <div th:fragment="pagesize(page)" class="col-auto">

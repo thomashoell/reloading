@@ -47,7 +47,7 @@ class NoAuthSecurityTest {
         mvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("developer")))
-                // the first user of an empty database is the administrator
+                // without a login there are no roles to read; the development user may do everything
                 .andExpect(content().string(containsString("Administrator")));
     }
 

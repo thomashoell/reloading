@@ -24,8 +24,8 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     private final BulletRepository products;
 
     public BulletLotController(BulletLotRepository repository, BulletRepository products, MasterDataLookup lookup,
-                             CurrentUser currentUser) {
-        super(lookup, currentUser);
+                             CurrentUser currentUser, Access access) {
+        super(lookup, currentUser, access);
         this.repository = repository;
         this.products = products;
     }
@@ -70,6 +70,21 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     @Override
     protected Optional<BulletLot> findByIdAndOwner(UUID id, UUID owner) {
         return repository.findByIdAndOwner(id, owner);
+    }
+
+    @Override
+    protected List<BulletLot> findAll() {
+        return repository.findAll();
+    }
+
+    @Override
+    protected Optional<BulletLot> findById(UUID id) {
+        return repository.findById(id);
+    }
+
+    @Override
+    protected UUID ownerOf(BulletLot lot) {
+        return lot.getOwner();
     }
 
     @Override

@@ -90,12 +90,13 @@ public class ProcessedCaseController {
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
+    private final Access access;
 
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
-                                   MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser) {
+                                   MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.service = service;
         this.statistics = statistics;
@@ -106,27 +107,56 @@ public class ProcessedCaseController {
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
+        this.access = access;
     }
 
     /** @param status "open" for batches in progress, "done" for completed ones, anything else for all */
     @GetMapping
-    public String list(@RequestParam(required = false) String status,
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) String status,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
-        AppUser user = currentUser.get();
-        UUID owner = user.getId();
+        UUID owner = currentUser.id();
+        boolean all = Access.ALL.equals(scope);
         String filter = OPEN.equals(status) || DONE.equals(status) ? status : null;
         int pageSize = PageView.sizeOf(size);
-        long total = OPEN.equals(filter) ? repository.countByOwnerAndCompletedOnIsNull(owner)
-                : DONE.equals(filter) ? repository.countByOwnerAndCompletedOnIsNotNull(owner)
-                : repository.countByOwner(owner);
+        long total;
+        if (all) {
+            total = OPEN.equals(filter) ? repository.countByCompletedOnIsNull()
+                    : DONE.equals(filter) ? repository.countByCompletedOnIsNotNull()
+                    : repository.count();
+        } else {
+            total = OPEN.equals(filter) ? repository.countByOwnerAndCompletedOnIsNull(owner)
+                    : DONE.equals(filter) ? repository.countByOwnerAndCompletedOnIsNotNull(owner)
+                    : repository.countByOwner(owner);
+        }
         int number = PageView.numberOf(page, pageSize, total);
         PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
-        List<ProcessedCase> batches = OPEN.equals(filter) ? repository.findByOwnerAndCompletedOnIsNull(owner, request)
-                : DONE.equals(filter) ? repository.findByOwnerAndCompletedOnIsNotNull(owner, request)
-                : repository.findByOwner(owner, request);
+        List<ProcessedCase> batches;
+        if (all) {
+            batches = OPEN.equals(filter) ? repository.findByCompletedOnIsNull(request)
+                    : DONE.equals(filter) ? repository.findByCompletedOnIsNotNull(request)
+                    : repository.findAllBy(request);
+        } else {
+            batches = OPEN.equals(filter) ? repository.findByOwnerAndCompletedOnIsNull(owner, request)
+                    : DONE.equals(filter) ? repository.findByOwnerAndCompletedOnIsNotNull(owner, request)
+                    : repository.findByOwner(owner, request);
+        }
 
+        List<ProcessedCaseRow> rows = access.rows(batches, ProcessedCase::getOwner, ProcessedCase::getId,
+                ProcessedCaseRow::id, this::rows);
+        access.describe(model, all, batches, ProcessedCase::getId, ProcessedCase::getOwner);
+        Map<String, Object> filters = Access.filters(all);
+        filters.put("status", filter);
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
+        model.addAttribute("status", filter);
+        return "processed-cases/list";
+    }
+
+    /** The rows of batches of one owner; what they point to is looked up among the data of that owner. */
+    private List<ProcessedCaseRow> rows(List<ProcessedCase> batches, AppUser user) {
+        UUID owner = user.getId();
         Map<UUID, String> casings = casingNames();
         Map<UUID, CasingLot> lots = casingLotRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
@@ -134,7 +164,7 @@ public class ProcessedCaseController {
         // only the steps of this page
         Map<UUID, Map<CaseStep, LocalDate>> steps =
                 service.steps(owner, batches.stream().map(ProcessedCase::getId).toList());
-        List<ProcessedCaseRow> rows = batches.stream()
+        return batches.stream()
                 .map(batch -> {
                     CasingLot lot = lots.get(batch.getCasingLot());
                     return new ProcessedCaseRow(
@@ -154,11 +184,6 @@ public class ProcessedCaseController {
                             lastStep(steps.getOrDefault(batch.getId(), Map.of())));
                 })
                 .toList();
-        Map<String, Object> filters = new HashMap<>();
-        filters.put("status", filter);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
-        model.addAttribute("status", filter);
-        return "processed-cases/list";
     }
 
     /**
@@ -193,7 +218,7 @@ public class ProcessedCaseController {
 
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
-        AppUser user = currentUser.get();
+        AppUser user = access.viewing(ownerOf(id), model);
         ProcessedCase batch = find(id, user);
         ProcessedCaseForm form = new ProcessedCaseForm();
         form.setCasingLot(batch.getCasingLot());
@@ -222,13 +247,13 @@ public class ProcessedCaseController {
     @PostMapping("/{id}")
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") ProcessedCaseForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
-        AppUser user = currentUser.get();
+        AppUser user = access.changing(ownerOf(id), model);
         return save(find(id, user), id, user, form, result, model, redirect);
     }
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        ProcessedCase batch = find(id, currentUser.get());
+        ProcessedCase batch = find(id, access.changing(ownerOf(id)));
         try {
             repository.delete(batch);
             redirect.addFlashAttribute("success", "Die Hülsencharge wurde gelöscht.");
@@ -466,5 +491,11 @@ public class ProcessedCaseController {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(ProcessedCase::getOwner)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }
