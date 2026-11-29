@@ -53,6 +53,17 @@ public class StatisticsRepository {
     public record Trend(double slope, double meanTemperature, double meanVelocity) {
     }
 
+    /**
+     * What the measured bullets of one or more bullet lots say together: the median of their weights in
+     * kilograms and of their lengths in meters.
+     *
+     * @param weights number of weighed bullets; weight is null if it is 0
+     * @param lengths number of measured bullets; length is null if it is 0
+     * @param lots    number of lots those bullets belong to
+     */
+    public record BulletFigures(int weights, BigDecimal weight, int lengths, BigDecimal length, int lots) {
+    }
+
     private final JdbcClient jdbc;
 
     public StatisticsRepository(JdbcClient jdbc) {
@@ -198,6 +209,53 @@ public class StatisticsRepository {
                 })
                 .optional()
                 .orElse(null);
+    }
+
+    /** The measured bullets of one bullet lot of this owner. */
+    public BulletFigures ofBulletLot(UUID owner, UUID lot) {
+        return jdbc.sql(BULLET_FIGURES + " WHERE owner = :owner AND bullet_lot = :lot")
+                .param("owner", owner)
+                .param("lot", lot)
+                .query(StatisticsRepository::bulletFigures)
+                .single();
+    }
+
+    /**
+     * The measured bullets a load of this owner is made of: those of all bullet lots its cartridge batches were
+     * loaded from, taken together. A load without a cartridge batch has no lots yet; then it is all lots the
+     * owner has of the bullet of the load.
+     *
+     * @param bullet the bullet of the load
+     */
+    public BulletFigures bulletsOfLoad(UUID owner, UUID load, UUID bullet) {
+        return jdbc.sql(BULLET_FIGURES + """
+                         WHERE owner = :owner
+                           AND bullet_lot IN (SELECT bullet_lot FROM cartridge_batch WHERE owner = :owner AND load = :load
+                                              UNION ALL
+                                              SELECT id FROM bullet_lot
+                                               WHERE owner = :owner AND bullet = :bullet
+                                                 AND NOT EXISTS (SELECT 1 FROM cartridge_batch
+                                                                  WHERE owner = :owner AND load = :load))
+                        """)
+                .param("owner", owner)
+                .param("load", load)
+                .param("bullet", bullet)
+                .query(StatisticsRepository::bulletFigures)
+                .single();
+    }
+
+    private static final String BULLET_FIGURES = """
+            SELECT count(weight) AS weights,
+                   CAST(percentile_cont(0.5) WITHIN GROUP (ORDER BY weight) AS numeric) AS weight,
+                   count(length) AS lengths,
+                   CAST(percentile_cont(0.5) WITHIN GROUP (ORDER BY length) AS numeric) AS length,
+                   count(DISTINCT bullet_lot) AS lots
+              FROM bullet_measurement
+            """;
+
+    private static BulletFigures bulletFigures(java.sql.ResultSet row, int number) throws java.sql.SQLException {
+        return new BulletFigures(row.getInt("weights"), row.getBigDecimal("weight"), row.getInt("lengths"),
+                row.getBigDecimal("length"), row.getInt("lots"));
     }
 
     /** The values as the text of a PostgreSQL array, e.g. {864.8,863.6}; the statement casts it to numeric[]. */

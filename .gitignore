@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### local copy of GRT data (source for seeds, not part of the repository) ###
+grt/

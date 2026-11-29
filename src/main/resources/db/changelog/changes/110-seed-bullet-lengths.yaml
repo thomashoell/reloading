@@ -1,0 +1,35 @@
+# Lengths of bullets, taken from projectile files of the Gordon's Reloading Tool (GRT) community
+# (https://www.grtools.de, files shared by GRT users; creator named per row). Those files are licensed under
+# CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); so are the rows of this file. See NOTICE.
+# Changes: only the length was taken, converted from millimeters to meters, and assigned to the bullet of the
+# master data with the same manufacturer, product, diameter and weight.
+# Only files that name exactly the product are used; a bullet without a row keeps an unknown length.
+# Master data is immutable: never change this file after its release, add a new changeset file instead.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1110-seed-bullet-lengths
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              -- diameter in inches and weight in grains as in 103-seed-bullets, length in millimeters
+              UPDATE bullet
+                 SET length = v.length_mm * 0.001
+                FROM (VALUES
+                  ('Hornady', 'ELD Match', 0.264, 140, 35.04), -- "ELD-Match 26331 (BEG)", grtuser
+                  ('Hornady', 'CX', 0.243, 90, 32.00),         -- "CX 24444", grtuser
+                  ('Hornady', 'CX', 0.257, 90, 28.73),         -- "CX", Jacob Thomas
+                  ('Hornady', 'CX', 0.277, 130, 35.38),        -- "CX 273704", grtuser
+                  ('Hornady', 'CX', 0.284, 150, 38.00),        -- "CX" (28284), grtuser
+                  ('Hornady', 'CX', 0.284, 160, 41.18),        -- "CX", grtuser
+                  ('Hornady', 'CX', 0.308, 110, 29.81),        -- "CX 301914", grtuser
+                  ('Hornady', 'CX', 0.308, 150, 34.02),        -- "CX 150 - 303704", grtuser
+                  ('Hornady', 'CX', 0.338, 185, 36.37),        -- "CX 332704", Airwolf
+                  ('Lapua', 'Scenar', 0.338, 300, 44.40),      -- "Scenar GB528", Barney
+                  ('Sierra', 'MatchKing', 0.224, 77, 25.26)    -- "HPBT MK 9377", grtuser
+                ) AS v (manufacturer, name, diameter_in, weight_gr, length_mm)
+               WHERE bullet.manufacturer = (SELECT id FROM manufacturer WHERE name = v.manufacturer)
+                 AND bullet.name = v.name
+                 AND bullet.diameter = v.diameter_in * 0.0254
+                 AND bullet.weight = v.weight_gr * 0.00006479891;

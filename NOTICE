@@ -1,0 +1,16 @@
+reloading – digital reloading logbook
+
+Third-party data
+----------------
+
+The bullet lengths in src/main/resources/db/changelog/changes/110-seed-bullet-lengths.yaml and the bullets
+in src/main/resources/db/changelog/changes/111-seed-bullets-grt.yaml are taken from projectile files of the
+Gordon's Reloading Tool (GRT) community, https://www.grtools.de, created by the GRT users named row by row in
+those files.
+
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: manufacturer, product, diameter, weight and length were taken; products are named without item
+number, diameters and weights are the nominal ones, everything is converted to SI units. Both files are
+licensed under CC BY-SA 4.0 as well.

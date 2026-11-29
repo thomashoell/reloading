@@ -150,6 +150,46 @@
             </div>
         </form>
     </div>
+    <section class="lb-card lb-formcard mt-4" th:if="${stability != null}" aria-labelledby="stability-title">
+        <h2 class="lb-eyebrow d-block mb-3" id="stability-title">Drallstabilität
+            <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
+                  title="Gyroskopischer Stabilitätsfaktor nach der Drallformel von Don Miller, aus Gewicht, Durchmesser und Länge des Geschosses und der Dralllänge der Waffe. Unter 1 taumelt das Geschoss, ab 1,5 gilt es als stabil.">SG</abbr>
+        </h2>
+        <p class="form-text mt-0 mb-3" th:text="${stability.bullet}">Geschoss: 140.12 gr (Median aus 10), 35.021 mm (Median aus 8)</p>
+        <th:block th:if="${stability.value != null}">
+            <p class="mb-2">
+                <strong class="fs-4" th:text="${stability.value}">1.62</strong>
+                <span class="text-body-secondary" th:text="${stability.basis}">bei 812 m/s, dem Median aus 20 Schüssen</span>
+            </p>
+            <figure class="lb-chart lb-gauge mb-2">
+                <!-- the zones are the thresholds of the verdict below: 1.0 and 1.5 -->
+                <svg role="img" viewBox="0 0 320 44"
+                     th:attr="aria-label=|Skala von 0 bis 3: Stabilitätsfaktor ${stability.value}|">
+                    <rect class="lb-gauge-unstable" x="10" y="6" width="100" height="14"/>
+                    <rect class="lb-gauge-marginal" x="110" y="6" width="50" height="14"/>
+                    <rect class="lb-gauge-stable" x="160" y="6" width="150" height="14"/>
+                    <line class="lb-gauge-marker" y1="1" y2="25" th:attr="x1=${stability.marker},x2=${stability.marker}"/>
+                    <g text-anchor="middle">
+                        <text x="10" y="40">0</text>
+                        <text x="60" y="40">0.5</text>
+                        <text x="110" y="40">1.0</text>
+                        <text x="160" y="40">1.5</text>
+                        <text x="210" y="40">2.0</text>
+                        <text x="260" y="40">2.5</text>
+                        <text x="310" y="40">3+</text>
+                    </g>
+                </svg>
+            </figure>
+            <p class="mb-1 lb-gauge-verdict" th:classappend="|lb-gauge-verdict-${stability.level}|" th:text="${stability.verdict}">Stabil</p>
+            <p class="form-text mb-0">Schätzung nach Miller für Normatmosphäre (15 °C, 1013 hPa). Bei Geschossen mit Kunststoffspitze fällt der Wert eher zu niedrig aus.</p>
+        </th:block>
+        <th:block th:if="${stability.value == null}">
+            <p class="lb-lead mb-2">Noch nicht berechenbar. Es fehlt:</p>
+            <ul class="mb-0">
+                <li th:each="item : ${stability.missing}" th:text="${item}">die Dralllänge der Waffe</li>
+            </ul>
+        </th:block>
+    </section>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Ladung löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Ladung mit Patronenchargen oder Messreihen kann nicht gelöscht werden.</p>

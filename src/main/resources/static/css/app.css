@@ -607,6 +607,32 @@ fieldset > legend.form-label {
     cursor: help;
 }
 
+/* gyroscopic stability: zones below 1.0, up to 1.5 and above; the verdict next to it says the same in words */
+.lb-gauge svg {
+    max-width: 26rem;
+}
+
+.lb-gauge-unstable {
+    fill: #c0392b;
+}
+
+.lb-gauge-marginal {
+    fill: #d9a441;
+}
+
+.lb-gauge-stable {
+    fill: #2e8b57;
+}
+
+.lb-gauge-marker {
+    stroke: var(--lb-ink);
+    stroke-width: 3;
+}
+
+.lb-gauge-verdict {
+    font-weight: 600;
+}
+
 .lb-chart-point:hover,
 .lb-chart-point:focus-visible {
     fill: var(--lb-accent-strong);

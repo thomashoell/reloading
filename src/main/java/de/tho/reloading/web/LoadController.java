@@ -6,6 +6,7 @@ import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
+import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingRepository;
@@ -13,6 +14,7 @@ import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.PrimerRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.LengthUnit;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,6 +54,9 @@ import java.util.stream.Stream;
  * The cartridges loaded with a recipe are cartridge batches, its velocities are velocity series. Once a load has
  * either of them it can't be changed any more: the batches and series would then tell of another recipe than the
  * one they were made with. A changed recipe is a new load; "copy" starts one.
+ * <p>
+ * A saved load shows the gyroscopic stability of its bullet in its rifle, see {@link StabilityGauge}. Like all
+ * derived values it is calculated when the page is shown and not stored.
  * <p>
  * The database stores SI units. The form sends lengths in millimeters (see static/js/length-pair.js) and the
  * powder charge in the weight unit of the user.
@@ -70,6 +76,7 @@ public class LoadController {
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
+    private final StatisticsRepository statistics;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
@@ -79,7 +86,7 @@ public class LoadController {
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+                          StatisticsRepository statistics, MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -88,6 +95,7 @@ public class LoadController {
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
+        this.statistics = statistics;
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
@@ -274,10 +282,47 @@ public class LoadController {
         model.addAttribute("weightSymbol", unit.getSymbol());
         // a load that is loaded or measured can't be changed
         model.addAttribute("locked", id != null && inUse(find(id, user)));
+        // of the saved load, not of what the form holds after a rejected change
+        model.addAttribute("stability", id == null ? null : stability(find(id, user), user));
         model.addAttribute("id", id);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         return "loads/form";
+    }
+
+    /**
+     * How well the rifle of the load stabilizes its bullet, at the velocity measured so far. Weight and length
+     * of the bullet are the medians measured in the bullet lots the load was loaded from (see
+     * {@link StatisticsRepository#bulletsOfLoad}); what was not measured comes from the master data.
+     *
+     * @param units whose units the text is in
+     */
+    private StabilityGauge stability(Load load, AppUser units) {
+        Bullet bullet = bulletRepository.findById(load.getBullet()).orElseThrow();
+        Rifle rifle = load.getRifle() == null ? null
+                : rifleRepository.findByIdAndOwner(load.getRifle(), load.getOwner()).orElse(null);
+        StatisticsRepository.BulletFigures measured =
+                statistics.bulletsOfLoad(load.getOwner(), load.getId(), load.getBullet());
+        BigDecimal weight = measured.weight() != null ? measured.weight() : bullet.getWeight();
+        BigDecimal length = measured.length() != null ? measured.length() : bullet.getLength();
+
+        WeightUnit weightUnit = units.getWeightUnit();
+        LengthUnit lengthUnit = units.getLengthUnit();
+        String text = "Geschoss: " + weightUnit.format(weight) + " " + weightUnit.getSymbol()
+                + (measured.weight() != null ? " (Median aus " + measured.weights() + ")" : " (Stammdaten)");
+        if (length != null) {
+            text += ", " + lengthUnit.format(length) + " " + lengthUnit.getSymbol()
+                    + (measured.length() != null ? " (Median aus " + measured.lengths() + ")" : " (Stammdaten)");
+        }
+        if (measured.lots() > 0) {
+            boolean loaded = batchRepository.countByOwnerAndLoad(load.getOwner(), load.getId()) > 0;
+            text += loaded
+                    ? " – gemessen in " + (measured.lots() == 1 ? "dem Geschoss-Los" : measured.lots() + " Geschoss-Losen")
+                            + " der Patronenchargen dieser Ladung"
+                    : " – gemessen in allen Losen dieses Geschosses, solange es keine Patronencharge gibt";
+        }
+        StatisticsRepository.LoadFigures figures = statistics.ofLoad(load.getOwner(), load.getId());
+        return StabilityGauge.of(weight, bullet.getDiameter(), length, text, rifle, figures.median(), figures.shots());
     }
 
     private boolean inUse(Load load) {

@@ -86,6 +86,10 @@ public abstract class AbstractLotController<L> {
 
     protected abstract void apply(L lot, UUID owner, UUID product, String lotNumber);
 
+    /** More for the page of an existing lot than the form, e.g. its measurements. */
+    protected void describe(UUID id, AppUser owner, Model model) {
+    }
+
     @ModelAttribute
     public void page(Model model) {
         model.addAttribute("title", title());
@@ -185,6 +189,9 @@ public abstract class AbstractLotController<L> {
         model.addAttribute("productGroups", groups);
         model.addAttribute("action", id == null ? path() : path() + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : path() + "/" + id + "/delete");
+        if (id != null) {
+            describe(id, user, model);
+        }
         return "lots/form";
     }
 

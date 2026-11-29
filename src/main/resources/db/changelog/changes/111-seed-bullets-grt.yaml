@@ -1,0 +1,102 @@
+# More bullets, with their lengths, taken from projectile files of the Gordon's Reloading Tool (GRT) community
+# (https://www.grtools.de, files shared by GRT users; creator named per row). Those files are licensed under
+# CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); so are the rows of this file. See NOTICE.
+# Changes: manufacturer, product, diameter, weight and length were taken; the product is named without item
+# number, the diameter is the nominal one in inches, the weight the nominal one in grains, and all are
+# converted to SI units. Files that do not name a product clearly, that contradict each other or that
+# describe a bullet changed by its owner are left out.
+# Master data is immutable: never change this file after its release, add a new changeset file instead.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1111-seed-bullets-grt
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO manufacturer (name)
+              VALUES
+                ('Badlands Precision'),
+                ('Cutting Edge'),
+                ('Hammer Bullets'),
+                ('Lehigh Defense'),
+                ('Swift');
+        - sql:
+            sql: |
+              -- listed with the diameter in inches, the weight in grains and the length in millimeters,
+              -- stored in SI base units (m, kg); an unknown manufacturer makes the insert fail (NOT NULL)
+              INSERT INTO bullet (manufacturer, name, diameter, weight, length)
+              SELECT (SELECT id FROM manufacturer WHERE name = v.manufacturer), v.name,
+                     v.diameter_in * 0.0254, v.weight_gr * 0.00006479891, v.length_mm * 0.001
+              FROM (VALUES
+                ('Badlands Precision', 'Bulldozer-2', 0.264, 125, 37.21),        -- grtuser
+                ('Badlands Precision', 'Super Bulldozer-2', 0.277, 140, 39.71),  -- grtuser
+                ('Badlands Precision', 'Super Bulldozer-2', 0.308, 205, 46.48),  -- holl0918
+                ('Barnes', 'Match Burner', 0.224, 77, 25.22),                    -- Reddtigger
+                ('Barnes', 'LRX', 0.243, 95, 32.16),                             -- grtuser
+                ('Barnes', 'Match Burner', 0.243, 112, 33.65),                   -- grtuser
+                ('Barnes', 'LRX', 0.257, 101, 30.70),                            -- Z
+                ('Barnes', 'LRX', 0.257, 117, 36.47),                            -- grtuser
+                ('Barnes', 'LRX', 0.277, 129, 34.04),                            -- grtuser
+                ('Barnes', 'LRX', 0.277, 155, 39.50),                            -- grtuser
+                ('Barnes', 'LRX', 0.308, 208, 46.20),                            -- grtuser
+                ('Barnes', 'LRX', 0.338, 250, 43.51),                            -- grtuser
+                ('Berger', 'Fullbore Target', 0.224, 80.5, 27.71),               -- creator not named
+                ('Berger', 'Long Range Hybrid Target', 0.224, 85.5, 29.74),      -- grtuser
+                ('Berger', 'Elite Hunter', 0.257, 133, 35.74),                   -- creator not named
+                ('Berger', 'Long Range Hybrid Target', 0.257, 135, 35.97),       -- grtuser
+                ('Berger', 'Long Range Hybrid Target', 0.264, 153.5, 38.46),     -- grtuser
+                ('Berger', 'EOL Elite Hunter', 0.264, 156, 38.40),               -- grtuser
+                ('Berger', 'Hybrid Target', 0.284, 184, 40.00),                  -- grtuser
+                ('Berger', 'Long Range Hybrid Target', 0.284, 190, 40.67),       -- grtuser
+                ('Berger', '200.20X Hybrid Target', 0.308, 200, 38.30),          -- grtuser
+                ('Berger', 'Long Range Hybrid Target', 0.308, 220, 40.56),       -- grtuser
+                ('Berger', 'EOL Elite Hunter', 0.308, 245, 45.08),               -- grtuser
+                ('Berger', 'Long Range Hybrid Target', 0.308, 245, 44.73),       -- Airwolf
+                ('Cutting Edge', 'MTH', 0.264, 120, 33.35),                      -- grtuser
+                ('Federal', 'HST', 0.355, 124, 15.11),                           -- Zachary Jones
+                ('Federal', 'HST', 0.355, 147, 17.30),                           -- Zachary Jones
+                ('Federal', 'Fusion', 0.308, 165, 28.96),                        -- Redneck300
+                ('Hammer Bullets', 'Absolute Hammer', 0.257, 90, 26.67),         -- grtuser
+                ('Hornady', 'ELD-VT', 0.224, 62, 26.59),                         -- grtuser
+                ('Hornady', 'ELD-VT', 0.224, 69, 27.69),                         -- grtuser
+                ('Hornady', 'ELD Match', 0.243, 109, 33.68),                     -- Airwolf
+                ('Hornady', 'ELD-X', 0.257, 110, 31.09),                         -- grtuser
+                ('Hornady', 'ELD-X', 0.257, 128, 35.94),                         -- grtuser
+                ('Hornady', 'ELD Match', 0.257, 134, 36.73),                     -- REDDTIGGER
+                ('Hornady', 'A-Tip Match', 0.257, 138, 37.16),                   -- grtuser
+                ('Hornady', 'A-MAX', 0.264, 100, 26.62),                         -- grtuser
+                ('Hornady', 'ELD-VT', 0.264, 100, 31.39),                        -- grtuser
+                ('Hornady', 'BTHP Match', 0.264, 140, 33.96),                    -- Barney
+                ('Hornady', 'ECX', 0.284, 150, 33.53),                           -- grtuser
+                ('Hornady', 'A-Tip Match', 0.284, 190, 42.16),                   -- grtuser
+                ('Hornady', 'SUB-X', 0.308, 175, 29.35),                         -- grtuser
+                ('Hornady', 'ECX', 0.338, 185, 32.38),                           -- grtuser
+                ('Hornady', 'A-Tip Match', 0.338, 300, 47.55),                   -- Marty
+                ('Hornady', 'BTHP Match', 0.338, 300, 43.59),                    -- Airwolf
+                ('Hornady', 'SUB-X', 0.452, 395, 28.22),                         -- grtuser
+                ('Lapua', 'MaxRange Target', 0.264, 144, 34.94),                 -- grtuser
+                ('Lapua', 'MaxRange Target', 0.308, 175, 33.55),                 -- grtuser
+                ('Lehigh Defense', 'Controlled Chaos', 0.224, 62, 23.62),        -- grtuser
+                ('Lehigh Defense', 'Controlled Fracturing', 0.458, 240, 26.67),  -- grtuser
+                ('Norma', 'Bondstrike', 0.264, 143, 36.35),                      -- grtuser
+                ('Norma', 'Bondstrike', 0.308, 180, 34.34),                      -- grtuser
+                ('Nosler', 'AccuBond', 0.224, 70, 24.51),                        -- grtuser
+                ('Nosler', 'AccuBond Long Range', 0.264, 142, 36.90),            -- grtuser
+                ('Nosler', 'AccuBond Long Range', 0.277, 165, 38.33),            -- thouse
+                ('Nosler', 'RDF', 0.308, 210, 38.51),                            -- grtuser
+                ('Sierra', 'MatchKing', 0.224, 95, 33.27),                       -- grtuser
+                ('Sierra', 'Tipped MatchKing', 0.243, 107, 33.07),               -- grtuser
+                ('Sierra', 'MatchKing', 0.243, 110, 34.16),                      -- grtuser
+                ('Sierra', 'Tipped GameKing', 0.264, 130, 34.85),                -- grtuser
+                ('Sierra', 'MatchKing', 0.264, 150, 37.77),                      -- nitrox
+                ('Sierra', 'Tipped MatchKing', 0.277, 175, 41.48),               -- grtuser
+                ('Sierra', 'Tipped GameKing', 0.284, 165, 37.97),                -- grtuser
+                ('Sierra', 'MatchKing', 0.308, 169, 33.20),                      -- forstmxi
+                ('Sierra', 'Tipped GameKing', 0.308, 180, 35.90),                -- grtuser
+                ('Sierra', 'MatchKing', 0.308, 200, 41.25),                      -- grtuser
+                ('Speer', 'Gold Dot', 0.224, 55, 18.41),                         -- grtuser
+                ('Speer', 'Gold Dot', 0.224, 62, 20.57),                         -- grtuser
+                ('Speer', 'Impact', 0.308, 190, 36.04),                          -- grtuser
+                ('Swift', 'Scirocco II', 0.308, 165, 34.29)                      -- grtuser
+              ) AS v (manufacturer, name, diameter_in, weight_gr, length_mm);
