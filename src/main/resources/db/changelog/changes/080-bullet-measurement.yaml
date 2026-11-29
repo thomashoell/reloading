@@ -1,0 +1,28 @@
+# bullets of one lot that were weighed and measured, one row per bullet: what a lot really is, as opposed to
+# what the box says (bullet.weight) and to the length nobody prints (bullet.length).
+# A bullet can be weighed without being measured and the other way round, so both are optional, but not both.
+# The medians of a lot or of the lots of a load are not stored; they are calculated from these rows.
+# The measurements go with their lot. Weight in kilograms, length in meters.
+databaseChangeLog:
+  - changeSet:
+      id: 20261129-1080-bullet-measurement
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE bullet_measurement (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_bullet_measurement_owner REFERENCES app_user (id),
+                bullet_lot uuid NOT NULL,
+                number     integer NOT NULL,
+                weight     numeric,
+                length     numeric,
+                CONSTRAINT uk_bullet_measurement_number UNIQUE (bullet_lot, number),
+                CONSTRAINT fk_bullet_measurement_bullet_lot
+                  FOREIGN KEY (bullet_lot, owner) REFERENCES bullet_lot (id, owner) ON DELETE CASCADE,
+                CONSTRAINT ck_bullet_measurement_number CHECK (number > 0),
+                CONSTRAINT ck_bullet_measurement_weight CHECK (weight > 0),
+                CONSTRAINT ck_bullet_measurement_length CHECK (length > 0),
+                CONSTRAINT ck_bullet_measurement_any CHECK (weight IS NOT NULL OR length IS NOT NULL)
+              );

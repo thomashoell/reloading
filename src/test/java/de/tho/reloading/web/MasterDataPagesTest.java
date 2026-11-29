@@ -103,12 +103,12 @@ class MasterDataPagesTest {
 
     @Test
     void shouldPageManufacturersTwentyAtATime() throws Exception {
-        // 45 manufacturers: 20 + 20 + 5
+        // 50 manufacturers: 20 + 20 + 10
         mvc.perform(get("/manufacturers").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Accuracy International<")))
                 .andExpect(content().string(not(containsString(">Lapua<"))))
-                .andExpect(content().string(containsString("Einträge 1–20 von 45")))
+                .andExpect(content().string(containsString("Einträge 1–20 von 50")))
                 .andExpect(content().string(containsString("href=\"/manufacturers?page=2\"")))
                 .andExpect(content().string(containsString("href=\"/manufacturers?page=3\"")));
 
@@ -116,7 +116,7 @@ class MasterDataPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Winchester<")))
                 .andExpect(content().string(not(containsString(">Accuracy International<"))))
-                .andExpect(content().string(containsString("Einträge 41–45 von 45")));
+                .andExpect(content().string(containsString("Einträge 41–50 von 50")));
 
         // a page beyond the end shows the last one
         mvc.perform(get("/manufacturers").param("page", "99").with(user(USER)))
@@ -225,7 +225,7 @@ class MasterDataPagesTest {
         String hornady = manufacturerRepository.findByName("Hornady").orElseThrow().getId().toString();
         mvc.perform(get("/bullets").param("manufacturer", hornady).param("size", "100").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("von 41")))
+                .andExpect(content().string(containsString("von 58")))
                 .andExpect(content().string(containsString(">ELD Match<")))
                 .andExpect(content().string(containsString(">140<")))
                 .andExpect(content().string(containsString(">.264 in (6.71 mm)<")))
@@ -250,7 +250,7 @@ class MasterDataPagesTest {
         // .264 in = 0.0067056 m; the filter uses the SI value, the label shows inches and millimeters
         mvc.perform(get("/bullets").param("diameter", "0.0067056").param("size", "100").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Einträge 1–13 von 13")))
+                .andExpect(content().string(containsString("Einträge 1–25 von 25")))
                 .andExpect(content().string(containsString(">143<")))
                 .andExpect(content().string(not(containsString(">168<"))))
                 .andExpect(content().string(containsString(">.264 in (6.71 mm)</option>")))
@@ -259,7 +259,7 @@ class MasterDataPagesTest {
 
         mvc.perform(get("/bullets").param("diameter", "0.0067056").param("manufacturer", hornady).with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Einträge 1–5 von 5")));
+                .andExpect(content().string(containsString("Einträge 1–8 von 8")));
 
         // the links to other pages keep the diameter
         mvc.perform(get("/bullets").param("diameter", "0.0067056").param("size", "5").with(user(ADMIN)))
@@ -268,7 +268,7 @@ class MasterDataPagesTest {
 
         mvc.perform(get("/bullets").param("diameter", "").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("von 80")));
+                .andExpect(content().string(containsString("von 150")));
     }
 
     @Test
@@ -276,7 +276,7 @@ class MasterDataPagesTest {
         // 140 gr = 0.0090718474 kg; the filter uses the SI value, the label the weight unit of the user
         mvc.perform(get("/bullets").param("weight", "0.0090718474").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Einträge 1–3 von 3")))
+                .andExpect(content().string(containsString("Einträge 1–5 von 5")))
                 .andExpect(content().string(containsString("<td>Berger</td>")))
                 .andExpect(content().string(containsString("<td>Sierra</td>")))
                 .andExpect(content().string(containsString(">140 gr</option>")))
@@ -291,12 +291,12 @@ class MasterDataPagesTest {
         // the links to other pages keep the weight
         mvc.perform(get("/bullets").param("weight", "0.0090718474").param("size", "2").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Einträge 1–2 von 3")))
+                .andExpect(content().string(containsString("Einträge 1–2 von 5")))
                 .andExpect(content().string(containsString("weight=0.0090718474")));
 
         mvc.perform(get("/bullets").param("weight", "").with(user(ADMIN)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("von 80")));
+                .andExpect(content().string(containsString("von 150")));
     }
 
     @Test

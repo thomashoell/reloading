@@ -95,6 +95,16 @@ public class MasterDataRepositoriesTest {
     }
 
     @Test
+    void shouldKnowTheLengthOfSomeSeededBullets() {
+        // 35.04 mm, from 110-seed-bullet-lengths; the bullets of 111-seed-bullets-grt come with theirs
+        assertThat(data.bullet().getLength()).isEqualByComparingTo("0.03504");
+        assertThat(bulletRepository.findByName("CX").stream().filter(bullet -> bullet.getLength() != null))
+                .hasSize(8);
+        assertThat(bulletRepository.findByName("A-Tip Match")).hasSize(3).allMatch(bullet -> bullet.getLength() != null);
+        assertThat(bulletRepository.findByName("Scenar-L")).allMatch(bullet -> bullet.getLength() == null);
+    }
+
+    @Test
     void shouldFindSeededPowder() {
         Powder powder = data.powder();
 
