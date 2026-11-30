@@ -285,7 +285,7 @@ public class CartridgeBatchController {
                           BindingResult result) {
         UUID owner = user.getId();
         UUID fixed = checks.lots(recipe, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
-                form.getPrimerLot(), batch.getProcessedCase(), owner, result);
+                form.getPrimerLot(), batch.getProcessedCase(), lotsOf(batch), owner, result);
         checks.dies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), owner, result);
         if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), owner).isEmpty()) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
@@ -308,7 +308,7 @@ public class CartridgeBatchController {
     }
 
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
-        checks.describeLots(recipe, form.getProcessedCase(), user, model);
+        checks.describeLots(recipe, form.getProcessedCase(), lotsOf(form), user, model);
         checks.describeDies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("form", form);
         model.addAttribute("locked", id != null && used(find(id, user)));
@@ -327,6 +327,18 @@ public class CartridgeBatchController {
     private Load load(UUID id, AppUser user) {
         return loadRepository.findByIdAndOwner(id, user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** The lots a batch is made of, as far as they are known. */
+    private static java.util.Set<UUID> lotsOf(CartridgeBatch batch) {
+        return java.util.stream.Stream.of(batch.getBulletLot(), batch.getPowderLot(), batch.getPrimerLot())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** The lots the form holds. */
+    private static java.util.Set<UUID> lotsOf(CartridgeBatchForm form) {
+        return java.util.stream.Stream.of(form.getBulletLot(), form.getPowderLot(), form.getPrimerLot())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
     }
 
     /** The batch if it is no step of a ladder; a step is changed with its ladder only, so it is "not found" here. */

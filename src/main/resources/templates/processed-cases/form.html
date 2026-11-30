@@ -153,8 +153,11 @@
                 </div>
                 <div class="col-sm-4">
                     <label for="bushing" class="form-label">Bushing <span class="lb-optional">optional</span></label>
-                    <input type="text" id="bushing" class="form-control" th:field="*{bushing}" autocomplete="off"
-                           th:classappend="${#fields.hasErrors('bushing')} ? 'is-invalid'">
+                    <select id="bushing" class="form-select" th:field="*{bushing}"
+                            th:classappend="${#fields.hasErrors('bushing')} ? 'is-invalid'">
+                        <option value="">Kein Bushing</option>
+                        <option th:each="item : ${bushings}" th:value="${item.key}" th:text="${item.value}">Redding .289</option>
+                    </select>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('bushing')}" th:errors="*{bushing}">Fehler</div>
                 </div>
             </div>
@@ -167,17 +170,15 @@
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('expanderDie')}" th:errors="*{expanderDie}">Fehler</div>
             </div>
-            <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${user.lengthUnit.symbol}">
-                <label for="mandrelDiameter" class="form-label">Durchmesser des Dorns</label>
-                <div class="input-group has-validation">
-                    <input type="number" step="any" min="0" inputmode="decimal" id="mandrelDiameter" class="form-control"
-                           th:field="*{mandrelDiameter}" th:classappend="${#fields.hasErrors('mandrelDiameter')} ? 'is-invalid'"
-                           aria-describedby="mandrelDiameter-help">
-                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
-                    <span class="input-group-text" data-length-unit>mm</span>
-                    <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrelDiameter')}" th:errors="*{mandrelDiameter}">Fehler</div>
-                </div>
-                <div class="form-text" id="mandrelDiameter-help"><span class="lb-length-other" data-length-other></span> Pflicht mit Dornmatrize, z. B. .2625 in (6.6675 mm). Ohne Dornmatrize wird der Wert nicht gespeichert.</div>
+            <div class="mb-3">
+                <label for="mandrel" class="form-label">Aufweitdorn</label>
+                <select id="mandrel" class="form-select" th:field="*{mandrel}"
+                        th:classappend="${#fields.hasErrors('mandrel')} ? 'is-invalid'" aria-describedby="mandrel-help">
+                    <option value="">Kein Dorn</option>
+                    <option th:each="item : ${mandrels}" th:value="${item.key}" th:text="${item.value}">21st Century 6.668 mm</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrel')}" th:errors="*{mandrel}">Fehler</div>
+                <div class="form-text" id="mandrel-help">Pflicht mit Dornmatrize. Bushings und Dorne legst du unter <a th:href="@{/die-parts}">Bushings und Dorne</a> an.</div>
             </div>
 
             <div class="d-flex gap-2 mt-4">

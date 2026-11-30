@@ -139,7 +139,8 @@ class LotPagesTest {
         assertThat(lot.isFactoryAmmunition()).isTrue();
         mvc.perform(get("/casing-lots").with(user("factory-lot-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Werksmunition</td>")));
+                // no lot number: says so, instead of the comment
+                .andExpect(content().string(containsString(">ohne (Werksmunition)</span>")));
         mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("factory-lot-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Aus verschossener Werksmunition")));
@@ -201,7 +202,8 @@ class LotPagesTest {
         assertThat(lot.describe()).isEqualTo("Losnummer unbekannt – Restposten, lose Tüte");
         mvc.perform(get("/bullet-lots").with(user("unknown-bullet-lot-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Losnummer unbekannt – Restposten, lose Tüte</td>")));
+                .andExpect(content().string(containsString(">ohne</span>")))
+                .andExpect(content().string(containsString("<td>Restposten, lose Tüte</td>")));
 
         // powder and primer lots always have a lot number
         mvc.perform(get("/powder-lots/new").with(user("unknown-bullet-lot-user")))
@@ -235,7 +237,7 @@ class LotPagesTest {
         mvc.perform(get("/casing-lots").with(user("lot-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
-                .andExpect(content().string(containsString("<td>L-2026-001</td>")))
+                .andExpect(content().string(containsString("<span>L-2026-001</span>")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
 
         mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("lot-user")))
@@ -393,5 +395,53 @@ class LotPagesTest {
                 .andExpect(content().string(containsString("href=\"/bullet-lots\"")))
                 .andExpect(content().string(containsString("href=\"/powder-lots\"")))
                 .andExpect(content().string(containsString("href=\"/primer-lots\"")));
+    }
+
+    @Test
+    void shouldTellThePackageAndKeepALotThatIsUsedUp() throws Exception {
+        CasingLot lot = createCasingLot("used-up-lot-user", "U-1");
+        String url = "/casing-lots/" + lot.getId();
+
+        // the size of the package: a count, for powder grams
+        mvc.perform(post(url).with(user("used-up-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("lotNumber", "U-1").param("packageSize", "100.5"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Die Anzahl ist eine ganze Zahl.")));
+        mvc.perform(post(url).with(user("used-up-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("lotNumber", "U-1").param("packageSize", "100"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(casingLotRepository.findById(lot.getId()).orElseThrow().getPackageQuantity()).isEqualTo(100);
+        mvc.perform(get("/casing-lots").with(user("used-up-lot-user")))
+                .andExpect(content().string(containsString(">100 Stück</td>")));
+        mvc.perform(get("/processed-cases/new").with(user("used-up-lot-user")))
+                .andExpect(content().string(containsString(">U-1<")));
+
+        // used up: marked, not offered any more, and it stays as it is
+        mvc.perform(post(url + "/used-up").with(user("used-up-lot-user")).with(csrf()))
+                .andExpect(redirectedUrl(url + "/edit"));
+        assertThat(casingLotRepository.findById(lot.getId()).orElseThrow().isUsedUp()).isTrue();
+        mvc.perform(get("/casing-lots").with(user("used-up-lot-user")))
+                .andExpect(content().string(containsString(">verladen</span>")));
+        mvc.perform(get(url + "/edit").with(user("used-up-lot-user")))
+                .andExpect(content().string(containsString("Wieder vorrätig")))
+                .andExpect(content().string(not(containsString(">Speichern</button>"))));
+        mvc.perform(get("/processed-cases/new").with(user("used-up-lot-user")))
+                .andExpect(content().string(not(containsString(">U-1<"))));
+        mvc.perform(post("/processed-cases").with(user("used-up-lot-user")).with(csrf())
+                        .param("casingLot", lot.getId().toString()).param("quantity", "50").param("timesFired", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Dieses Los ist verladen.")));
+        mvc.perform(post(url).with(user("used-up-lot-user")).with(csrf())
+                        .param("product", lapuaCreedmoor.toString()).param("lotNumber", "CHANGED"))
+                .andExpect(status().isOk());
+        assertThat(casingLotRepository.findById(lot.getId()).orElseThrow().getLotNumber()).isEqualTo("U-1");
+
+        // back in stock
+        mvc.perform(post(url + "/in-stock").with(user("used-up-lot-user")).with(csrf()))
+                .andExpect(redirectedUrl(url + "/edit"));
+        assertThat(casingLotRepository.findById(lot.getId()).orElseThrow().isUsedUp()).isFalse();
+        register("used-up-stranger");
+        mvc.perform(post(url + "/used-up").with(user("used-up-stranger")).with(csrf()))
+                .andExpect(status().isForbidden());
     }
 }

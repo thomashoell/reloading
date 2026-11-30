@@ -10,35 +10,43 @@
             <h1>Matrizen</h1>
             <p class="lb-lead">Deine Matrizen. Kalibrier- und Dornmatrizen wählst du bei den Hülsenchargen, Setz- und Crimpmatrizen beim Laden.</p>
         </div>
-        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/dies/new}">Matrize anlegen</a>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/dies/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Matrize anlegen</a>
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div th:replace="~{fragments/layout :: scope}"></div>
-    <div class="lb-card lb-tablecard">
+    <ul class="nav nav-tabs" aria-label="Matrizen nach Art">
+        <li class="nav-item" th:each="item : ${kinds}">
+            <a class="nav-link" th:href="@{/dies(kind=${item}, scope=${scopeAll} ? 'all' : null)}"
+               th:classappend="${item == kind} ? 'active'" th:attr="aria-current=${item == kind} ? 'page'">
+                <span th:text="${item.plural}">Kalibriermatrizen</span>
+                <span class="badge text-bg-secondary ms-1" th:text="${counts[item.name()]}">2</span>
+            </a>
+        </li>
+    </ul>
+    <div class="lb-card lb-tablecard lb-tabbed">
         <div th:if="${page.empty}" class="lb-empty">
-            <p class="mb-3">Du hast noch keine Matrize angelegt.</p>
-            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/dies/new}">Erste Matrize anlegen</a>
+            <p class="mb-3" th:text="|Keine ${kind.plural}.|">Keine Kalibriermatrizen.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/dies/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Matrize anlegen</a>
         </div>
         <div th:unless="${page.empty}" class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                    <th scope="col">Art</th>
                     <th scope="col">Hersteller</th>
                     <th scope="col">Bezeichnung</th>
                     <th scope="col">Kaliber</th>
-                    <th scope="col">Details</th>
+                    <th scope="col" th:if="${kind.name() == 'SIZING'}">Kalibriert</th>
+                    <th scope="col" th:if="${kind.name() == 'SEATING'}">Stempel</th>
                     <th scope="col" th:if="${scopeAll}">Von</th>
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="die : ${page.items}">
-                    <td th:text="${die.kind}">Kalibriermatrize</td>
                     <td th:text="${die.manufacturer}">Redding</td>
                     <td th:text="${die.model}">Type S Full Length Bushing</td>
                     <td th:text="${die.caliber}">6.5 Creedmoor</td>
-                    <td th:text="${die.sizing}">Vollkalibriert, Bushing</td>
+                    <td th:if="${kind.name() == 'SIZING' or kind.name() == 'SEATING'}" th:text="${die.sizing}">Vollkalibriert, Bushing</td>
                     <td th:if="${scopeAll}" th:text="${owners[die.id]}">name</td>
                     <td class="text-end">
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/dies/{id}/edit(id=${die.id})}"

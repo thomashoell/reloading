@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Bushing oder Dorn')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? |${form.kind.label} anlegen| : |${form.kind.label} bearbeiten|">Bushing</h1>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <div class="alert alert-secondary" role="status" th:if="${locked}">
+                Damit sind schon Hülsen bearbeitet. Art und Durchmesser bleiben deshalb, wie sie sind; Hersteller und
+                Bezeichnung lassen sich ändern.
+            </div>
+            <fieldset th:disabled="${locked}">
+            <div class="mb-3">
+                <span class="form-label d-block">Art</span>
+                <div class="form-check form-check-inline" th:each="item : ${kinds}">
+                    <input class="form-check-input" type="radio" th:field="*{kind}" th:value="${item}">
+                    <label class="form-check-label" th:for="${#ids.prev('kind')}" th:text="${item.label}">Bushing</label>
+                </div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="diameter" class="form-label">Durchmesser</label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="diameter" class="form-control"
+                           th:field="*{diameter}" th:classappend="${#fields.hasErrors('diameter')} ? 'is-invalid'"
+                           aria-describedby="diameter-help">
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('diameter')}" th:errors="*{diameter}">Fehler</div>
+                </div>
+                <div class="form-text" id="diameter-help"><span class="lb-length-other" data-length-other></span> Ein Klick auf die Einheit schaltet zwischen Millimetern und Zoll um, Bushings stehen meist in Zoll (z. B. .289).</div>
+            </div>
+            </fieldset>
+            <div class="mb-3">
+                <label for="manufacturer" class="form-label">Hersteller <span class="lb-optional">„-- ohne --“, wenn unbekannt</span></label>
+                <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
+                        th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'" aria-describedby="manufacturer-help">
+                    <option value="">-- ohne --</option>
+                    <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
+                <div class="form-text" id="manufacturer-help">Passt zu den Matrizen dieses Herstellers.</div>
+            </div>
+            <div class="mb-3">
+                <label for="name" class="form-label">Bezeichnung <span class="lb-optional">optional</span></label>
+                <input type="text" id="name" class="form-control" th:field="*{name}" autocomplete="off">
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/die-parts(kind=${form.kind})}">Abbrechen</a>
+            </div>
+        </fieldset>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Was bei einer Hülsencharge verwendet wurde, kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/length-field.js}" defer></script>
+</body>
+</html>

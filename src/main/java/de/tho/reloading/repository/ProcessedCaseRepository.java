@@ -60,4 +60,8 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
     long countByOwnerAndSizingDie(UUID owner, UUID sizingDie);
 
     long countByOwnerAndExpanderDie(UUID owner, UUID expanderDie);
+
+    long countByOwnerAndBushing(UUID owner, UUID bushing);
+
+    long countByOwnerAndMandrel(UUID owner, UUID mandrel);
 }

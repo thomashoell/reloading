@@ -4,6 +4,7 @@ import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Die;
+import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
@@ -15,6 +16,7 @@ import de.tho.reloading.repository.CaliberRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.DiePartRepository;
 import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.ManufacturerRepository;
@@ -27,6 +29,7 @@ import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.user.UserService;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.utility.DiePartKind;
 import de.tho.reloading.utility.WeightUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -82,6 +85,18 @@ public class Bench {
     private CartridgeBatchRepository cartridgeBatchRepository;
     @Autowired
     private DieRepository dieRepository;
+    @Autowired
+    private DiePartRepository diePartRepository;
+
+    /** A Hornady bushing or mandrel of the owner with this diameter in millimeters, e.g. "7.34". */
+    public UUID diePart(UUID owner, DiePartKind kind, String millimeters) {
+        DiePart part = new DiePart();
+        part.setOwner(owner);
+        part.setKind(kind);
+        part.setManufacturer(manufacturer("Hornady"));
+        part.setDiameter(new BigDecimal(millimeters).movePointLeft(3));
+        return diePartRepository.save(part).getId();
+    }
 
     /**
      * A Hornady die of the owner in 6.5 Creedmoor, an expander die for any caliber; made the first time it is asked

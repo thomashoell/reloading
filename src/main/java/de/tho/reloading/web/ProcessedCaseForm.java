@@ -19,7 +19,7 @@ import java.util.UUID;
  * The steps hold one entry per {@link CaseStep}; a step is done if it has a date. When the batch was begun and
  * when it was completed are not typed in: it is begun on the day of its earliest step, and completed when
  * {@code complete} is sent, see {@link ProcessedCaseController}.
- * Rules that span several fields (rifle if fired, die if sized, diameter if a mandrel was used, length if
+ * Rules that span several fields (rifle if fired, bushing and mandrel with their dies, length if
  * completed) are checked in {@link ProcessedCaseController}.
  */
 @Getter
@@ -58,11 +58,11 @@ public class ProcessedCaseForm {
     // the calibration method of the batch comes from the sizing die
     private UUID sizingDie;
 
-    private String bushing;
+    // the bushing of a sizing die that takes bushings, see DiePart
+    private UUID bushing;
 
-    // with an expander die the necks were expanded with a mandrel, whose diameter is required then
+    // with an expander die the necks were expanded with a mandrel, which is required then
     private UUID expanderDie;
 
-    @Positive(message = "Der Durchmesser muss größer als 0 sein.")
-    private BigDecimal mandrelDiameter;
+    private UUID mandrel;
 }

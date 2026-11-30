@@ -64,6 +64,9 @@ class DiePagesTest {
     @Autowired
     private SeatingStemRepository stems;
 
+    @Autowired
+    private de.tho.reloading.repository.DiePartRepository parts;
+
     private MockMvc mvc;
 
     @BeforeEach
@@ -104,10 +107,16 @@ class DiePagesTest {
             assertThat(die.isBushing()).isFalse();
         });
 
+        // a tab per kind, the first with dies is shown
         mvc.perform(get("/dies").with(user("die-user")))
-                .andExpect(content().string(containsString("Kalibriermatrize")))
+                .andExpect(content().string(containsString("aria-current=\"page\">\n                <span>Kalibriermatrizen</span>")))
                 .andExpect(content().string(containsString("Schulter und Hals, Bushing")))
-                .andExpect(content().string(containsString("Dornmatrize")));
+                .andExpect(content().string(containsString("Dornmatrizen")))
+                .andExpect(content().string(not(containsString("Mandrel Die"))));
+        mvc.perform(get("/dies").param("kind", "EXPANDER").with(user("die-user")))
+                .andExpect(content().string(containsString("Mandrel Die")))
+                .andExpect(content().string(not(containsString("Match Grade Bushing"))))
+                .andExpect(content().string(containsString("Dornmatrize anlegen")));
 
         // the same die twice
         mvc.perform(post("/dies").with(user("die-user")).with(csrf())
@@ -127,7 +136,7 @@ class DiePagesTest {
         mvc.perform(get("/dies/new").with(user("die-user")))
                 .andExpect(content().string(containsString("<option value=\"\">-- ohne --</option>")))
                 .andExpect(content().string(containsString(">Redding<")));
-        mvc.perform(get("/dies").with(user("die-user")))
+        mvc.perform(get("/dies").param("kind", "CRIMP").with(user("die-user")))
                 .andExpect(content().string(containsString("Old crimp die")));
     }
 
@@ -265,5 +274,41 @@ class DiePagesTest {
             request.param(changes[i], changes[i + 1]);
         }
         return request;
+    }
+
+    @Test
+    void shouldKeepBushingsAndMandrelsInTabs() throws Exception {
+        UUID owner = bench.register("part-user");
+        String redding = bench.manufacturer("Redding").toString();
+
+        // a bushing of .289 in, typed in millimeters as the inch field of the form sends it
+        mvc.perform(post("/die-parts").with(user("part-user")).with(csrf())
+                        .param("kind", "BUSHING").param("manufacturer", redding).param("diameter", "7.3406")
+                        .param("name", " Titannitrid "))
+                .andExpect(redirectedUrl("/die-parts?kind=BUSHING"));
+        mvc.perform(post("/die-parts").with(user("part-user")).with(csrf())
+                        .param("kind", "MANDREL").param("manufacturer", "").param("diameter", "6.668"))
+                .andExpect(redirectedUrl("/die-parts?kind=MANDREL"));
+        mvc.perform(post("/die-parts").with(user("part-user")).with(csrf())
+                        .param("kind", "MANDREL").param("diameter", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Der Durchmesser muss größer als 0 sein.")));
+        mvc.perform(post("/die-parts").with(user("part-user")).with(csrf())
+                        .param("kind", "MANDREL").param("diameter", "6.668"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bereits angelegt")));
+
+        mvc.perform(get("/die-parts").with(user("part-user")))
+                .andExpect(content().string(containsString("7.341 mm (0.289 in)")))
+                .andExpect(content().string(containsString("Titannitrid")))
+                .andExpect(content().string(not(containsString("6.668 mm"))));
+        mvc.perform(get("/die-parts").param("kind", "MANDREL").with(user("part-user")))
+                .andExpect(content().string(containsString("6.668 mm")));
+        // offered with the case batch
+        mvc.perform(get("/processed-cases/new").with(user("part-user")))
+                .andExpect(content().string(containsString("Redding 7.341 mm (0.289 in), Titannitrid")))
+                .andExpect(content().string(containsString(">6.668 mm (0.2625 in)<")));
+        assertThat(parts.findByOwnerAndKind(owner, de.tho.reloading.utility.DiePartKind.BUSHING)).singleElement()
+                .satisfies(part -> assertThat(part.getDiameter()).isEqualByComparingTo("0.0073406"));
     }
 }

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Bushings und Dorne')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Bushings und Dorne</h1>
+            <p class="lb-lead">Bushings für Kalibriermatrizen, die Bushings nehmen, und Aufweitdorne für Dornmatrizen. Sie passen zu den Matrizen ihres Herstellers und werden bei der Hülsencharge gewählt.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/die-parts/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Bushing anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <ul class="nav nav-tabs" aria-label="Nach Art">
+        <li class="nav-item" th:each="item : ${kinds}">
+            <a class="nav-link" th:href="@{/die-parts(kind=${item}, scope=${scopeAll} ? 'all' : null)}"
+               th:classappend="${item == kind} ? 'active'" th:attr="aria-current=${item == kind} ? 'page'">
+                <span th:text="${item.plural}">Bushings</span>
+                <span class="badge text-bg-secondary ms-1" th:text="${counts[item.name()]}">2</span>
+            </a>
+        </li>
+    </ul>
+    <div class="lb-card lb-tablecard lb-tabbed">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3" th:text="|Keine ${kind.plural}.|">Keine Bushings.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/die-parts/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Bushing anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col" class="text-end">Durchmesser</th>
+                    <th scope="col">Hersteller</th>
+                    <th scope="col">Bezeichnung</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="part : ${page.items}">
+                    <td class="text-end text-nowrap" th:text="${part.diameter}">7.341 mm (0.289 in)</td>
+                    <td th:text="${part.manufacturer}">Redding</td>
+                    <td th:text="${part.name}">Titannitrid</td>
+                    <td th:if="${scopeAll}" th:text="${owners[part.id]}">name</td>
+                    <td class="text-end">
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/die-parts/{id}/edit(id=${part.id})}"
+                           th:attr="aria-label=|${part.diameter} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(part.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

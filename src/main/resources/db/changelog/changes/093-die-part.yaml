@@ -1,0 +1,82 @@
+# bushings and mandrels (Aufweitdorne) are user data of their own: made by a manufacturer for its dies (which may
+# be unknown), with a diameter and an optional name. A case batch names the bushing of its sizing die and the
+# mandrel of its expander die instead of a text and a diameter. Each kind is enforced like the kinds of dies.
+# What the batches had is carried over: a mandrel diameter becomes a mandrel, a bushing written as a number a
+# bushing (below 1 it is read as inches, else as millimeters); bushings written otherwise are dropped.
+# Lengths in meters.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1093-die-part
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE die_part (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner        uuid NOT NULL CONSTRAINT fk_die_part_owner REFERENCES app_user (id),
+                kind         text NOT NULL,
+                manufacturer uuid CONSTRAINT fk_die_part_manufacturer REFERENCES manufacturer (id),
+                diameter     numeric NOT NULL,
+                name         text COLLATE case_insensitive,
+                CONSTRAINT uk_die_part_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_die_part_id_kind_owner UNIQUE (id, kind, owner),
+                CONSTRAINT uk_die_part_owner_kind_manufacturer_diameter_name
+                  UNIQUE NULLS NOT DISTINCT (owner, kind, manufacturer, diameter, name),
+                CONSTRAINT ck_die_part_kind CHECK (kind IN ('BUSHING', 'MANDREL')),
+                CONSTRAINT ck_die_part_diameter CHECK (diameter > 0 AND diameter < 0.1),
+                CONSTRAINT ck_die_part_name CHECK (btrim(name) <> '')
+              );
+              CREATE INDEX ix_die_part_owner ON die_part (owner);
+        - sql:
+            comment: "carry over what the case batches had"
+            sql: |
+              ALTER TABLE processed_case RENAME COLUMN bushing TO bushing_text;
+              ALTER TABLE processed_case
+                ADD COLUMN bushing uuid,
+                ADD COLUMN bushing_kind text GENERATED ALWAYS AS ('BUSHING') STORED,
+                ADD COLUMN mandrel uuid,
+                ADD COLUMN mandrel_kind text GENERATED ALWAYS AS ('MANDREL') STORED;
+
+              CREATE TEMPORARY TABLE old_bushing ON COMMIT DROP AS
+                SELECT pc.id, pc.owner, d.manufacturer,
+                       CASE WHEN v < 1 THEN v * 0.0254 ELSE v / 1000 END AS diameter
+                  FROM processed_case pc
+                  LEFT JOIN die d ON d.id = pc.sizing_die
+                  CROSS JOIN LATERAL (SELECT CASE WHEN btrim(pc.bushing_text) ~ '^[0-9]*[.,]?[0-9]+$'
+                                                  THEN CAST(replace(btrim(pc.bushing_text), ',', '.') AS numeric) END AS v) parsed
+                 WHERE v IS NOT NULL;
+              DELETE FROM old_bushing WHERE diameter <= 0 OR diameter >= 0.1;
+              INSERT INTO die_part (owner, kind, manufacturer, diameter)
+                SELECT DISTINCT owner, 'BUSHING', manufacturer, diameter FROM old_bushing;
+              UPDATE processed_case pc SET bushing = p.id
+                FROM old_bushing o JOIN die_part p ON p.owner = o.owner AND p.kind = 'BUSHING'
+                  AND p.manufacturer IS NOT DISTINCT FROM o.manufacturer AND p.diameter = o.diameter AND p.name IS NULL
+               WHERE pc.id = o.id;
+
+              INSERT INTO die_part (owner, kind, manufacturer, diameter)
+                SELECT DISTINCT pc.owner, 'MANDREL', d.manufacturer, pc.mandrel_diameter
+                  FROM processed_case pc LEFT JOIN die d ON d.id = pc.expander_die
+                 WHERE pc.mandrel_used AND pc.mandrel_diameter IS NOT NULL AND pc.mandrel_diameter < 0.1
+                ON CONFLICT DO NOTHING;
+              UPDATE processed_case pc SET mandrel = p.id
+                FROM die_part p
+               WHERE pc.mandrel_used AND p.owner = pc.owner AND p.kind = 'MANDREL' AND p.name IS NULL
+                 AND p.diameter = pc.mandrel_diameter
+                 AND p.manufacturer IS NOT DISTINCT FROM (SELECT manufacturer FROM die WHERE die.id = pc.expander_die);
+        - sql:
+            sql: |
+              ALTER TABLE processed_case
+                DROP CONSTRAINT ck_processed_case_expander_die,
+                DROP CONSTRAINT ck_processed_case_mandrel_diameter,
+                DROP CONSTRAINT ck_processed_case_mandrel_diameter_positive,
+                DROP COLUMN bushing_text,
+                DROP COLUMN mandrel_used,
+                DROP COLUMN mandrel_diameter,
+                ADD CONSTRAINT fk_processed_case_bushing
+                  FOREIGN KEY (bushing, bushing_kind, owner) REFERENCES die_part (id, kind, owner),
+                ADD CONSTRAINT fk_processed_case_mandrel
+                  FOREIGN KEY (mandrel, mandrel_kind, owner) REFERENCES die_part (id, kind, owner),
+                ADD CONSTRAINT ck_processed_case_expander_die CHECK (expander_die IS NULL OR mandrel IS NOT NULL);
+              CREATE INDEX ix_processed_case_bushing ON processed_case (bushing);
+              CREATE INDEX ix_processed_case_mandrel ON processed_case (mandrel);

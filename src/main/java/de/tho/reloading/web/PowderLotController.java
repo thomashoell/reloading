@@ -3,6 +3,7 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.PowderLot;
+import de.tho.reloading.utility.WeightUnit;
 import de.tho.reloading.repository.PowderLotRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.user.CurrentUser;
@@ -10,6 +11,7 @@ import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -132,5 +134,21 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
         lot.setOwner(owner);
         lot.setPowder(product);
         lot.setLotNumber(lotNumber);
+    }
+
+    @Override
+    protected boolean packageByWeight() {
+        return true;
+    }
+
+    @Override
+    protected BigDecimal packageSizeOf(PowderLot lot) {
+        // grams, whatever weight unit the user prefers: powder comes in 500 g or 1 lb (453.6 g)
+        return lot.getPackageWeight() == null ? null : WeightUnit.GRAM.fromSi(lot.getPackageWeight());
+    }
+
+    @Override
+    protected void applyPackageSize(PowderLot lot, BigDecimal size) {
+        lot.setPackageWeight(size == null ? null : WeightUnit.GRAM.toSi(size));
     }
 }

@@ -10,7 +10,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class PrimerLot {
+public class PrimerLot implements Lot {
 
     @Id
     private UUID id;
@@ -19,5 +19,9 @@ public class PrimerLot {
     private UUID owner;
 
     private UUID primer;
+    // used up: no more changes, not offered any more, see Lot
+    private boolean usedUp;
+    // how many came in the package; optional
+    private Integer packageQuantity;
     private String lotNumber;
 }
