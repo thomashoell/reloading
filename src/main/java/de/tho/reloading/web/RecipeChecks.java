@@ -4,6 +4,7 @@ import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.Casing;
+import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
@@ -14,13 +15,16 @@ import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CaliberCatalog;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.repository.PowderLotRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.PrimerLotRepository;
 import de.tho.reloading.repository.PrimerRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
+import de.tho.reloading.repository.SeatingStemRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.DieKind;
 import org.springframework.stereotype.Component;
 import org.springframework.ui.Model;
 import org.springframework.validation.Errors;
@@ -77,13 +81,18 @@ public class RecipeChecks {
     private final PrimerLotRepository primerLotRepository;
     private final ProductOptions options;
     private final UserDataLookup userData;
+    private final DieRepository dieRepository;
+    private final SeatingStemRepository stemRepository;
 
     public RecipeChecks(MasterDataLookup lookup, CaliberCatalog caliberCatalog, CasingRepository casingRepository,
                         BulletRepository bulletRepository, PowderRepository powderRepository,
                         PrimerRepository primerRepository, RifleRepository rifleRepository,
                         ProcessedCaseRepository processedCaseRepository, CasingLotRepository casingLotRepository,
                         BulletLotRepository bulletLotRepository, PowderLotRepository powderLotRepository,
-                        PrimerLotRepository primerLotRepository, ProductOptions options, UserDataLookup userData) {
+                        PrimerLotRepository primerLotRepository, ProductOptions options, UserDataLookup userData,
+                        DieRepository dieRepository, SeatingStemRepository stemRepository) {
+        this.dieRepository = dieRepository;
+        this.stemRepository = stemRepository;
         this.lookup = lookup;
         this.caliberCatalog = caliberCatalog;
         this.casingRepository = casingRepository;
@@ -205,6 +214,78 @@ public class RecipeChecks {
             }
         }
         return fixed;
+    }
+
+    /**
+     * The seating and crimp die of cartridges and the stem of the seating die, all optional: they must belong to
+     * the user, the dies be of their kind and of the caliber of the casing of the recipe, and a stem needs a
+     * seating die that takes stems. Rejected on the fields seatingDie, crimpDie and seatingStem. Whether the stem
+     * is made for the bullet is only a hint, see {@link #stemHint}.
+     */
+    public void dies(Recipe recipe, UUID seatingDie, UUID crimpDie, UUID seatingStem, UUID owner, Errors result) {
+        UUID caliber = caliberOf(recipe.getCasing());
+        Die seating = die(seatingDie, DieKind.SEATING, "seatingDie", caliber, owner, result);
+        die(crimpDie, DieKind.CRIMP, "crimpDie", caliber, owner, result);
+        if (seatingStem != null) {
+            if (stemRepository.findByIdAndOwner(seatingStem, owner).isEmpty()) {
+                result.rejectValue("seatingStem", "unknown", "Bitte einen Setzstempel aus der Liste wählen.");
+            } else if (seating == null || !seating.isInterchangeableStem()) {
+                result.rejectValue("seatingStem", "noStemDie",
+                        "Ein Setzstempel gehört zu einer Setzmatrize mit Wechselstempel.");
+            }
+        }
+    }
+
+    /**
+     * What to tell the user if the stem is not made for the bullet of the recipe, e.g. "Hinweis: Der Setzstempel
+     * R80 ist nicht für dieses Geschoss eingetragen."; null if it is, or there is no stem.
+     */
+    public String stemHint(Recipe recipe, UUID seatingStem, UUID owner) {
+        if (seatingStem == null) {
+            return null;
+        }
+        return stemRepository.findByIdAndOwner(seatingStem, owner)
+                .filter(stem -> stem.getBullets().stream().noneMatch(bullet -> bullet.bullet().equals(recipe.getBullet())))
+                .map(stem -> "Hinweis: Der Setzstempel " + stem.getCode() + " ist nicht für das Geschoss der Ladung eingetragen.")
+                .orElse(null);
+    }
+
+    private Die die(UUID id, DieKind kind, String field, UUID caliber, UUID owner, Errors result) {
+        if (id == null) {
+            return null;
+        }
+        Die die = dieRepository.findByIdAndOwner(id, owner).filter(found -> found.getKind() == kind).orElse(null);
+        if (die == null) {
+            result.rejectValue(field, "unknown", "Bitte eine " + kind.getLabel() + " aus der Liste wählen.");
+        } else if (die.getCaliber() != null && !die.getCaliber().equals(caliber)) {
+            result.rejectValue(field, "wrongCaliber", "Diese Matrize hat nicht das Kaliber der Hülse.");
+            return null;
+        }
+        return die;
+    }
+
+    /**
+     * Model attributes seatingDies and crimpDies: the dies of the caliber of the casing of the recipe; the ones
+     * chosen so far stay whatever they are. seatingStems: all stems of the user, those made for the bullet of the
+     * recipe first and marked; stemHint, see {@link #stemHint}.
+     */
+    public void describeDies(Recipe recipe, UUID seatingDie, UUID crimpDie, UUID seatingStem, AppUser user,
+                             Model model) {
+        UUID caliber = caliberOf(recipe.getCasing());
+        model.addAttribute("seatingDies", userData.dies(user, DieKind.SEATING, caliber, seatingDie));
+        model.addAttribute("crimpDies", userData.dies(user, DieKind.CRIMP, caliber, crimpDie));
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Map<UUID, String> stems = new LinkedHashMap<>();
+        stemRepository.findByOwner(user.getId()).stream()
+                .map(stem -> {
+                    boolean fits = stem.getBullets().stream().anyMatch(bullet -> bullet.bullet().equals(recipe.getBullet()));
+                    return Map.entry(stem.getId(), (fits ? "0" : "1") + manufacturers.get(stem.getManufacturer()) + " "
+                            + stem.getCode() + (fits ? " – für dieses Geschoss" : ""));
+                })
+                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+                .forEach(entry -> stems.put(entry.getKey(), entry.getValue().substring(1)));
+        model.addAttribute("seatingStems", stems);
+        model.addAttribute("stemHint", stemHint(recipe, seatingStem, user.getId()));
     }
 
     /**

@@ -17,6 +17,7 @@ import de.tho.reloading.utility.CaseStep;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.user.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -178,7 +179,9 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsencharge anlegen")))
                 .andExpect(content().string(containsString("href=\"/casing-lots/new\"")))
-                .andExpect(content().string(containsString(">Vollkalibriert<")))
+                // the method comes from a sizing die; without dies there is only "not sized" and a way to one
+                .andExpect(content().string(containsString(">Nicht kalibriert<")))
+                .andExpect(content().string(containsString("href=\"/dies/new?kind=SIZING\"")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
         mvc.perform(get("/").with(user("empty-batch-user")))
                 .andExpect(content().string(containsString("href=\"/processed-cases\"")));
@@ -237,6 +240,8 @@ class ProcessedCasePagesTest {
                 .andExpect(status().is3xxRedirection());
         UUID id = only(owner).getId();
 
+        UUID sizingDie = bench.die(owner, DieKind.SIZING, Calibration.SHOULDER_AND_NECK, true);
+        UUID expanderDie = bench.die(owner, DieKind.EXPANDER, null, false);
         mvc.perform(post("/processed-cases/" + id).with(user("sized-batch-user")).with(csrf())
                         .param("casingLot", lot.toString())
                         .param("quantity", "48")
@@ -248,10 +253,9 @@ class ProcessedCasePagesTest {
                         .param("steps[6].step", "TRIM").param("steps[6].doneOn", "2026-11-15")
                         .param("steps[8].step", "PRIME").param("steps[8].doneOn", "2026-11-16")
                         .param("caseLength", "48.6")
-                        .param("calibrationMethod", "SHOULDER_AND_NECK")
-                        .param("calibrationDie", " Redding Type S ")
+                        .param("sizingDie", sizingDie.toString())
                         .param("bushing", "0.289")
-                        .param("mandrelUsed", "true")
+                        .param("expanderDie", expanderDie.toString())
                         .param("mandrelDiameter", "6.668"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/processed-cases"));
@@ -267,7 +271,9 @@ class ProcessedCasePagesTest {
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.0486");
         // the capacity is measured in series of its own, see shouldTakeTheMedianOfTheCapacityMeasurements
         assertThat(batch.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
-        assertThat(batch.getCalibrationDie()).isEqualTo("Redding Type S");
+        // the method comes from the die
+        assertThat(batch.getSizingDie()).isEqualTo(sizingDie);
+        assertThat(batch.getExpanderDie()).isEqualTo(expanderDie);
         assertThat(batch.getBushing()).isEqualTo("0.289");
         assertThat(batch.getMandrelUsed()).isTrue();
         assertThat(batch.getMandrelDiameter()).isEqualByComparingTo("0.006668");
@@ -284,11 +290,11 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsencharge bearbeiten")))
                 .andExpect(content().string(containsString("value=\"2026-11-15\"")))
-                .andExpect(content().string(containsString("value=\"Redding Type S\"")))
+                .andExpect(content().string(containsString("selected=\"selected\">Hornady SIZING SHOULDER_AND_NECK Bushing, 6.5 Creedmoor (Schulter und Hals, Bushing)<")))
                 .andExpect(content().string(containsString("Noch keine Messreihe")))
                 .andExpect(content().string(containsString("selected=\"selected\">S-LOT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG (6.5 Creedmoor)<")))
-                .andExpect(content().string(containsString("selected=\"selected\">Schulter und Hals<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Hornady EXPANDER<")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         // a completed batch keeps the steps it needs
@@ -415,20 +421,28 @@ class ProcessedCasePagesTest {
                 // what was entered is kept
                 .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")));
 
-        // fired cases need the rifle, sized cases the die, a mandrel its diameter
+        // fired cases need the rifle, a bushing a die that takes bushings, a mandrel its diameter
+        UUID fullDie = bench.die(owner, DieKind.SIZING, Calibration.FULL, false);
+        UUID expanderDie = bench.die(owner, DieKind.EXPANDER, null, false);
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
                         "timesFired", "3",
-                        "calibrationMethod", "FULL", "calibrationDie", " ",
-                        "mandrelUsed", "true"))
+                        "sizingDie", fullDie.toString(), "bushing", "0.289",
+                        "expanderDie", expanderDie.toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte die Waffe wählen, aus der die Hülsen zuletzt verschossen wurden.")))
-                .andExpect(content().string(containsString("Bitte die Matrize angeben.")))
+                .andExpect(content().string(containsString("Ein Bushing gibt es nur mit einer Kalibriermatrize, die Bushings nimmt.")))
                 .andExpect(content().string(containsString("Bitte den Durchmesser des Dorns angeben.")))
                 // what was entered is kept
-                .andExpect(content().string(containsString("selected=\"selected\">Vollkalibriert<")));
+                .andExpect(content().string(containsString("selected=\"selected\">Hornady SIZING FULL, 6.5 Creedmoor (Vollkalibriert)<")));
+
+        // only dies of the user and of their kind
+        UUID seatingDie = bench.die(owner, DieKind.SEATING, null, false);
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot, "sizingDie", seatingDie.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte eine Kalibriermatrize aus der Liste wählen.")));
 
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
-                        "mandrelUsed", "true", "mandrelDiameter", "0", "waterCapacities", "52.5 0"))
+                        "expanderDie", expanderDie.toString(), "mandrelDiameter", "0", "waterCapacities", "52.5 0"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Der Durchmesser muss größer als 0 sein.")))
                 .andExpect(content().string(containsString("Jeder Messwert muss größer als 0")));
@@ -723,21 +737,21 @@ class ProcessedCasePagesTest {
         UUID rifle = rifle(owner, "TRG neck");
 
         mvc.perform(form("/processed-cases", "neck-batch-user", lot,
-                        "calibrationMethod", "NECK", "calibrationDie", "Redding"))
+                        "sizingDie", bench.die(owner, DieKind.SIZING, Calibration.NECK, false).toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Teilkalibrierte Hülsen gehören zu einer Waffe.")));
         mvc.perform(form("/processed-cases", "neck-batch-user", lot,
-                        "calibrationMethod", "SHOULDER_AND_NECK", "calibrationDie", "Redding"))
+                        "sizingDie", bench.die(owner, DieKind.SIZING, Calibration.SHOULDER_AND_NECK, false).toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Teilkalibrierte Hülsen gehören zu einer Waffe.")));
         assertThat(repository.findByOwner(owner)).isEmpty();
 
         // fully sized cases fit every chamber
         mvc.perform(form("/processed-cases", "neck-batch-user", lot,
-                        "calibrationMethod", "FULL", "calibrationDie", "Redding"))
+                        "sizingDie", bench.die(owner, DieKind.SIZING, Calibration.FULL, false).toString()))
                 .andExpect(status().is3xxRedirection());
         mvc.perform(form("/processed-cases", "neck-batch-user", lot,
-                        "calibrationMethod", "NECK", "calibrationDie", "Redding", "firedFrom", rifle.toString()))
+                        "sizingDie", bench.die(owner, DieKind.SIZING, Calibration.NECK, false).toString(), "firedFrom", rifle.toString()))
                 .andExpect(status().is3xxRedirection());
         assertThat(repository.findByOwner(owner)).hasSize(2);
     }

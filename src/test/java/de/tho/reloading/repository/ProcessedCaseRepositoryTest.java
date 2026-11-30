@@ -1,9 +1,11 @@
 package de.tho.reloading.repository;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.DieKind;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
@@ -38,6 +40,9 @@ public class ProcessedCaseRepositoryTest {
     @Autowired
     private ProcessedCaseRepository sut;
 
+    @Autowired
+    private DieRepository dies;
+
     @Test
     void shouldSaveAndFindByCasingLot() {
         Rifle rifle = data.rifle();
@@ -45,9 +50,10 @@ public class ProcessedCaseRepositoryTest {
         processedCase.setTimesFired(2);
         processedCase.setFiredFrom(rifle.getId());
         processedCase.setCalibrationMethod(Calibration.SHOULDER_AND_NECK);
-        processedCase.setCalibrationDie("Redding Type S");
+        processedCase.setSizingDie(die(processedCase.getOwner(), DieKind.SIZING));
         processedCase.setBushing("0.289");
         processedCase.setMandrelUsed(true);
+        processedCase.setExpanderDie(die(processedCase.getOwner(), DieKind.EXPANDER));
         processedCase.setMandrelDiameter(new BigDecimal("0.00668"));
 
         sut.save(processedCase);
@@ -63,7 +69,8 @@ public class ProcessedCaseRepositoryTest {
         assertThat(actual.getFiredFrom()).isEqualTo(rifle.getId());
         assertThat(actual.getCaseLength()).isEqualByComparingTo(TestData.CASE_LENGTH);
         assertThat(actual.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
-        assertThat(actual.getCalibrationDie()).isEqualTo("Redding Type S");
+        assertThat(actual.getSizingDie()).isEqualTo(processedCase.getSizingDie());
+        assertThat(actual.getExpanderDie()).isEqualTo(processedCase.getExpanderDie());
         assertThat(actual.getBushing()).isEqualTo("0.289");
         assertThat(actual.getMandrelUsed()).isTrue();
         assertThat(actual.getMandrelDiameter()).isEqualByComparingTo("0.00668");
@@ -112,13 +119,37 @@ public class ProcessedCaseRepositoryTest {
     }
 
     @Test
-    void shouldRejectCalibrationMethodWithoutDie() {
+    void shouldRejectSizingDieWithoutCalibrationMethod() {
         ProcessedCase processedCase = data.newProcessedCase();
-        processedCase.setCalibrationMethod(Calibration.NECK);
+        processedCase.setSizingDie(die(processedCase.getOwner(), DieKind.SIZING));
 
         assertThatThrownBy(() -> sut.save(processedCase))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_processed_case_calibration_die");
+                .hasMessageContaining("ck_processed_case_sizing_die");
+    }
+
+    @Test
+    void shouldTakeOnlyADieOfItsKind() {
+        ProcessedCase processedCase = data.newProcessedCase();
+        processedCase.setCalibrationMethod(Calibration.FULL);
+        processedCase.setSizingDie(die(processedCase.getOwner(), DieKind.SEATING));
+
+        assertThatThrownBy(() -> sut.save(processedCase))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_processed_case_sizing_die");
+    }
+
+    /** A die of this kind of the owner, in the caliber of the test data; an expander die for any caliber. */
+    private java.util.UUID die(java.util.UUID owner, DieKind kind) {
+        Die die = new Die();
+        die.setOwner(owner);
+        die.setKind(kind);
+        die.setManufacturer(data.manufacturer("Hornady").getId());
+        die.setModel(kind + " " + java.util.UUID.randomUUID());
+        die.setCaliber(kind == DieKind.EXPANDER ? null : data.caliber().getId());
+        die.setCalibration(kind == DieKind.SIZING ? Calibration.SHOULDER_AND_NECK : null);
+        die.setBushing(kind == DieKind.SIZING);
+        return dies.save(die).getId();
     }
 
     @Test

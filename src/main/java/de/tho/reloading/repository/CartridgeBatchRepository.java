@@ -55,6 +55,12 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
 
     long countByOwnerAndRifle(UUID owner, UUID rifle);
 
+    long countByOwnerAndSeatingDie(UUID owner, UUID seatingDie);
+
+    long countByOwnerAndCrimpDie(UUID owner, UUID crimpDie);
+
+    long countByOwnerAndSeatingStem(UUID owner, UUID seatingStem);
+
     /** The batch with this short code, see ShortCode. */
     Optional<CartridgeBatch> findByCode(String code);
 

@@ -1,0 +1,64 @@
+# dies (Matrizen) are user data like rifles: what the user owns, by manufacturer, model and caliber. Each kind is
+# used in one place only: sizing and expander (mandrel) dies when cases are prepared, seating and crimp dies when
+# cartridges are loaded. The column of each place has a generated kind, so a foreign key over (die, kind, owner)
+# only takes a die of that kind. A sizing die says how it sizes (the calibration method of the case batch) and
+# whether it takes bushings. An expander die body fits many calibers, so it may have none.
+# The old free text of the die of a case batch is dropped.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1089-die
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE die (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner        uuid NOT NULL CONSTRAINT fk_die_owner REFERENCES app_user (id),
+                kind         text NOT NULL,
+                manufacturer uuid NOT NULL CONSTRAINT fk_die_manufacturer REFERENCES manufacturer (id),
+                model        text COLLATE case_insensitive NOT NULL,
+                caliber      uuid CONSTRAINT fk_die_caliber REFERENCES caliber (id),
+                calibration  text,
+                bushing      boolean NOT NULL DEFAULT false,
+                CONSTRAINT uk_die_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_die_id_kind_owner UNIQUE (id, kind, owner),
+                CONSTRAINT uk_die_owner_kind_manufacturer_model_caliber
+                  UNIQUE NULLS NOT DISTINCT (owner, kind, manufacturer, model, caliber),
+                CONSTRAINT ck_die_kind CHECK (kind IN ('SIZING', 'EXPANDER', 'SEATING', 'CRIMP')),
+                CONSTRAINT ck_die_model CHECK (btrim(model) <> ''),
+                CONSTRAINT ck_die_calibration CHECK ((kind = 'SIZING') = (calibration IS NOT NULL)
+                  AND calibration IN ('FULL', 'NECK', 'SHOULDER_AND_NECK')),
+                CONSTRAINT ck_die_bushing CHECK (kind = 'SIZING' OR NOT bushing),
+                CONSTRAINT ck_die_caliber CHECK (kind = 'EXPANDER' OR caliber IS NOT NULL)
+              );
+              CREATE INDEX ix_die_owner ON die (owner);
+        - sql:
+            comment: "the calibration method of a case batch comes from its sizing die; old batches keep theirs"
+            sql: |
+              ALTER TABLE processed_case
+                DROP CONSTRAINT ck_processed_case_calibration_die,
+                DROP COLUMN calibration_die,
+                ADD COLUMN sizing_die uuid,
+                ADD COLUMN sizing_die_kind text GENERATED ALWAYS AS ('SIZING') STORED,
+                ADD COLUMN expander_die uuid,
+                ADD COLUMN expander_die_kind text GENERATED ALWAYS AS ('EXPANDER') STORED,
+                ADD CONSTRAINT fk_processed_case_sizing_die
+                  FOREIGN KEY (sizing_die, sizing_die_kind, owner) REFERENCES die (id, kind, owner),
+                ADD CONSTRAINT fk_processed_case_expander_die
+                  FOREIGN KEY (expander_die, expander_die_kind, owner) REFERENCES die (id, kind, owner),
+                ADD CONSTRAINT ck_processed_case_sizing_die CHECK (sizing_die IS NULL OR calibration_method IS NOT NULL),
+                ADD CONSTRAINT ck_processed_case_expander_die CHECK (expander_die IS NULL OR mandrel_used);
+              CREATE INDEX ix_processed_case_sizing_die ON processed_case (sizing_die);
+              CREATE INDEX ix_processed_case_expander_die ON processed_case (expander_die);
+              ALTER TABLE cartridge_batch
+                ADD COLUMN seating_die uuid,
+                ADD COLUMN seating_die_kind text GENERATED ALWAYS AS ('SEATING') STORED,
+                ADD COLUMN crimp_die uuid,
+                ADD COLUMN crimp_die_kind text GENERATED ALWAYS AS ('CRIMP') STORED,
+                ADD CONSTRAINT fk_cartridge_batch_seating_die
+                  FOREIGN KEY (seating_die, seating_die_kind, owner) REFERENCES die (id, kind, owner),
+                ADD CONSTRAINT fk_cartridge_batch_crimp_die
+                  FOREIGN KEY (crimp_die, crimp_die_kind, owner) REFERENCES die (id, kind, owner);
+              CREATE INDEX ix_cartridge_batch_seating_die ON cartridge_batch (seating_die);
+              CREATE INDEX ix_cartridge_batch_crimp_die ON cartridge_batch (crimp_die);

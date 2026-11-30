@@ -1,6 +1,10 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.repository.DieRepository;
+import de.tho.reloading.entity.Casing;
+import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.CaseCapacitySeries;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.CartridgeBatch;
@@ -94,13 +98,16 @@ public class ProcessedCaseController {
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
     private final Access access;
+    private final DieRepository dieRepository;
 
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository,
                                    CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
-                                   MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+                                   MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
+                                   DieRepository dieRepository) {
+        this.dieRepository = dieRepository;
         this.capacitySeriesRepository = capacitySeriesRepository;
         this.repository = repository;
         this.service = service;
@@ -231,10 +238,9 @@ public class ProcessedCaseController {
         form.setTimesFired(batch.getTimesFired());
         form.setFiredFrom(batch.getFiredFrom());
         form.setCaseLength(LengthUnit.MILLIMETER.fromSi(batch.getCaseLength()));
-        form.setCalibrationMethod(batch.getCalibrationMethod());
-        form.setCalibrationDie(batch.getCalibrationDie());
+        form.setSizingDie(batch.getSizingDie());
         form.setBushing(batch.getBushing());
-        form.setMandrelUsed(Boolean.TRUE.equals(batch.getMandrelUsed()));
+        form.setExpanderDie(batch.getExpanderDie());
         form.setMandrelDiameter(LengthUnit.MILLIMETER.fromSi(batch.getMandrelDiameter()));
         return form(form, id, service.steps(user.getId(), id), user, model);
     }
@@ -289,7 +295,7 @@ public class ProcessedCaseController {
         Map<CaseStep, LocalDate> steps = steps(form);
         // a new batch can come with its first series of measurements; the series of an existing one are changed below it
         List<BigDecimal> capacities = id == null ? capacities(form, result) : List.of();
-        validate(form, id, user, result);
+        Dies dies = validate(form, batch, id, user, result);
         // begun on the day of the earliest step; without steps the day it was begun stays, a new batch today
         LocalDate processedOn = steps.values().stream().min(Comparator.naturalOrder())
                 .orElse(batch.getProcessedOn() != null ? batch.getProcessedOn() : LocalDate.now());
@@ -313,12 +319,13 @@ public class ProcessedCaseController {
             batch.setTimesFired(form.getTimesFired());
             batch.setFiredFrom(form.getFiredFrom());
             batch.setCaseLength(LengthUnit.MILLIMETER.toSi(form.getCaseLength()));
-            batch.setCalibrationMethod(form.getCalibrationMethod());
-            batch.setCalibrationDie(blankToNull(form.getCalibrationDie()));
+            batch.setCalibrationMethod(dies.calibration());
+            batch.setSizingDie(form.getSizingDie());
             batch.setBushing(blankToNull(form.getBushing()));
-            batch.setMandrelUsed(form.isMandrelUsed());
+            batch.setMandrelUsed(dies.mandrel());
+            batch.setExpanderDie(form.getExpanderDie());
             // no mandrel, no diameter
-            batch.setMandrelDiameter(form.isMandrelUsed() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
+            batch.setMandrelDiameter(dies.mandrel() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
             try {
                 service.save(batch, steps, capacities);
                 redirect.addFlashAttribute("success", completedOn == null
@@ -339,7 +346,7 @@ public class ProcessedCaseController {
      *
      * @param id null for a new batch
      */
-    private void validate(ProcessedCaseForm form, UUID id, AppUser user, BindingResult result) {
+    private Dies validate(ProcessedCaseForm form, ProcessedCase batch, UUID id, AppUser user, BindingResult result) {
         UUID owner = user.getId();
         CasingLot lot = form.getCasingLot() == null ? null
                 : casingLotRepository.findByIdAndOwner(form.getCasingLot(), owner).orElse(null);
@@ -358,8 +365,16 @@ public class ProcessedCaseController {
                 && batchRepository.findByIdAndOwner(form.getSourceBatch(), owner).isEmpty()) {
             result.reject("unknownBatch", "Die Patronencharge, aus der die Hülsen stammen sollen, gibt es nicht.");
         }
+        UUID caliber = lot == null ? null : caliberOf(lot);
+        Die sizing = die(form.getSizingDie(), DieKind.SIZING, "sizingDie", caliber, owner, result);
+        Die expander = die(form.getExpanderDie(), DieKind.EXPANDER, "expanderDie", caliber, owner, result);
+        // batches from before dies were data of their own keep what they had until a die is chosen
+        Calibration calibration = sizing != null ? sizing.getCalibration()
+                : form.getSizingDie() == null && batch.getSizingDie() == null ? batch.getCalibrationMethod() : null;
+        boolean mandrel = expander != null || form.getExpanderDie() == null && batch.getExpanderDie() == null
+                && Boolean.TRUE.equals(batch.getMandrelUsed());
         // cases that are not sized over their full length fit one chamber only
-        if (form.getCalibrationMethod() != null && form.getCalibrationMethod() != Calibration.FULL
+        if (calibration != null && calibration != Calibration.FULL
                 && form.getFiredFrom() == null) {
             result.rejectValue("firedFrom", "requiredForSizing",
                     "Teilkalibrierte Hülsen gehören zu einer Waffe. Bitte die Waffe wählen.");
@@ -368,12 +383,40 @@ public class ProcessedCaseController {
             result.rejectValue("firedFrom", "required",
                     "Bitte die Waffe wählen, aus der die Hülsen zuletzt verschossen wurden.");
         }
-        if (form.getCalibrationMethod() != null && blankToNull(form.getCalibrationDie()) == null) {
-            result.rejectValue("calibrationDie", "required", "Bitte die Matrize angeben.");
+        if (blankToNull(form.getBushing()) != null && (sizing == null || !sizing.isBushing())) {
+            result.rejectValue("bushing", "noBushingDie", "Ein Bushing gibt es nur mit einer Kalibriermatrize, die Bushings nimmt.");
         }
-        if (form.isMandrelUsed() && form.getMandrelDiameter() == null) {
+        if (mandrel && form.getMandrelDiameter() == null) {
             result.rejectValue("mandrelDiameter", "required", "Bitte den Durchmesser des Dorns angeben.");
         }
+        return new Dies(calibration, mandrel);
+    }
+
+    /** What the dies of a batch make of it: its calibration method and whether a mandrel was used. */
+    private record Dies(Calibration calibration, boolean mandrel) {
+    }
+
+    /**
+     * The die of the user with this id, if it is of this kind and fits the caliber; null for none.
+     *
+     * @param caliber of the cases; null if unknown, then any caliber is taken
+     */
+    private Die die(UUID id, DieKind kind, String field, UUID caliber, UUID owner, BindingResult result) {
+        if (id == null) {
+            return null;
+        }
+        Die die = dieRepository.findByIdAndOwner(id, owner).filter(found -> found.getKind() == kind).orElse(null);
+        if (die == null) {
+            result.rejectValue(field, "unknown", "Bitte eine " + kind.getLabel() + " aus der Liste wählen.");
+        } else if (caliber != null && die.getCaliber() != null && !caliber.equals(die.getCaliber())) {
+            result.rejectValue(field, "wrongCaliber", "Diese Matrize hat nicht das Kaliber der Hülsen.");
+            return null;
+        }
+        return die;
+    }
+
+    private UUID caliberOf(CasingLot lot) {
+        return casingRepository.findById(lot.getCasing()).map(Casing::getCaliber).orElse(null);
     }
 
     /**
@@ -593,7 +636,13 @@ public class ProcessedCaseController {
         model.addAttribute("factoryLots", casingLotRepository.findByOwner(user.getId()).stream()
                 .filter(CasingLot::isFactoryAmmunition).map(CasingLot::getId).collect(Collectors.toSet()));
         model.addAttribute("rifles", userData.rifles(user));
-        model.addAttribute("calibrationMethods", Calibration.values());
+        // the dies of the caliber of the cases, as far as the lot is known
+        UUID caliber = form.getCasingLot() == null ? null : casingLotRepository.findByIdAndOwner(form.getCasingLot(), user.getId())
+                .map(this::caliberOf).orElse(null);
+        model.addAttribute("sizingDies", userData.dies(user, DieKind.SIZING, caliber, form.getSizingDie()));
+        model.addAttribute("expanderDies", userData.dies(user, DieKind.EXPANDER, caliber, form.getExpanderDie()));
+        model.addAttribute("legacyCalibration", stored != null && stored.getSizingDie() == null
+                && stored.getCalibrationMethod() != null ? stored.getCalibrationMethod().getLabel() : null);
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
         model.addAttribute("capacityMedian", capacityMedian(form.getWaterCapacities()));
         if (id != null) {

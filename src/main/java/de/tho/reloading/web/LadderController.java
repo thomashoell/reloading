@@ -245,6 +245,9 @@ public class LadderController {
             form.setPowderLot(first.getPowderLot());
             form.setPrimerLot(first.getPrimerLot());
             form.setLoadedOn(first.getLoadedOn());
+            form.setSeatingDie(first.getSeatingDie());
+            form.setCrimpDie(first.getCrimpDie());
+            form.setSeatingStem(first.getSeatingStem());
             form.setValues(String.join("\n", steps.stream().map(step -> value(ladder, step, user)).toList()));
             form.setQuantities(String.join("\n", steps.stream()
                     .map(step -> String.valueOf(step.batch().getQuantity())).toList()));
@@ -264,6 +267,7 @@ public class LadderController {
         UUID kept = stored.isEmpty() ? null : stored.getFirst().batch().getProcessedCase();
         UUID fixed = checks.lots(ladder, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
                 form.getPrimerLot(), kept, user.getId(), result);
+        checks.dies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user.getId(), result);
         if (fixed != null && ladder.getRifle() != null && !fixed.equals(ladder.getRifle())) {
             Map<UUID, String> rifles = userData.rifles(user);
             result.rejectValue("processedCase", "fixed", "Diese Hülsen sind teilkalibriert für " + rifles.get(fixed)
@@ -274,8 +278,10 @@ public class LadderController {
             try {
                 service.saveSteps(ladder, new LadderService.Lots(form.getProcessedCase(), form.getBulletLot(),
                         form.getPowderLot(), form.getPrimerLot(), form.getLoadedOn(),
-                        ladder.getRifle() != null ? ladder.getRifle() : fixed), steps);
-                redirect.addFlashAttribute("success", "Die Stufen wurden gespeichert.");
+                        ladder.getRifle() != null ? ladder.getRifle() : fixed, form.getSeatingDie(),
+                        form.getCrimpDie(), form.getSeatingStem()), steps);
+                String hint = checks.stemHint(ladder, form.getSeatingStem(), user.getId());
+                redirect.addFlashAttribute("success", "Die Stufen wurden gespeichert." + (hint == null ? "" : " " + hint));
                 return "redirect:" + PATH + "/" + id + "/edit";
             } catch (DataIntegrityViolationException e) {
                 log.warn("Steps of ladder {} were rejected by the database: {}", id, e.getMessage());
@@ -408,6 +414,7 @@ public class LadderController {
         model.addAttribute("stepsOpen", steps.isEmpty() || failed);
         model.addAttribute("locked", used(ladder));
         checks.describeLots(ladder, form.getProcessedCase(), user, model);
+        checks.describeDies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
         model.addAttribute("action", PATH + "/" + id + "/steps");
         model.addAttribute("deleteAction", PATH + "/" + id + "/delete");

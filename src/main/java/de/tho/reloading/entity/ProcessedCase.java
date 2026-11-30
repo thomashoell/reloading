@@ -49,10 +49,14 @@ public class ProcessedCase {
     private UUID firedFrom;
     // meters; required once the batch is completed
     private BigDecimal caseLength;
+    // from the sizing die; batches from before dies were data of their own may have it without a die
     private Calibration calibrationMethod;
-    private String calibrationDie;
+    // the die the cases were sized with, see Die
+    private UUID sizingDie;
     private String bushing;
+    // whether the necks were expanded with a mandrel, then with this expander die (older batches: without)
     private Boolean mandrelUsed;
+    private UUID expanderDie;
     // meters
     private BigDecimal mandrelDiameter;
 }

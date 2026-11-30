@@ -136,30 +136,36 @@
             </div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Kalibrierung</h2>
-            <div class="mb-3">
-                <label for="calibrationMethod" class="form-label">Methode</label>
-                <select id="calibrationMethod" class="form-select" th:field="*{calibrationMethod}">
-                    <option value="">Nicht kalibriert</option>
-                    <option th:each="method : ${calibrationMethods}" th:value="${method}" th:text="${method.label}">Methode</option>
-                </select>
-            </div>
+            <p class="alert alert-secondary" th:if="${legacyCalibration != null}">
+                Bisher ohne Matrize erfasst: <strong th:text="${legacyCalibration}">Halskalibriert</strong>. Mit einer
+                Kalibriermatrize kommt die Methode aus ihr.
+            </p>
             <div class="row g-3 mb-3">
-                <div class="col-sm-7">
-                    <label for="calibrationDie" class="form-label">Matrize</label>
-                    <input type="text" id="calibrationDie" class="form-control" th:field="*{calibrationDie}" autocomplete="off"
-                           th:classappend="${#fields.hasErrors('calibrationDie')} ? 'is-invalid'"
-                           th:attr="aria-describedby=${#fields.hasErrors('calibrationDie')} ? 'calibrationDie-error' : 'calibrationDie-help'">
-                    <div class="invalid-feedback" id="calibrationDie-error" th:if="${#fields.hasErrors('calibrationDie')}" th:errors="*{calibrationDie}">Fehler</div>
-                    <div class="form-text" id="calibrationDie-help">Pflicht, wenn kalibriert wurde.</div>
+                <div class="col-sm-8">
+                    <label for="sizingDie" class="form-label">Kalibriermatrize</label>
+                    <select id="sizingDie" class="form-select" th:field="*{sizingDie}"
+                            th:classappend="${#fields.hasErrors('sizingDie')} ? 'is-invalid'" aria-describedby="sizingDie-help">
+                        <option value="">Nicht kalibriert</option>
+                        <option th:each="item : ${sizingDies}" th:value="${item.key}" th:text="${item.value}">Redding Type S</option>
+                    </select>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('sizingDie')}" th:errors="*{sizingDie}">Fehler</div>
+                    <div class="form-text" id="sizingDie-help">Die Methode kommt aus der Matrize. <a th:href="@{/dies/new(kind='SIZING')}">Matrize anlegen</a></div>
                 </div>
-                <div class="col-sm-5">
+                <div class="col-sm-4">
                     <label for="bushing" class="form-label">Bushing <span class="lb-optional">optional</span></label>
-                    <input type="text" id="bushing" class="form-control" th:field="*{bushing}" autocomplete="off">
+                    <input type="text" id="bushing" class="form-control" th:field="*{bushing}" autocomplete="off"
+                           th:classappend="${#fields.hasErrors('bushing')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('bushing')}" th:errors="*{bushing}">Fehler</div>
                 </div>
             </div>
-            <div class="form-check mb-2">
-                <input type="checkbox" id="mandrelUsed" class="form-check-input" th:field="*{mandrelUsed}">
-                <label for="mandrelUsed" class="form-check-label">Hals mit Dorn aufgeweitet</label>
+            <div class="mb-3">
+                <label for="expanderDie" class="form-label">Dornmatrize</label>
+                <select id="expanderDie" class="form-select" th:field="*{expanderDie}"
+                        th:classappend="${#fields.hasErrors('expanderDie')} ? 'is-invalid'">
+                    <option value="">Kein Dorn</option>
+                    <option th:each="item : ${expanderDies}" th:value="${item.key}" th:text="${item.value}">21st Century</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('expanderDie')}" th:errors="*{expanderDie}">Fehler</div>
             </div>
             <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${user.lengthUnit.symbol}">
                 <label for="mandrelDiameter" class="form-label">Durchmesser des Dorns</label>
@@ -171,7 +177,7 @@
                     <span class="input-group-text" data-length-unit>mm</span>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrelDiameter')}" th:errors="*{mandrelDiameter}">Fehler</div>
                 </div>
-                <div class="form-text" id="mandrelDiameter-help"><span class="lb-length-other" data-length-other></span> Pflicht mit Dorn, z. B. .2625 in (6.6675 mm). Ohne Haken wird der Wert nicht gespeichert.</div>
+                <div class="form-text" id="mandrelDiameter-help"><span class="lb-length-other" data-length-other></span> Pflicht mit Dornmatrize, z. B. .2625 in (6.6675 mm). Ohne Dornmatrize wird der Wert nicht gespeichert.</div>
             </div>
 
             <div class="d-flex gap-2 mt-4">

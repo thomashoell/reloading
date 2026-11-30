@@ -77,6 +77,37 @@
                 <div class="invalid-feedback" id="primerLot-error" th:if="${#fields.hasErrors('primerLot')}" th:errors="*{primerLot}">Fehler</div>
             </div>
 
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="seatingDie" class="form-label">Setzmatrize <span class="lb-optional">optional</span></label>
+                    <select id="seatingDie" class="form-select" th:field="*{seatingDie}"
+                            th:classappend="${#fields.hasErrors('seatingDie')} ? 'is-invalid'">
+                        <option value="">Keine Angabe</option>
+                        <option th:each="item : ${seatingDies}" th:value="${item.key}" th:text="${item.value}">Redding Competition Seater</option>
+                    </select>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('seatingDie')}" th:errors="*{seatingDie}">Fehler</div>
+                </div>
+                <div class="col-sm-6">
+                    <label for="crimpDie" class="form-label">Crimpmatrize <span class="lb-optional">optional</span></label>
+                    <select id="crimpDie" class="form-select" th:field="*{crimpDie}"
+                            th:classappend="${#fields.hasErrors('crimpDie')} ? 'is-invalid'">
+                        <option value="">Nicht gecrimpt</option>
+                        <option th:each="item : ${crimpDies}" th:value="${item.key}" th:text="${item.value}">Lee Factory Crimp</option>
+                    </select>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('crimpDie')}" th:errors="*{crimpDie}">Fehler</div>
+                </div>
+            </div>
+            <div class="mb-3" th:if="${!seatingStems.isEmpty()}">
+                <label for="seatingStem" class="form-label">Setzstempel <span class="lb-optional">nur bei Wechselstempel</span></label>
+                <select id="seatingStem" class="form-select" th:field="*{seatingStem}"
+                        th:classappend="${#fields.hasErrors('seatingStem')} ? 'is-invalid'">
+                    <option value="">Keine Angabe</option>
+                    <option th:each="item : ${seatingStems}" th:value="${item.key}" th:text="${item.value}">Triebel R80</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('seatingStem')}" th:errors="*{seatingStem}">Fehler</div>
+                <div class="form-text text-warning-emphasis" th:if="${stemHint != null}" th:text="${stemHint}">Hinweis</div>
+            </div>
+
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Charge</h2>
             <div class="row g-3 mb-3">
                 <div class="col-sm-6">

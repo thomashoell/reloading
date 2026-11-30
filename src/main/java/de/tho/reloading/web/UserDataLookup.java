@@ -4,6 +4,7 @@ import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Casing;
+import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Recipe;
@@ -11,9 +12,11 @@ import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.utility.WeightUnit;
 import org.springframework.stereotype.Component;
 
@@ -39,16 +42,58 @@ public class UserDataLookup {
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final MasterDataLookup lookup;
+    private final DieRepository dieRepository;
 
     public UserDataLookup(RifleRepository rifleRepository, LoadRepository loadRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
-                          PowderRepository powderRepository, MasterDataLookup lookup) {
+                          PowderRepository powderRepository, MasterDataLookup lookup, DieRepository dieRepository) {
+        this.dieRepository = dieRepository;
         this.rifleRepository = rifleRepository;
         this.loadRepository = loadRepository;
         this.casingRepository = casingRepository;
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.lookup = lookup;
+    }
+
+    /**
+     * The dies of this kind of the user that fit this caliber, sorted by name: id to their name as in
+     * {@link #die}. An expander die without caliber fits any.
+     *
+     * @param caliber null for all of the kind
+     * @param kept    a die to offer anyway, e.g. the one chosen so far; may be null
+     */
+    public Map<UUID, String> dies(AppUser user, DieKind kind, UUID caliber, UUID kept) {
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Map<UUID, String> calibers = lookup.caliberNames();
+        Map<UUID, String> names = new LinkedHashMap<>();
+        dieRepository.findByOwnerAndKind(user.getId(), kind).stream()
+                .filter(die -> caliber == null || die.getCaliber() == null || caliber.equals(die.getCaliber())
+                        || die.getId().equals(kept))
+                .map(die -> Map.entry(die.getId(), name(die, manufacturers, calibers)))
+                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+                .forEach(entry -> names.put(entry.getKey(), entry.getValue()));
+        return names;
+    }
+
+    /**
+     * What a die is called: "Redding Type S Full Length Bushing, 6.5 Creedmoor (Vollkalibriert, Bushing)";
+     * empty for null or a die of somebody else.
+     */
+    public String die(AppUser user, UUID id) {
+        return id == null ? "" : dieRepository.findByIdAndOwner(id, user.getId())
+                .map(die -> name(die, lookup.manufacturerNames(), lookup.caliberNames())).orElse("");
+    }
+
+    private static String name(Die die, Map<UUID, String> manufacturers, Map<UUID, String> calibers) {
+        String name = manufacturers.get(die.getManufacturer()) + " " + die.getModel()
+                + (die.getCaliber() == null ? "" : ", " + calibers.get(die.getCaliber()));
+        if (die.getKind() == DieKind.SIZING) {
+            name += " (" + die.getCalibration().getLabel() + (die.isBushing() ? ", Bushing)" : ")");
+        } else if (die.isInterchangeableStem()) {
+            name += " (Wechselstempel)";
+        }
+        return name;
     }
 
     /** The rifles of the user sorted by name: id to "name (caliber)". */

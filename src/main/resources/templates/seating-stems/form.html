@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Setzstempel')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Setzstempel anlegen' : 'Setzstempel bearbeiten'">Setzstempel</h1>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-7">
+                    <label for="manufacturer" class="form-label">Hersteller</label>
+                    <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
+                            th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'">
+                        <option value="">Bitte wählen</option>
+                        <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
+                    </select>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
+                </div>
+                <div class="col-sm-5">
+                    <label for="code" class="form-label">Code</label>
+                    <input type="text" id="code" class="form-control" th:field="*{code}" autocomplete="off"
+                           th:classappend="${#fields.hasErrors('code')} ? 'is-invalid'" aria-describedby="code-help">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">Fehler</div>
+                    <div class="form-text" id="code-help">Wie im Katalog, z. B. „R80“.</div>
+                </div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Für Geschosse</h2>
+            <p class="form-text mt-0 mb-3">Wie im Katalog des Herstellers. Beim Laden ist es ein Hinweis, ob der Stempel zum Geschoss passt.</p>
+            <div class="invalid-feedback d-block mb-2" th:if="${#fields.hasErrors('bullets')}" th:errors="*{bullets}">Fehler</div>
+            <div class="form-check mb-2" th:each="bullet, row : ${chosenBullets}">
+                <input class="form-check-input" type="checkbox" name="bullets" th:value="${bullet.id}" checked
+                       th:id="|bullet-${row.index}|">
+                <label class="form-check-label" th:for="|bullet-${row.index}|" th:text="${bullet.label}">Hornady ELD Match</label>
+            </div>
+            <p class="form-text mb-3" th:if="${!chosenBullets.isEmpty()}">Haken entfernen und speichern, um ein Geschoss zu streichen.</p>
+            <div class="mb-2" th:each="n : ${newBulletFields}">
+                <label class="form-label visually-hidden" th:for="|new-bullet-${n}|">Geschoss hinzufügen</label>
+                <select class="form-select" name="bullets" th:id="|new-bullet-${n}|" data-search="/search/bullets">
+                    <option value="">Geschoss hinzufügen</option>
+                </select>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/seating-stems}">Abbrechen</a>
+            </div>
+        </fieldset>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Setzstempel löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Ein Stempel, mit dem schon Patronen geladen wurden, kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/search-select.js}" defer></script>
+</body>
+</html>

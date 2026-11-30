@@ -56,4 +56,8 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
     long countByOwnerAndSourceBatch(UUID owner, UUID sourceBatch);
 
     long countByOwnerAndFiredFrom(UUID owner, UUID firedFrom);
+
+    long countByOwnerAndSizingDie(UUID owner, UUID sizingDie);
+
+    long countByOwnerAndExpanderDie(UUID owner, UUID expanderDie);
 }
