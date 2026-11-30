@@ -68,12 +68,9 @@
         </fieldset>
         </form>
     </div>
-    <section class="lb-card lb-formcard mt-4" th:if="${measurementsPath != null}" aria-labelledby="measurements-title">
-        <h2 class="lb-eyebrow d-block mb-3" id="measurements-title">Messwerte</h2>
-        <p class="mb-3" th:if="${measurementSummary != null}" th:text="${measurementSummary}">Gewicht 140.12 gr (Median aus 10)</p>
-        <p class="lb-lead mb-3" th:if="${measurementSummary == null}">Noch keine. Gewogene und gemessene Geschosse dieses Loses gehen in die Drallstabilität deiner Ladungen ein.</p>
-        <a class="btn btn-outline-primary" th:href="@{${measurementsPath}}" th:text="${readOnly} ? 'Messwerte ansehen' : 'Messwerte eintragen'">Messwerte eintragen</a>
-    </section>
+    <th:block th:if="${seriesSection != null}">
+        <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
+    </th:block>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Los löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Ein Los, das in Hülsenchargen oder Ladungen vorkommt, kann nicht gelöscht werden.</p>
@@ -85,5 +82,6 @@
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/search-select.js}" defer></script>
 <script th:src="@{/js/lot-kind.js}" defer th:if="${lotNumberOptional}"></script>
+<script th:src="@{/js/series-grid.js}" defer th:if="${seriesSection != null}"></script>
 </body>
 </html>

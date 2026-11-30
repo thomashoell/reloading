@@ -374,6 +374,12 @@ public class VelocitySeriesController {
         model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("batches", batchOptions(user, form.getCartridgeBatch()));
         model.addAttribute("summary", summary(form.getVelocities()));
+        String headline = id == null ? null : headline(form);
+        Object binding = model.getAttribute(BindingResult.MODEL_KEY_PREFIX + "form");
+        boolean failed = binding instanceof BindingResult result && result.hasFieldErrors("velocities");
+        model.addAttribute("velocityHeadline", headline);
+        // folded like the other series of measurements; open where there is something to type or to fix
+        model.addAttribute("velocitiesOpen", headline == null || failed);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         if (id != null) {
@@ -398,6 +404,22 @@ public class VelocitySeriesController {
         Map<UUID, String> options = new LinkedHashMap<>();
         batches.forEach(batch -> options.put(batch.getId(), names.get(batch.getId())));
         return options;
+    }
+
+    /** e.g. "Gemessen am 12.05.2026 · 10 Schüsse · Median 863.5 m/s"; null if the velocities can't be read. */
+    private String headline(VelocitySeriesForm form) {
+        List<BigDecimal> velocities;
+        try {
+            velocities = NumberSeries.parse(form.getVelocities());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (velocities.isEmpty() || form.getMeasuredOn() == null) {
+            return null;
+        }
+        BigDecimal median = statistics.median(velocities).setScale(1, java.math.RoundingMode.HALF_UP);
+        return "Gemessen am " + DATE.format(form.getMeasuredOn()) + " · " + velocities.size()
+                + (velocities.size() == 1 ? " Schuss" : " Schüsse") + " · Median " + median.toPlainString() + " m/s";
     }
 
     /** What the velocities in the text field add up to; null if there are none or they can't be read. */

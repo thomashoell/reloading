@@ -128,20 +128,23 @@
                 </div>
                 <div class="form-text" id="caseLength-help"><span class="lb-length-other" data-length-other></span> Ein Klick auf die Einheit schaltet zwischen Millimetern und Zoll um.</div>
             </div>
-            <div class="mb-3">
+            <!-- a new batch: its first series of measurements; the series of an existing one are below the form -->
+            <div class="mb-3" th:if="${deleteAction == null}">
                 <label for="waterCapacities" class="form-label">Hülsenvolumen <span class="lb-optional">optional</span></label>
-                <textarea id="waterCapacities" class="form-control" rows="4" autocomplete="off" spellcheck="false"
+                <div data-series-grid>
+                <textarea id="waterCapacities" data-label="Wasser (gr)" class="form-control" rows="4" autocomplete="off" spellcheck="false"
                           th:field="*{waterCapacities}"
                           th:classappend="${#fields.hasErrors('waterCapacities')} ? 'is-invalid'"
                           aria-describedby="waterCapacities-median waterCapacities-help"></textarea>
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('waterCapacities')}" th:errors="*{waterCapacities}">Fehler</div>
+                </div>
+                <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('waterCapacities')}" th:errors="*{waterCapacities}">Fehler</div>
                 <div class="mt-1" id="waterCapacities-median">
                     <strong th:if="${capacityMedian != null}" th:text="${capacityMedian}">52.5 gr H₂O (Median aus 5 Messungen)</strong>
                 </div>
                 <div class="form-text" id="waterCapacities-help">
-                    Messreihe in Grain Wasser, ein Wert je Zeile oder mit Leerzeichen getrennt. Jeder Wert ist das Gewicht
-                    des Wassers, das eine abgefeuerte Hülse bis zum Rand fasst. Als Hülsenvolumen der Charge gilt der Median,
-                    berechnet beim Speichern.
+                    Die erste Messreihe, in Grain Wasser: je Hülse das Gewicht des Wassers, das sie bis zum Rand fasst.
+                    Weitere Messreihen kommen nach dem Speichern dazu. Als Hülsenvolumen der Charge gilt der Median über
+                    alle Messreihen.
                 </div>
             </div>
 
@@ -191,6 +194,9 @@
         </fieldset>
         </form>
     </div>
+    <th:block th:if="${seriesSection != null}">
+        <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
+    </th:block>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Hülsencharge löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Charge, die in Ladungen vorkommt, kann nicht gelöscht werden.</p>
@@ -203,5 +209,6 @@
 <script th:src="@{/js/length-field.js}" defer></script>
 <script th:src="@{/js/today.js}" defer></script>
 <script th:src="@{/js/factory-lot.js}" defer></script>
+<script th:src="@{/js/series-grid.js}" defer></script>
 </body>
 </html>

@@ -30,6 +30,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -76,7 +77,7 @@ class BulletMeasurementPagesTest {
                         .param("weights", "140.1 140.3\n139.9")
                         .param("lengths", "35,02; 35.06"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl(url + "/edit"));
+                .andExpect(redirectedUrl(url + "/edit#measurements"));
 
         StatisticsRepository.BulletFigures figures = statistics.ofBulletLot(setup.owner(), setup.bulletLot());
         assertThat(figures.weights()).isEqualTo(3);
@@ -86,13 +87,38 @@ class BulletMeasurementPagesTest {
         assertThat(service.weights(setup.owner(), setup.bulletLot())).hasSize(3);
         assertThat(service.lengths(setup.owner(), setup.bulletLot())).hasSize(2);
 
+        // a second series, of today; the medians are over both
+        mvc.perform(post(url + "/measurements").with(user("measure-user")).with(csrf())
+                        .param("weights", "140.5 140.7"))
+                .andExpect(status().is3xxRedirection());
+        List<BulletMeasurementService.Series> series = service.series(setup.owner(), setup.bulletLot());
+        assertThat(series).hasSize(2);
+        assertThat(series.get(1).createdOn()).isEqualTo(LocalDate.now());
+        assertThat(series.get(1).lengths()).isEmpty();
+        assertThat(statistics.ofBulletLot(setup.owner(), setup.bulletLot()).weights()).isEqualTo(5);
+
         mvc.perform(get(url + "/edit").with(user("measure-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Median aus 3")))
-                .andExpect(content().string(containsString("Median aus 2")));
+                .andExpect(content().string(containsString("2 Messreihen · 5 Messpunkte · Median 140.3 gr, 35.04 mm")))
+                .andExpect(content().string(containsString("3 Messpunkte")))
+                .andExpect(content().string(containsString(">140.1\n140.3\n139.9</textarea>")));
         mvc.perform(get(url + "/measurements").with(user("measure-user")))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("139.9")));
+                .andExpect(redirectedUrl(url + "/edit#measurements"));
+
+        // changed, emptied and deleted
+        String first = url + "/measurements/" + series.getFirst().id();
+        mvc.perform(post(first).with(user("measure-user")).with(csrf()).param("weights", "140").param("lengths", ""))
+                .andExpect(status().is3xxRedirection());
+        assertThat(service.series(setup.owner(), setup.bulletLot()).getFirst().weights()).hasSize(1);
+        assertThat(service.lengths(setup.owner(), setup.bulletLot())).isEmpty();
+        mvc.perform(post(first).with(user("measure-user")).with(csrf()).param("weights", "").param("lengths", ""))
+                .andExpect(status().is3xxRedirection());
+        assertThat(service.series(setup.owner(), setup.bulletLot())).hasSize(1);
+        mvc.perform(post(url + "/measurements/" + series.get(1).id() + "/delete").with(user("measure-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(service.series(setup.owner(), setup.bulletLot())).isEmpty();
+        mvc.perform(get(url + "/edit").with(user("measure-user")))
+                .andExpect(content().string(containsString("Noch keine Messreihe")));
     }
 
     @Test
@@ -102,13 +128,23 @@ class BulletMeasurementPagesTest {
         String url = "/bullet-lots/" + setup.bulletLot() + "/measurements";
 
         mvc.perform(post(url).with(user("strict-measure-user")).with(csrf()).param("weights", "140.1 abc"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Kein Messwert: abc")));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("seriesError", containsString("Kein Messwert: abc")))
+                .andExpect(flash().attribute("seriesOpen", "new"))
+                .andExpect(flash().attribute("seriesValues", List.of("140.1 abc", "")));
         mvc.perform(post(url).with(user("strict-measure-user")).with(csrf()).param("lengths", "0"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Jede Länge muss")));
+                .andExpect(flash().attribute("seriesError", containsString("Jede Länge muss")));
+        mvc.perform(post(url).with(user("strict-measure-user")).with(csrf()))
+                .andExpect(flash().attribute("seriesError", containsString("mindestens einen Messwert")));
         mvc.perform(post(url).with(user("measure-stranger")).with(csrf()).param("weights", "140.1"))
                 .andExpect(status().isForbidden());
+
+        // a series of another lot is not found under this one
+        UUID otherLot = bench.bulletLot(setup.owner(), bench.bullet(), "B2-strict-measure-user");
+        UUID foreign = service.add(setup.owner(), otherLot, LocalDate.now(),
+                List.of(new BigDecimal("0.009")), List.of()).getId();
+        mvc.perform(post(url + "/" + foreign + "/delete").with(user("strict-measure-user")).with(csrf()))
+                .andExpect(status().isNotFound());
 
         assertThat(statistics.ofBulletLot(setup.owner(), setup.bulletLot()).weights()).isZero();
     }
@@ -117,8 +153,8 @@ class BulletMeasurementPagesTest {
     void shouldTakeTheBulletsOfTheLotsALoadWasLoadedFrom() throws Exception {
         Bench.Setup setup = bench.setup("stability-user");
         UUID otherLot = bench.bulletLot(setup.owner(), bench.bullet(), "B2-stability-user");
-        service.replace(setup.owner(), setup.bulletLot(), List.of(), List.of(new BigDecimal("0.035")));
-        service.replace(setup.owner(), otherLot, List.of(), List.of(new BigDecimal("0.036")));
+        service.add(setup.owner(), setup.bulletLot(), LocalDate.now(), List.of(), List.of(new BigDecimal("0.035")));
+        service.add(setup.owner(), otherLot, LocalDate.now(), List.of(), List.of(new BigDecimal("0.036")));
         Load load = bench.load(setup, "42.5");
 
         // not loaded yet: all lots of the bullet

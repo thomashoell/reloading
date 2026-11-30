@@ -1,9 +1,11 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.entity.CaseCapacitySeries;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.repository.CaseCapacitySeriesRepository;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
@@ -84,6 +86,7 @@ public class ProcessedCaseController {
     private final ProcessedCaseService service;
     private final StatisticsRepository statistics;
     private final CasingLotRepository casingLotRepository;
+    private final CaseCapacitySeriesRepository capacitySeriesRepository;
     private final CasingRepository casingRepository;
     private final RifleRepository rifleRepository;
     private final CartridgeBatchRepository batchRepository;
@@ -94,9 +97,11 @@ public class ProcessedCaseController {
 
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
-                                   CasingLotRepository casingLotRepository, CasingRepository casingRepository,
+                                   CasingLotRepository casingLotRepository,
+                                   CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+        this.capacitySeriesRepository = capacitySeriesRepository;
         this.repository = repository;
         this.service = service;
         this.statistics = statistics;
@@ -229,7 +234,6 @@ public class ProcessedCaseController {
         form.setTimesFired(batch.getTimesFired());
         form.setFiredFrom(batch.getFiredFrom());
         form.setCaseLength(LengthUnit.MILLIMETER.fromSi(batch.getCaseLength()));
-        form.setWaterCapacities(grains(service.capacities(user.getId(), id)));
         form.setCalibrationMethod(batch.getCalibrationMethod());
         form.setCalibrationDie(batch.getCalibrationDie());
         form.setBushing(batch.getBushing());
@@ -271,7 +275,8 @@ public class ProcessedCaseController {
             result.reject("loaded", "Die Charge ist schon geladen. Damit sich das zurückverfolgen lässt, bleibt sie, wie sie ist.");
         }
         Map<CaseStep, LocalDate> steps = steps(form);
-        List<BigDecimal> capacities = capacities(form, result);
+        // a new batch can come with its first series of measurements; the series of an existing one are changed below it
+        List<BigDecimal> capacities = id == null ? capacities(form, result) : List.of();
         validate(form, id, user, result);
         // a batch is only ready for loading once every step that is not optional is done
         if (form.getCompletedOn() != null) {
@@ -380,19 +385,31 @@ public class ProcessedCaseController {
      * What can't be read is reported on the field; then the result is empty.
      */
     private static List<BigDecimal> capacities(ProcessedCaseForm form, BindingResult result) {
-        List<BigDecimal> grains;
         try {
-            grains = NumberSeries.parse(form.getWaterCapacities());
+            return grains(form.getWaterCapacities());
         } catch (IllegalArgumentException e) {
-            result.rejectValue("waterCapacities", "invalid", e.getMessage().isEmpty()
-                    ? "Das sind zu viele Messwerte. Höchstens " + NumberSeries.MAX_VALUES + "."
-                    : "Kein Messwert: " + e.getMessage() + ". Zahlen mit Leerzeichen oder Zeilenumbruch trennen.");
+            result.rejectValue("waterCapacities", "invalid", e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * Measurements of the case capacity typed in grains of water, in kilograms of water.
+     *
+     * @throws IllegalArgumentException with the message for the user if a value is no measurement
+     */
+    private static List<BigDecimal> grains(String text) {
+        List<BigDecimal> grains;
+        try {
+            grains = NumberSeries.parse(text);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(e.getMessage().isEmpty()
+                    ? "Das sind zu viele Messwerte. Höchstens " + NumberSeries.MAX_VALUES + "."
+                    : "Kein Messwert: " + e.getMessage() + ". Zahlen mit Leerzeichen oder Zeilenumbruch trennen.");
+        }
         if (grains.stream().anyMatch(value -> value.signum() <= 0 || value.compareTo(MAX_CAPACITY_GRAINS) > 0)) {
-            result.rejectValue("waterCapacities", "range",
+            throw new IllegalArgumentException(
                     "Jeder Messwert muss größer als 0 und höchstens " + MAX_CAPACITY_GRAINS + " gr sein.");
-            return List.of();
         }
         return grains.stream().map(WeightUnit.GRAIN::toSi).toList();
     }
@@ -400,6 +417,119 @@ public class ProcessedCaseController {
     /** Kilograms of water to the text of the field: grains, one measurement per line. */
     private static String grains(List<BigDecimal> capacities) {
         return NumberSeries.format(capacities.stream().map(WeightUnit.GRAIN::fromSi).toList());
+    }
+
+    // ---- series of measurements of the case capacity of an existing batch
+
+    @PostMapping("/{id}/capacities")
+    public String addCapacitySeries(@PathVariable UUID id, @RequestParam(required = false) String values,
+                                    RedirectAttributes redirect) {
+        ProcessedCase batch = changeableSeries(id, redirect);
+        if (batch != null) {
+            try {
+                List<BigDecimal> capacities = grains(values);
+                if (capacities.isEmpty()) {
+                    throw new IllegalArgumentException("Bitte mindestens einen Messwert eintragen.");
+                }
+                service.addCapacitySeries(batch.getOwner(), id, LocalDate.now(), capacities);
+                redirect.addFlashAttribute("seriesOpen", "section");
+            } catch (IllegalArgumentException e) {
+                seriesError(redirect, "new", e.getMessage(), values);
+            }
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#measurements";
+    }
+
+    @PostMapping("/{id}/capacities/{series}")
+    public String replaceCapacitySeries(@PathVariable UUID id, @PathVariable UUID series,
+                                        @RequestParam(required = false) String values, RedirectAttributes redirect) {
+        ProcessedCase batch = changeableSeries(id, redirect);
+        if (batch != null) {
+            CaseCapacitySeries found = capacitySeries(batch, series);
+            try {
+                List<BigDecimal> capacities = grains(values);
+                if (capacities.isEmpty()) {
+                    service.deleteCapacitySeries(found);
+                } else {
+                    service.replaceCapacitySeries(found, capacities);
+                }
+                redirect.addFlashAttribute("seriesOpen", "section");
+            } catch (IllegalArgumentException e) {
+                seriesError(redirect, series.toString(), e.getMessage(), values);
+            }
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#measurements";
+    }
+
+    @PostMapping("/{id}/capacities/{series}/delete")
+    public String deleteCapacitySeries(@PathVariable UUID id, @PathVariable UUID series, RedirectAttributes redirect) {
+        ProcessedCase batch = changeableSeries(id, redirect);
+        if (batch != null) {
+            service.deleteCapacitySeries(capacitySeries(batch, series));
+            redirect.addFlashAttribute("seriesOpen", "section");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#measurements";
+    }
+
+    /** The batch if its series may be changed by the current user; null, with a message, if it is loaded. */
+    private ProcessedCase changeableSeries(UUID id, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        ProcessedCase batch = find(id, user);
+        if (loaded(id, batch.getOwner())) {
+            redirect.addFlashAttribute("seriesError",
+                    "Die Charge ist schon geladen. Damit sich das zurückverfolgen lässt, bleibt ihr Hülsenvolumen, wie es ist.");
+            redirect.addFlashAttribute("seriesOpen", "section");
+            return null;
+        }
+        return batch;
+    }
+
+    private CaseCapacitySeries capacitySeries(ProcessedCase batch, UUID series) {
+        return capacitySeriesRepository.findByIdAndOwner(series, batch.getOwner())
+                .filter(found -> found.getProcessedCase().equals(batch.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static void seriesError(RedirectAttributes redirect, String open, String message, String values) {
+        redirect.addFlashAttribute("seriesError", message);
+        redirect.addFlashAttribute("seriesOpen", open);
+        redirect.addFlashAttribute("seriesValues", List.of(values == null ? "" : values));
+    }
+
+    /** The series of the batch for fragments/series.html, in grains of water. */
+    private SeriesSection capacitySection(UUID id, AppUser user, boolean editable) {
+        UUID owner = find(id, user).getOwner();
+        List<ProcessedCaseService.Series> all = service.capacitySeries(owner, id);
+        List<SeriesSection.Series> views = all.stream()
+                .map(series -> {
+                    List<String> values = series.values().stream()
+                            .map(value -> plain(WeightUnit.GRAIN.fromSi(value))).toList();
+                    String path = PATH + "/" + id + "/capacities/" + series.id();
+                    return new SeriesSection.Series(series.id(), DATE.format(series.createdOn()), values.size(),
+                            water(series.values()), List.of(String.join("\n", values)),
+                            SeriesSection.rows(List.of(values)), path, path + "/delete");
+                })
+                .toList();
+        List<BigDecimal> every = all.stream().flatMap(series -> series.values().stream()).toList();
+        return new SeriesSection("Hülsenvolumen", SeriesSection.summary(all.size(), every.size(), water(every)),
+                "Je Messreihe das Gewicht des Wassers, das eine abgefeuerte Hülse bis zum Rand fasst, in Grain. "
+                        + "Als Hülsenvolumen der Charge gilt der Median über alle Messreihen.",
+                List.of(new SeriesSection.Column("values", "Wasser (gr)")), views, PATH + "/" + id + "/capacities",
+                editable);
+    }
+
+    /** The median of capacities in kilograms of water as grains, e.g. "52.5 gr H₂O"; null without any. */
+    private String water(List<BigDecimal> capacities) {
+        if (capacities.isEmpty()) {
+            return null;
+        }
+        return plain(WeightUnit.GRAIN.fromSi(statistics.median(capacities))) + " gr H₂O";
+    }
+
+    /** e.g. "52.5": three decimal places at most, no trailing zeros. */
+    private static String plain(BigDecimal value) {
+        BigDecimal rounded = value.setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+        return (rounded.scale() < 0 ? rounded.setScale(0) : rounded).toPlainString();
     }
 
     /** The steps of the form that have a date. Entries without a step, e.g. from a tampered request, are dropped. */
@@ -439,6 +569,10 @@ public class ProcessedCaseController {
         model.addAttribute("calibrationMethods", Calibration.values());
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
         model.addAttribute("capacityMedian", capacityMedian(form.getWaterCapacities()));
+        if (id != null) {
+            model.addAttribute("seriesSection", capacitySection(id, user,
+                    !loaded(id, user.getId()) && !Boolean.TRUE.equals(model.getAttribute("readOnly"))));
+        }
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         model.addAttribute("slipLink", id == null ? null : PATH + "/" + id + "/slip");

@@ -9,8 +9,8 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * One measurement of the case capacity of a {@link ProcessedCase}. The capacity of the batch is the median
- * of its measurements.
+ * One measurement of the case capacity of a {@link ProcessedCase}, taken in a {@link CaseCapacitySeries}. The
+ * capacity of the batch is the median of the measurements of all its series.
  */
 @Getter
 @Setter
@@ -24,6 +24,8 @@ public class CaseCapacityMeasurement {
     private UUID owner;
 
     private UUID processedCase;
+    // the series it was taken in; one of the processed case
+    private UUID series;
     // position within the series, starting at 1
     private Integer number;
     // mass of water the case holds, kilograms

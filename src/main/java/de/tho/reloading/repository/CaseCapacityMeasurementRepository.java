@@ -12,9 +12,12 @@ import java.util.UUID;
 @Repository
 public interface CaseCapacityMeasurementRepository extends OwnedRepository<CaseCapacityMeasurement> {
 
-    List<CaseCapacityMeasurement> findByOwnerAndProcessedCaseOrderByNumber(UUID owner, UUID processedCase);
+    /** All series of the batch, oldest series first. */
+    List<CaseCapacityMeasurement> findByOwnerAndProcessedCaseOrderBySeriesAscNumberAsc(UUID owner, UUID processedCase);
+
+    List<CaseCapacityMeasurement> findByOwnerAndSeriesOrderByNumber(UUID owner, UUID series);
 
     @Modifying
-    @Query("DELETE FROM case_capacity_measurement WHERE owner = :owner AND processed_case = :processedCase")
-    void deleteByOwnerAndProcessedCase(@Param("owner") UUID owner, @Param("processedCase") UUID processedCase);
+    @Query("DELETE FROM case_capacity_measurement WHERE owner = :owner AND series = :series")
+    void deleteByOwnerAndSeries(@Param("owner") UUID owner, @Param("series") UUID series);
 }

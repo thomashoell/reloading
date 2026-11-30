@@ -12,9 +12,12 @@ import java.util.UUID;
 @Repository
 public interface BulletMeasurementRepository extends OwnedRepository<BulletMeasurement> {
 
-    List<BulletMeasurement> findByOwnerAndBulletLotOrderByNumber(UUID owner, UUID bulletLot);
+    /** All series of the lot, oldest series first. */
+    List<BulletMeasurement> findByOwnerAndBulletLotOrderBySeriesAscNumberAsc(UUID owner, UUID bulletLot);
+
+    List<BulletMeasurement> findByOwnerAndSeriesOrderByNumber(UUID owner, UUID series);
 
     @Modifying
-    @Query("DELETE FROM bullet_measurement WHERE owner = :owner AND bullet_lot = :bulletLot")
-    void deleteByOwnerAndBulletLot(@Param("owner") UUID owner, @Param("bulletLot") UUID bulletLot);
+    @Query("DELETE FROM bullet_measurement WHERE owner = :owner AND series = :series")
+    void deleteByOwnerAndSeries(@Param("owner") UUID owner, @Param("series") UUID series);
 }

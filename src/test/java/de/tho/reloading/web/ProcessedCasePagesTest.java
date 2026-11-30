@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -248,7 +249,6 @@ class ProcessedCasePagesTest {
                         .param("steps[6].step", "TRIM").param("steps[6].doneOn", "2026-11-15")
                         .param("steps[8].step", "PRIME").param("steps[8].doneOn", "2026-11-16")
                         .param("caseLength", "48.6")
-                        .param("waterCapacities", "52.5")
                         .param("calibrationMethod", "SHOULDER_AND_NECK")
                         .param("calibrationDie", " Redding Type S ")
                         .param("bushing", "0.289")
@@ -264,8 +264,7 @@ class ProcessedCasePagesTest {
         assertThat(batch.getFiredFrom()).isEqualTo(rifle);
         assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 16));
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.0486");
-        // 52.5 grains of water in kilograms
-        assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
+        // the capacity is measured in series of its own, see shouldTakeTheMedianOfTheCapacityMeasurements
         assertThat(batch.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
         assertThat(batch.getCalibrationDie()).isEqualTo("Redding Type S");
         assertThat(batch.getBushing()).isEqualTo("0.289");
@@ -711,6 +710,7 @@ class ProcessedCasePagesTest {
         UUID owner = register("capacity-user");
         UUID lot = casingLot(owner, "CAP-1");
 
+        // the first series comes with the new batch;
         // decimal comma and point, blanks, line breaks and semicolons; 55.0 is an outlier
         mvc.perform(form("/processed-cases", "capacity-user", lot,
                         "waterCapacities", " 52,4 52.6;52.5\r\n55.0\n52,3 "))
@@ -718,34 +718,79 @@ class ProcessedCasePagesTest {
 
         ProcessedCase batch = only(owner);
         UUID id = batch.getId();
+        String capacities = "/processed-cases/" + id + "/capacities";
         // the median 52.5 gr, not the mean 52.96 gr
         assertThat(statistics.caseCapacity(batch.getOwner(), batch.getId())).isEqualByComparingTo("0.003401942775");
         assertThat(service.capacities(owner, id)).hasSize(5);
         assertThat(service.capacities(owner, id).get(3)).isEqualByComparingTo("0.00356394005");
+        List<ProcessedCaseService.Series> series = service.capacitySeries(owner, id);
+        assertThat(series).hasSize(1);
+        assertThat(series.getFirst().createdOn()).isEqualTo(batch.getProcessedOn());
 
+        // folded: the date, the number of measurements and the median of each series
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("capacity-user")))
                 .andExpect(status().isOk())
+                .andExpect(content().string(containsString("1 Messreihe · 5 Messpunkte · Median 52.5 gr H₂O")))
                 .andExpect(content().string(containsString(">52.4\n52.6\n52.5\n55\n52.3</textarea>")))
-                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 5 Messungen)")));
+                .andExpect(content().string(not(containsString("name=\"waterCapacities\""))));
 
-        // an even number of measurements: the mean of the two in the middle
-        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", "52.4\n52.6"))
+        // a second series; the median is over all ten measurements
+        mvc.perform(post(capacities).with(user("capacity-user")).with(csrf()).param("values", "52.7 52.8 52.9 53 53.1"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/processed-cases/" + id + "/edit#measurements"));
+        series = service.capacitySeries(owner, id);
+        assertThat(series).hasSize(2);
+        assertThat(series.get(1).createdOn()).isEqualTo(LocalDate.now());
+        assertThat(service.capacities(owner, id)).hasSize(10);
+        // 52.6 and 52.7 in the middle
+        assertThat(statistics.caseCapacity(owner, id).doubleValue()).isCloseTo(52.65 * 0.00006479891, within(1e-12));
+
+        // changing the first one; an even number of measurements: the mean of the two in the middle
+        UUID first = series.getFirst().id();
+        mvc.perform(post(capacities + "/" + first).with(user("capacity-user")).with(csrf()).param("values", "52.4\n52.6"))
                 .andExpect(status().is3xxRedirection());
-        assertThat(statistics.caseCapacity(owner, id)).isEqualByComparingTo("0.003401942775");
-        assertThat(service.capacities(owner, id)).hasSize(2);
+        assertThat(service.capacitySeries(owner, id).getFirst().values()).hasSize(2);
+        assertThat(service.capacities(owner, id)).hasSize(7);
 
         // what is no number is rejected and kept in the field; nothing is changed
-        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", "52.4 abc"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Kein Messwert: abc.")))
-                .andExpect(content().string(containsString(">52.4 abc</textarea>")));
-        assertThat(service.capacities(owner, id)).hasSize(2);
+        mvc.perform(post(capacities + "/" + first).with(user("capacity-user")).with(csrf()).param("values", "52.4 abc"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("seriesError", containsString("Kein Messwert: abc.")))
+                .andExpect(flash().attribute("seriesOpen", first.toString()));
+        mvc.perform(post(capacities).with(user("capacity-user")).with(csrf()).param("values", ""))
+                .andExpect(flash().attribute("seriesError", containsString("mindestens einen Messwert")));
+        assertThat(service.capacities(owner, id)).hasSize(7);
+
+        // a stranger can't add to it, and a series of another batch is not found under this one
+        register("capacity-stranger");
+        mvc.perform(post(capacities).with(user("capacity-stranger")).with(csrf()).param("values", "52.5"))
+                .andExpect(status().isForbidden());
+        UUID other = secondBatch(owner, id);
+        mvc.perform(post("/processed-cases/" + other + "/capacities/" + first + "/delete")
+                        .with(user("capacity-user")).with(csrf()))
+                .andExpect(status().isNotFound());
+
+        // emptied, a series goes; deleted as well
+        mvc.perform(post(capacities + "/" + first).with(user("capacity-user")).with(csrf()).param("values", ""))
+                .andExpect(status().is3xxRedirection());
+        assertThat(service.capacitySeries(owner, id)).hasSize(1);
+        UUID second = service.capacitySeries(owner, id).getFirst().id();
+        mvc.perform(post(capacities + "/" + second + "/delete").with(user("capacity-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
 
         // no measurements, no capacity
-        mvc.perform(form("/processed-cases/" + id, "capacity-user", lot, "waterCapacities", ""))
-                .andExpect(status().is3xxRedirection());
         assertThat(statistics.caseCapacity(owner, id)).isNull();
         assertThat(service.capacities(owner, id)).isEmpty();
+        mvc.perform(get("/processed-cases/" + id + "/edit").with(user("capacity-user")))
+                .andExpect(content().string(containsString("Noch keine Messreihe")));
+    }
+
+    /** A second batch of the owner besides the given one. */
+    private UUID secondBatch(UUID owner, UUID besides) throws Exception {
+        UUID lot = casingLot(owner, "CAP-2");
+        mvc.perform(form("/processed-cases", "capacity-user", lot)).andExpect(status().is3xxRedirection());
+        return repository.findByOwner(owner).stream().map(ProcessedCase::getId)
+                .filter(found -> !found.equals(besides)).findFirst().orElseThrow();
     }
 
     @Test

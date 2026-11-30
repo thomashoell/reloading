@@ -21,6 +21,8 @@ public class BulletMeasurement {
     // the app_user this row belongs to
     private UUID owner;
     private UUID bulletLot;
+    // the series it was taken in; one of the bullet lot
+    private UUID series;
     // position within the series, starting at 1
     private Integer number;
     // kilograms; null if this bullet was not weighed

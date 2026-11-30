@@ -66,14 +66,20 @@
                 </div>
             </div>
 
-            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Geschwindigkeiten</h2>
+            <details class="lb-series mt-4" id="measurements" th:open="${velocitiesOpen}">
+            <summary>
+                <span class="lb-eyebrow">Geschwindigkeiten</span>
+                <span class="lb-series-figures" th:if="${velocityHeadline != null}" th:text="${velocityHeadline}">Gemessen am 12.05.2026 · 10 Schüsse · Median 863.5 m/s</span>
+            </summary>
             <div class="mb-3">
                 <label for="velocities" class="form-label">Messreihe in m/s</label>
-                <textarea id="velocities" class="form-control" rows="6" autocomplete="off" spellcheck="false"
+                <div data-series-grid>
+                <textarea id="velocities" data-label="Geschwindigkeit (m/s)" class="form-control" rows="6" autocomplete="off" spellcheck="false"
                           th:field="*{velocities}"
                           th:classappend="${#fields.hasErrors('velocities')} ? 'is-invalid'"
                           aria-describedby="velocities-summary velocities-help"></textarea>
-                <div class="invalid-feedback" id="velocities-error" th:if="${#fields.hasErrors('velocities')}" th:errors="*{velocities}">Fehler</div>
+                </div>
+                <div class="invalid-feedback d-block" id="velocities-error" th:if="${#fields.hasErrors('velocities')}" th:errors="*{velocities}">Fehler</div>
                 <div class="mt-1" id="velocities-summary">
                     <strong th:if="${summary != null}" th:text="${summary}">14 Schüsse, Mittelwert 863.51 m/s, SD 3.09 m/s, ES 11.4 m/s</strong>
                 </div>
@@ -92,6 +98,7 @@
                     Schüsse; sie ersetzen die Messreihe oben. Die Datei wird nicht gespeichert.
                 </div>
             </div>
+            </details>
 
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
@@ -114,5 +121,6 @@
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/today.js}" defer></script>
 <script th:src="@{/js/tooltips.js}" defer></script>
+<script th:src="@{/js/series-grid.js}" defer></script>
 </body>
 </html>

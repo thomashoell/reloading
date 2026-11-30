@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  measurement series of a case batch or a bullet lot, folded by default; needs a SeriesSection as "section".
+  After a change the page comes back with seriesOpen (the series to unfold, "new", or "section") and, after an
+  error, seriesError and seriesValues (what was typed, one text per column).
+-->
+<details th:fragment="section(section)" class="lb-card lb-formcard mt-4 lb-series-section" id="measurements"
+         th:open="${seriesOpen != null}">
+    <summary class="lb-series-summary">
+        <span class="lb-eyebrow" th:text="${section.title}">Hülsenvolumen</span>
+        <span class="lb-series-figures" th:text="${section.summary}">2 Messreihen · 10 Messpunkte · Median 52.5 gr H₂O</span>
+    </summary>
+    <div class="mt-3">
+        <div class="alert alert-danger" role="alert" th:if="${seriesError}" th:text="${seriesError}">Fehler</div>
+        <p class="form-text mt-0" th:text="${section.hint}">Was eine Messreihe ist.</p>
+        <details class="lb-series" th:each="item : ${section.series}" th:open="${seriesOpen == item.id.toString()}">
+            <summary>
+                <span th:text="|Erstellt am ${item.createdOn}|">Erstellt am 30.11.2026</span> ·
+                <span th:text="${item.count == 1} ? '1 Messpunkt' : |${item.count} Messpunkte|">5 Messpunkte</span>
+                <span th:if="${item.median != null}" th:text="|· Median ${item.median}|">· Median 52.5 gr H₂O</span>
+            </summary>
+            <th:block th:if="${section.editable}">
+                <form method="post" th:action="@{${item.action}}">
+                    <div class="lb-series-grid" data-series-grid>
+                        <textarea th:each="column, stat : ${section.columns}" class="form-control" rows="5"
+                                  autocomplete="off" spellcheck="false" th:name="${column.name}"
+                                  th:attr="data-label=${column.label},aria-label=${column.label}"
+                                  th:text="${seriesOpen == item.id.toString() and seriesValues != null} ? ${seriesValues[stat.index]} : ${item.values[stat.index]}"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">Speichern</button>
+                </form>
+                <form method="post" class="mt-2" th:action="@{${item.deleteAction}}">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Messreihe löschen</button>
+                </form>
+            </th:block>
+            <table class="table table-sm lb-series-table" th:unless="${section.editable}">
+                <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col" class="text-end" th:each="column : ${section.columns}" th:text="${column.label}">Wert</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row, stat : ${item.rows}">
+                    <td th:text="${stat.count}">1</td>
+                    <td class="text-end" th:each="cell : ${row}" th:text="${cell}">52.5</td>
+                </tr>
+                </tbody>
+            </table>
+        </details>
+        <details class="lb-series" th:if="${section.editable}" th:open="${seriesOpen == 'new' or section.series.isEmpty()}">
+            <summary>Neue Messreihe</summary>
+            <form method="post" th:action="@{${section.newAction}}">
+                <div class="lb-series-grid" data-series-grid>
+                    <textarea th:each="column, stat : ${section.columns}" class="form-control" rows="5"
+                              autocomplete="off" spellcheck="false" th:name="${column.name}"
+                              th:attr="data-label=${column.label},aria-label=${column.label}"
+                              th:text="${seriesOpen == 'new' and seriesValues != null} ? ${seriesValues[stat.index]} : ''"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm mt-2">Messreihe anlegen</button>
+            </form>
+        </details>
+    </div>
+</details>
+</body>
+</html>
