@@ -3,7 +3,9 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
+import de.tho.reloading.entity.BulletMeasurementSeries;
 import de.tho.reloading.repository.BulletLotRepository;
+import de.tho.reloading.repository.BulletMeasurementSeriesRepository;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.service.BulletMeasurementService;
@@ -17,14 +19,16 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +46,8 @@ import java.util.function.Function;
 @RequestMapping("/bullet-lots")
 public class BulletLotController extends AbstractLotController<BulletLot> {
 
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
     // heavier and longer than any bullet a rifle fires
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("0.2");
     private static final BigDecimal MAX_LENGTH = new BigDecimal("0.1");
@@ -50,15 +56,18 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     private final BulletRepository products;
     private final BulletMeasurementService measurements;
     private final StatisticsRepository statistics;
+    private final BulletMeasurementSeriesRepository seriesRepository;
     private final Access access;
 
     private final CartridgeBatchRepository cartridgeBatches;
 
     public BulletLotController(BulletLotRepository repository, BulletRepository products,
                                BulletMeasurementService measurements, StatisticsRepository statistics,
+                               BulletMeasurementSeriesRepository seriesRepository,
                                CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
                                CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
+        this.seriesRepository = seriesRepository;
         this.cartridgeBatches = cartridgeBatches;
         this.repository = repository;
         this.products = products;
@@ -67,31 +76,89 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         this.access = access;
     }
 
+    /** The measurements are on the page of the lot. */
     @GetMapping("/{id}/measurements")
-    public String measurements(@PathVariable UUID id, Model model) {
-        AppUser owner = access.viewing(ownerOf(lot(id)), model);
-        BulletMeasurementForm form = new BulletMeasurementForm();
-        form.setWeights(NumberSeries.format(measurements.weights(owner.getId(), id).stream()
-                .map(owner.getWeightUnit()::fromSi).toList()));
-        form.setLengths(NumberSeries.format(measurements.lengths(owner.getId(), id).stream()
-                .map(owner.getLengthUnit()::fromSi).toList()));
-        return measurementPage(form, id, owner, model);
+    public String measurements(@PathVariable UUID id) {
+        return "redirect:" + path() + "/" + id + "/edit#measurements";
     }
 
     @PostMapping("/{id}/measurements")
-    public String saveMeasurements(@PathVariable UUID id, @ModelAttribute("form") BulletMeasurementForm form,
-                                   BindingResult result, Model model, RedirectAttributes redirect) {
-        AppUser owner = access.changing(ownerOf(lot(id)), model);
-        List<BigDecimal> weights = series(form.getWeights(), "weights", owner.getWeightUnit()::toSi, MAX_WEIGHT,
-                "Jedes Gewicht muss größer als 0 und höchstens 200 g sein.", result);
-        List<BigDecimal> lengths = series(form.getLengths(), "lengths", owner.getLengthUnit()::toSi, MAX_LENGTH,
-                "Jede Länge muss größer als 0 und höchstens 100 mm sein.", result);
-        if (result.hasErrors()) {
-            return measurementPage(form, id, owner, model);
+    public String addSeries(@PathVariable UUID id, @RequestParam(required = false) String weights,
+                            @RequestParam(required = false) String lengths, RedirectAttributes redirect) {
+        AppUser owner = access.changing(ownerOf(lot(id)));
+        try {
+            Columns columns = columns(weights, lengths, owner);
+            measurements.add(owner.getId(), id, LocalDate.now(), columns.weights(), columns.lengths());
+            redirect.addFlashAttribute("seriesOpen", "section");
+        } catch (IllegalArgumentException e) {
+            seriesError(redirect, "new", e.getMessage(), weights, lengths);
         }
-        measurements.replace(owner.getId(), id, weights, lengths);
-        redirect.addFlashAttribute("success", "Die Messwerte wurden gespeichert.");
-        return "redirect:" + path() + "/" + id + "/edit";
+        return "redirect:" + path() + "/" + id + "/edit#measurements";
+    }
+
+    @PostMapping("/{id}/measurements/{series}")
+    public String replaceSeries(@PathVariable UUID id, @PathVariable UUID series,
+                                @RequestParam(required = false) String weights,
+                                @RequestParam(required = false) String lengths, RedirectAttributes redirect) {
+        AppUser owner = access.changing(ownerOf(lot(id)));
+        BulletMeasurementSeries found = series(id, series, owner);
+        try {
+            Columns columns = columns(weights, lengths, owner);
+            measurements.replace(found, columns.weights(), columns.lengths());
+            redirect.addFlashAttribute("seriesOpen", "section");
+        } catch (IllegalArgumentException e) {
+            if (blank(weights) && blank(lengths)) {
+                // emptied: the series goes
+                measurements.delete(found);
+                redirect.addFlashAttribute("seriesOpen", "section");
+            } else {
+                seriesError(redirect, series.toString(), e.getMessage(), weights, lengths);
+            }
+        }
+        return "redirect:" + path() + "/" + id + "/edit#measurements";
+    }
+
+    @PostMapping("/{id}/measurements/{series}/delete")
+    public String deleteSeries(@PathVariable UUID id, @PathVariable UUID series, RedirectAttributes redirect) {
+        AppUser owner = access.changing(ownerOf(lot(id)));
+        measurements.delete(series(id, series, owner));
+        redirect.addFlashAttribute("seriesOpen", "section");
+        return "redirect:" + path() + "/" + id + "/edit#measurements";
+    }
+
+    private BulletMeasurementSeries series(UUID lot, UUID series, AppUser owner) {
+        return seriesRepository.findByIdAndOwner(series, owner.getId())
+                .filter(found -> found.getBulletLot().equals(lot))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private record Columns(List<BigDecimal> weights, List<BigDecimal> lengths) {
+    }
+
+    /**
+     * The two columns of a series in SI units.
+     *
+     * @throws IllegalArgumentException with the message for the user if a value is no measurement or there is none
+     */
+    private static Columns columns(String weights, String lengths, AppUser units) {
+        Columns columns = new Columns(
+                values(weights, units.getWeightUnit()::toSi, MAX_WEIGHT, "Jedes Gewicht muss größer als 0 und höchstens 200 g sein."),
+                values(lengths, units.getLengthUnit()::toSi, MAX_LENGTH, "Jede Länge muss größer als 0 und höchstens 100 mm sein."));
+        if (columns.weights().isEmpty() && columns.lengths().isEmpty()) {
+            throw new IllegalArgumentException("Bitte mindestens einen Messwert eintragen.");
+        }
+        return columns;
+    }
+
+    private static boolean blank(String text) {
+        return text == null || text.isBlank();
+    }
+
+    private static void seriesError(RedirectAttributes redirect, String open, String message, String weights,
+                                    String lengths) {
+        redirect.addFlashAttribute("seriesError", message);
+        redirect.addFlashAttribute("seriesOpen", open);
+        redirect.addFlashAttribute("seriesValues", List.of(weights == null ? "" : weights, lengths == null ? "" : lengths));
     }
 
     @Override
@@ -130,64 +197,79 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         lot.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
     }
 
-    /** The lot page says what the measurements of the lot come to and links to them. */
+    /** The lot page shows its series of measurements, see fragments/series.html. */
     @Override
     protected void describe(UUID id, AppUser owner, Model model) {
-        model.addAttribute("measurementsPath", path() + "/" + id + "/measurements");
-        model.addAttribute("measurementSummary", summary(statistics.ofBulletLot(owner.getId(), id), owner));
+        // measuring more bullets only tells more about the lot, so this stays open also when the lot is used
+        boolean editable = !Boolean.TRUE.equals(model.getAttribute("readOnly"));
+        WeightUnit weightUnit = owner.getWeightUnit();
+        LengthUnit lengthUnit = owner.getLengthUnit();
+        List<BulletMeasurementService.Series> all = measurements.series(owner.getId(), id);
+        List<SeriesSection.Series> views = all.stream()
+                .map(series -> {
+                    List<String> weights = series.weights().stream().map(value -> plain(weightUnit.fromSi(value))).toList();
+                    List<String> lengths = series.lengths().stream().map(value -> plain(lengthUnit.fromSi(value))).toList();
+                    String action = path() + "/" + id + "/measurements/" + series.id();
+                    return new SeriesSection.Series(series.id(), DATE.format(series.createdOn()),
+                            Math.max(weights.size(), lengths.size()), medians(series.weights(), series.lengths(), owner),
+                            List.of(String.join("\n", weights), String.join("\n", lengths)),
+                            SeriesSection.rows(List.of(weights, lengths)), action, action + "/delete");
+                })
+                .toList();
+        StatisticsRepository.BulletFigures figures = statistics.ofBulletLot(owner.getId(), id);
+        int points = all.stream().mapToInt(series -> Math.max(series.weights().size(), series.lengths().size())).sum();
+        model.addAttribute("seriesSection", new SeriesSection("Messwerte",
+                SeriesSection.summary(all.size(), points, medians(figures.weight(), figures.length(), owner)),
+                "Je Messreihe gewogene und gemessene Geschosse dieses Loses, eine Zeile je Geschoss. Gewicht und "
+                        + "Länge des Loses sind der Median über alle Messreihen; sie gehen in die Drallstabilität "
+                        + "deiner Ladungen ein.",
+                List.of(new SeriesSection.Column("weights", "Gewicht (" + weightUnit.getSymbol() + ")"),
+                        new SeriesSection.Column("lengths", "Länge (" + lengthUnit.getSymbol() + ")")),
+                views, path() + "/" + id + "/measurements", editable));
     }
 
-    private String measurementPage(BulletMeasurementForm form, UUID id, AppUser owner, Model model) {
-        BulletLot lot = lot(id);
-        Bullet bullet = products.findById(lot.getBullet()).orElseThrow();
-        WeightUnit weightUnit = owner.getWeightUnit();
-        model.addAttribute("form", form);
-        model.addAttribute("lotName", lookup.manufacturerNames().get(bullet.getManufacturer()) + " " + bullet.getName()
-                + ", " + weightUnit.formatBullet(bullet.getWeight()) + ", Los "
-                + lot.describe());
-        model.addAttribute("weightSymbol", weightUnit.getSymbol());
-        model.addAttribute("lengthSymbol", owner.getLengthUnit().getSymbol());
-        // of what is stored, not of what is typed
-        model.addAttribute("measurementSummary", summary(statistics.ofBulletLot(owner.getId(), id), owner));
-        model.addAttribute("action", path() + "/" + id + "/measurements");
-        model.addAttribute("back", path() + "/" + id + "/edit");
-        return "lots/bullet-measurements";
+    private String medians(List<BigDecimal> weights, List<BigDecimal> lengths, AppUser units) {
+        return medians(weights.isEmpty() ? null : statistics.median(weights),
+                lengths.isEmpty() ? null : statistics.median(lengths), units);
+    }
+
+    /** e.g. "140.12 gr, 35.02 mm"; null without either. */
+    private static String medians(BigDecimal weight, BigDecimal length, AppUser units) {
+        List<String> parts = new java.util.ArrayList<>();
+        if (weight != null) {
+            parts.add(plain(units.getWeightUnit().fromSi(weight)) + " " + units.getWeightUnit().getSymbol());
+        }
+        if (length != null) {
+            parts.add(plain(units.getLengthUnit().fromSi(length)) + " " + units.getLengthUnit().getSymbol());
+        }
+        return parts.isEmpty() ? null : String.join(", ", parts);
+    }
+
+    /** e.g. "140.12": three decimal places at most, no trailing zeros. */
+    private static String plain(BigDecimal value) {
+        BigDecimal rounded = value.setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+        return (rounded.scale() < 0 ? rounded.setScale(0) : rounded).toPlainString();
     }
 
     /**
-     * A series from its text field in SI units. What can't be read is reported on the field; then the result
-     * is empty.
+     * One column of a series in SI units.
+     *
+     * @throws IllegalArgumentException with the message for the user if a value is no measurement
      */
-    private static List<BigDecimal> series(String text, String field, Function<BigDecimal, BigDecimal> toSi,
-                                           BigDecimal max, String rangeMessage, BindingResult result) {
+    private static List<BigDecimal> values(String text, Function<BigDecimal, BigDecimal> toSi, BigDecimal max,
+                                           String rangeMessage) {
         List<BigDecimal> values;
         try {
             values = NumberSeries.parse(text).stream().map(toSi).toList();
         } catch (IllegalArgumentException e) {
-            result.rejectValue(field, "invalid", e.getMessage().isEmpty()
+            throw new IllegalArgumentException(e.getMessage().isEmpty()
                     ? "Das sind zu viele Messwerte. Höchstens " + NumberSeries.MAX_VALUES + "."
                     : "Kein Messwert: " + e.getMessage() + ". Zahlen mit Leerzeichen oder Zeilenumbruch trennen.");
-            return List.of();
         }
         if (values.stream().anyMatch(value -> value.signum() <= 0 || value.compareTo(max) > 0)) {
-            result.rejectValue(field, "range", rangeMessage);
-            return List.of();
+            throw new IllegalArgumentException(rangeMessage);
         }
         return values;
-    }
-
-    /** E.g. "Gewicht 140.12 gr (Median aus 10), Länge 35.021 mm (Median aus 8)"; null without measurements. */
-    private static String summary(StatisticsRepository.BulletFigures figures, AppUser owner) {
-        List<String> parts = new java.util.ArrayList<>();
-        if (figures.weight() != null) {
-            parts.add("Gewicht " + owner.getWeightUnit().format(figures.weight()) + " "
-                    + owner.getWeightUnit().getSymbol() + " (Median aus " + figures.weights() + ")");
-        }
-        if (figures.length() != null) {
-            parts.add("Länge " + owner.getLengthUnit().format(figures.length()) + " "
-                    + owner.getLengthUnit().getSymbol() + " (Median aus " + figures.lengths() + ")");
-        }
-        return parts.isEmpty() ? null : String.join(", ", parts);
     }
 
     /** Whoever it belongs to; 404 if there is none with this id. */

@@ -908,3 +908,42 @@ fieldset > legend.form-label {
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
+
+/* measurement series (fragments/series.html, series-grid.js): folded by default */
+.lb-series-section > summary,
+.lb-series > summary {
+    cursor: pointer;
+}
+
+.lb-series-figures {
+    margin-left: .5rem;
+    color: var(--lb-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.lb-series {
+    border-top: 1px solid var(--lb-line);
+    padding: .5rem 0;
+}
+
+.lb-series > summary {
+    font-variant-numeric: tabular-nums;
+}
+
+.lb-series[open] > summary {
+    margin-bottom: .5rem;
+}
+
+.lb-grid {
+    max-width: 28rem;
+    margin-bottom: 0;
+}
+
+.lb-grid-number {
+    width: 2.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.lb-grid input {
+    font-variant-numeric: tabular-nums;
+}

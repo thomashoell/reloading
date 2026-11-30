@@ -1,0 +1,63 @@
+# measurement series: a case batch and a bullet lot can be measured more than once, each time a series of its
+# own with the day it was created. What the batch or the lot is (case capacity, bullet weight and length) is
+# still the median over all measurements of all its series, so the measurements keep their batch or lot; the
+# foreign key over (series, batch or lot, owner) makes sure it is the one of their series.
+# Existing measurements become one series per batch (dated the day the work on it began) or lot (dated today).
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1087-measurement-series
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE case_capacity_series (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_case_capacity_series_owner REFERENCES app_user (id),
+                processed_case uuid NOT NULL,
+                created_on     date NOT NULL,
+                CONSTRAINT uk_case_capacity_series_id_owner UNIQUE (id, processed_case, owner),
+                CONSTRAINT fk_case_capacity_series_processed_case
+                  FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner) ON DELETE CASCADE
+              );
+              CREATE INDEX ix_case_capacity_series_processed_case ON case_capacity_series (processed_case);
+
+              INSERT INTO case_capacity_series (owner, processed_case, created_on)
+              SELECT DISTINCT measurement.owner, measurement.processed_case, processed_case.processed_on
+                FROM case_capacity_measurement measurement
+                JOIN processed_case ON processed_case.id = measurement.processed_case;
+
+              ALTER TABLE case_capacity_measurement ADD COLUMN series uuid;
+              UPDATE case_capacity_measurement measurement SET series = series.id
+                FROM case_capacity_series series WHERE series.processed_case = measurement.processed_case;
+              ALTER TABLE case_capacity_measurement
+                ALTER COLUMN series SET NOT NULL,
+                DROP CONSTRAINT uk_case_capacity_measurement_number,
+                ADD CONSTRAINT uk_case_capacity_measurement_number UNIQUE (series, number),
+                ADD CONSTRAINT fk_case_capacity_measurement_series FOREIGN KEY (series, processed_case, owner)
+                  REFERENCES case_capacity_series (id, processed_case, owner) ON DELETE CASCADE;
+        - sql:
+            sql: |
+              CREATE TABLE bullet_measurement_series (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_bullet_measurement_series_owner REFERENCES app_user (id),
+                bullet_lot uuid NOT NULL,
+                created_on date NOT NULL,
+                CONSTRAINT uk_bullet_measurement_series_id_owner UNIQUE (id, bullet_lot, owner),
+                CONSTRAINT fk_bullet_measurement_series_bullet_lot
+                  FOREIGN KEY (bullet_lot, owner) REFERENCES bullet_lot (id, owner) ON DELETE CASCADE
+              );
+              CREATE INDEX ix_bullet_measurement_series_bullet_lot ON bullet_measurement_series (bullet_lot);
+
+              INSERT INTO bullet_measurement_series (owner, bullet_lot, created_on)
+              SELECT DISTINCT owner, bullet_lot, current_date FROM bullet_measurement;
+
+              ALTER TABLE bullet_measurement ADD COLUMN series uuid;
+              UPDATE bullet_measurement measurement SET series = series.id
+                FROM bullet_measurement_series series WHERE series.bullet_lot = measurement.bullet_lot;
+              ALTER TABLE bullet_measurement
+                ALTER COLUMN series SET NOT NULL,
+                DROP CONSTRAINT uk_bullet_measurement_number,
+                ADD CONSTRAINT uk_bullet_measurement_number UNIQUE (series, number),
+                ADD CONSTRAINT fk_bullet_measurement_series FOREIGN KEY (series, bullet_lot, owner)
+                  REFERENCES bullet_measurement_series (id, bullet_lot, owner) ON DELETE CASCADE;

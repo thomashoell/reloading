@@ -1,8 +1,10 @@
 package de.tho.reloading.service;
 
+import de.tho.reloading.entity.CaseCapacitySeries;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.VelocitySeries;
+import de.tho.reloading.repository.CaseCapacitySeriesRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
@@ -54,6 +56,9 @@ class ServiceAtomicityTest {
 
     @Autowired
     private ProcessedCaseRepository processedCaseRepository;
+
+    @Autowired
+    private CaseCapacitySeriesRepository capacitySeriesRepository;
 
     @Autowired
     private StatisticsRepository statistics;
@@ -109,21 +114,26 @@ class ServiceAtomicityTest {
     void shouldKeepCaseBatchStepsAndMeasurementsAsTheyWereIfAChangeIsRefused() {
         Bench.Setup setup = bench.setup("atomic-cases-user");
         ProcessedCase cases = processedCaseRepository.findByIdAndOwner(setup.caseBatch(), setup.owner()).orElseThrow();
-        processedCaseService.save(cases, Map.of(CaseStep.CLEAN, LocalDate.of(2026, 10, 1)),
+        processedCaseService.save(cases, Map.of(CaseStep.CLEAN, LocalDate.of(2026, 10, 1)), List.of());
+        processedCaseService.addCapacitySeries(setup.owner(), setup.caseBatch(), LocalDate.of(2026, 10, 1),
                 values("0.0034", "0.0035", "0.0036"));
+        ProcessedCaseService.Series series = processedCaseService.capacitySeries(setup.owner(), setup.caseBatch()).getFirst();
 
         // the second measurement violates ck_case_capacity_measurement_water_capacity,
-        // after the batch, its steps and the first measurement were written
-        ProcessedCase changed = processedCaseRepository.findByIdAndOwner(setup.caseBatch(), setup.owner()).orElseThrow();
-        changed.setQuantity(1);
-        assertThatThrownBy(() -> processedCaseService.save(changed,
-                Map.of(CaseStep.TRIM, LocalDate.of(2026, 10, 2)), values("0.004", "0")))
+        // after the series and the first measurement were written
+        assertThatThrownBy(() -> processedCaseService.addCapacitySeries(setup.owner(), setup.caseBatch(),
+                LocalDate.of(2026, 10, 2), values("0.004", "0")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // the same when the old measurements of a series were already deleted
+        CaseCapacitySeries stored = capacitySeriesRepository.findByIdAndOwner(series.id(), setup.owner()).orElseThrow();
+        assertThatThrownBy(() -> processedCaseService.replaceCapacitySeries(stored, values("0.004", "0")))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         ProcessedCase after = processedCaseRepository.findByIdAndOwner(setup.caseBatch(), setup.owner()).orElseThrow();
         assertThat(after.getQuantity()).isEqualTo(100);
         assertThat(statistics.caseCapacity(setup.owner(), setup.caseBatch())).isEqualByComparingTo("0.0035");
         assertThat(processedCaseService.steps(setup.owner(), setup.caseBatch())).containsOnlyKeys(CaseStep.CLEAN);
+        assertThat(processedCaseService.capacitySeries(setup.owner(), setup.caseBatch())).hasSize(1);
         assertThat(processedCaseService.capacities(setup.owner(), setup.caseBatch())).hasSize(3);
     }
 }
