@@ -10,7 +10,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class CasingLot {
+public class CasingLot implements Lot {
 
     @Id
     private UUID id;
@@ -25,6 +25,10 @@ public class CasingLot {
     private boolean factoryAmmunition;
     // required if the lot number is not known and the cases are not from factory ammunition
     private String notes;
+    // used up: no more changes, not offered any more, see Lot
+    private boolean usedUp;
+    // how many came in the package; optional
+    private Integer packageQuantity;
 
     /** What to call the lot: its lot number, or what it is instead, with the notes that tell such lots apart. */
     public String describe() {

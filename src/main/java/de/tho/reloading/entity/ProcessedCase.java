@@ -53,10 +53,9 @@ public class ProcessedCase {
     private Calibration calibrationMethod;
     // the die the cases were sized with, see Die
     private UUID sizingDie;
-    private String bushing;
-    // whether the necks were expanded with a mandrel, then with this expander die (older batches: without)
-    private Boolean mandrelUsed;
+    // the bushing of the sizing die, see DiePart
+    private UUID bushing;
+    // the expander die and its mandrel the necks were expanded with (older batches: a mandrel without die)
     private UUID expanderDie;
-    // meters
-    private BigDecimal mandrelDiameter;
+    private UUID mandrel;
 }

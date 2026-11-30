@@ -1,6 +1,9 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DiePartKind;
+import de.tho.reloading.repository.DiePartRepository;
+import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.entity.Casing;
@@ -99,6 +102,7 @@ public class ProcessedCaseController {
     private final CurrentUser currentUser;
     private final Access access;
     private final DieRepository dieRepository;
+    private final DiePartRepository diePartRepository;
 
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
@@ -106,8 +110,9 @@ public class ProcessedCaseController {
                                    CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
-                                   DieRepository dieRepository) {
+                                   DieRepository dieRepository, DiePartRepository diePartRepository) {
         this.dieRepository = dieRepository;
+        this.diePartRepository = diePartRepository;
         this.capacitySeriesRepository = capacitySeriesRepository;
         this.repository = repository;
         this.service = service;
@@ -241,7 +246,7 @@ public class ProcessedCaseController {
         form.setSizingDie(batch.getSizingDie());
         form.setBushing(batch.getBushing());
         form.setExpanderDie(batch.getExpanderDie());
-        form.setMandrelDiameter(LengthUnit.MILLIMETER.fromSi(batch.getMandrelDiameter()));
+        form.setMandrel(batch.getMandrel());
         return form(form, id, service.steps(user.getId(), id), user, model);
     }
 
@@ -321,11 +326,9 @@ public class ProcessedCaseController {
             batch.setCaseLength(LengthUnit.MILLIMETER.toSi(form.getCaseLength()));
             batch.setCalibrationMethod(dies.calibration());
             batch.setSizingDie(form.getSizingDie());
-            batch.setBushing(blankToNull(form.getBushing()));
-            batch.setMandrelUsed(dies.mandrel());
+            batch.setBushing(form.getBushing());
             batch.setExpanderDie(form.getExpanderDie());
-            // no mandrel, no diameter
-            batch.setMandrelDiameter(dies.mandrel() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
+            batch.setMandrel(form.getMandrel());
             try {
                 service.save(batch, steps, capacities);
                 redirect.addFlashAttribute("success", completedOn == null
@@ -352,6 +355,8 @@ public class ProcessedCaseController {
                 : casingLotRepository.findByIdAndOwner(form.getCasingLot(), owner).orElse(null);
         if (form.getCasingLot() != null && lot == null) {
             result.rejectValue("casingLot", "unknown", "Bitte ein Hülsen-Los aus der Liste wählen.");
+        } else if (lot != null && lot.isUsedUp() && !lot.getId().equals(batch.getCasingLot())) {
+            result.rejectValue("casingLot", "usedUp", RecipeChecks.USED_UP);
         }
         // the factory fired them once before they came to the bench
         if (lot != null && lot.isFactoryAmmunition() && form.getTimesFired() != null && form.getTimesFired() == 0) {
@@ -371,8 +376,6 @@ public class ProcessedCaseController {
         // batches from before dies were data of their own keep what they had until a die is chosen
         Calibration calibration = sizing != null ? sizing.getCalibration()
                 : form.getSizingDie() == null && batch.getSizingDie() == null ? batch.getCalibrationMethod() : null;
-        boolean mandrel = expander != null || form.getExpanderDie() == null && batch.getExpanderDie() == null
-                && Boolean.TRUE.equals(batch.getMandrelUsed());
         // cases that are not sized over their full length fit one chamber only
         if (calibration != null && calibration != Calibration.FULL
                 && form.getFiredFrom() == null) {
@@ -383,17 +386,52 @@ public class ProcessedCaseController {
             result.rejectValue("firedFrom", "required",
                     "Bitte die Waffe wählen, aus der die Hülsen zuletzt verschossen wurden.");
         }
-        if (blankToNull(form.getBushing()) != null && (sizing == null || !sizing.isBushing())) {
-            result.rejectValue("bushing", "noBushingDie", "Ein Bushing gibt es nur mit einer Kalibriermatrize, die Bushings nimmt.");
+        DiePart bushing = part(form.getBushing(), DiePartKind.BUSHING, "bushing", owner, result);
+        if (bushing != null) {
+            // batches from before dies were data of their own may keep a bushing without die
+            boolean kept = bushing.getId().equals(batch.getBushing()) && batch.getSizingDie() == null;
+            if ((sizing == null || !sizing.isBushing()) && !kept) {
+                result.rejectValue("bushing", "noBushingDie", "Ein Bushing gibt es nur mit einer Kalibriermatrize, die Bushings nimmt.");
+            } else if (sizing != null && !sameMaker(sizing, bushing)) {
+                result.rejectValue("bushing", "otherMaker", "Dieses Bushing ist von einem anderen Hersteller als die Matrize.");
+            }
         }
-        if (mandrel && form.getMandrelDiameter() == null) {
-            result.rejectValue("mandrelDiameter", "required", "Bitte den Durchmesser des Dorns angeben.");
+        DiePart mandrel = part(form.getMandrel(), DiePartKind.MANDREL, "mandrel", owner, result);
+        if (expander != null && form.getMandrel() == null) {
+            result.rejectValue("mandrel", "required", "Bitte den Aufweitdorn wählen.");
         }
-        return new Dies(calibration, mandrel);
+        if (mandrel != null) {
+            // batches from before dies were data of their own may keep a mandrel without die
+            boolean kept = mandrel.getId().equals(batch.getMandrel()) && batch.getExpanderDie() == null;
+            if (expander == null && !kept) {
+                result.rejectValue("mandrel", "noExpanderDie", "Ein Aufweitdorn gehört zu einer Dornmatrize.");
+            } else if (expander != null && !sameMaker(expander, mandrel)) {
+                result.rejectValue("mandrel", "otherMaker", "Dieser Aufweitdorn ist von einem anderen Hersteller als die Dornmatrize.");
+            }
+        }
+        return new Dies(calibration);
     }
 
-    /** What the dies of a batch make of it: its calibration method and whether a mandrel was used. */
-    private record Dies(Calibration calibration, boolean mandrel) {
+    /** What the dies of a batch make of it: its calibration method. */
+    private record Dies(Calibration calibration) {
+    }
+
+    /** The bushing or mandrel of the user with this id, if it is of this kind; null for none. */
+    private DiePart part(UUID id, DiePartKind kind, String field, UUID owner, BindingResult result) {
+        if (id == null) {
+            return null;
+        }
+        DiePart part = diePartRepository.findByIdAndOwner(id, owner).filter(found -> found.getKind() == kind).orElse(null);
+        if (part == null) {
+            result.rejectValue(field, "unknown", "Bitte einen " + kind.getLabel() + " aus der Liste wählen.");
+        }
+        return part;
+    }
+
+    /** Parts are made for the dies of their manufacturer; an unknown manufacturer fits any. */
+    private static boolean sameMaker(Die die, DiePart part) {
+        return die.getManufacturer() == null || part.getManufacturer() == null
+                || die.getManufacturer().equals(part.getManufacturer());
     }
 
     /**
@@ -631,7 +669,7 @@ public class ProcessedCaseController {
         model.addAttribute("reopenAction", stored == null || stored.getCompletedOn() == null ? null
                 : PATH + "/" + id + "/reopen");
         model.addAttribute("locked", id != null && loaded(id, user.getId()));
-        model.addAttribute("lotGroups", lotGroups(user));
+        model.addAttribute("lotGroups", lotGroups(user, form.getCasingLot()));
         // for these the form starts at "fired once", see static/js/factory-lot.js
         model.addAttribute("factoryLots", casingLotRepository.findByOwner(user.getId()).stream()
                 .filter(CasingLot::isFactoryAmmunition).map(CasingLot::getId).collect(Collectors.toSet()));
@@ -641,6 +679,8 @@ public class ProcessedCaseController {
                 .map(this::caliberOf).orElse(null);
         model.addAttribute("sizingDies", userData.dies(user, DieKind.SIZING, caliber, form.getSizingDie()));
         model.addAttribute("expanderDies", userData.dies(user, DieKind.EXPANDER, caliber, form.getExpanderDie()));
+        model.addAttribute("bushings", userData.dieParts(user, DiePartKind.BUSHING));
+        model.addAttribute("mandrels", userData.dieParts(user, DiePartKind.MANDREL));
         model.addAttribute("legacyCalibration", stored != null && stored.getSizingDie() == null
                 && stored.getCalibrationMethod() != null ? stored.getCalibrationMethod().getLabel() : null);
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
@@ -695,9 +735,11 @@ public class ProcessedCaseController {
     }
 
     /** The casing lots of the user for the select box: casing ("Lapua 6.5 Creedmoor") to its lots. */
-    private Map<String, List<ProductOption>> lotGroups(AppUser user) {
+    /** The casing lots for the select box, by casing; used up ones only if chosen. */
+    private Map<String, List<ProductOption>> lotGroups(AppUser user, UUID chosen) {
         Map<UUID, String> casings = casingNames();
         return casingLotRepository.findByOwner(user.getId()).stream()
+                .filter(lot -> !lot.isUsedUp() || lot.getId().equals(chosen))
                 .map(lot -> new ProductOption(lot.getId(), casings.get(lot.getCasing()), lot.describe()))
                 .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(ProductOption::label, String.CASE_INSENSITIVE_ORDER))

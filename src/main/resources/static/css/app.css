@@ -954,3 +954,10 @@ fieldset > legend.form-label {
 .lb-grid input {
     font-variant-numeric: tabular-nums;
 }
+
+/* a card right below tabs: one piece with the active tab */
+.lb-tabbed {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    border-top: 0;
+}

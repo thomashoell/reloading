@@ -266,7 +266,8 @@ public class LadderController {
         }
         UUID kept = stored.isEmpty() ? null : stored.getFirst().batch().getProcessedCase();
         UUID fixed = checks.lots(ladder, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
-                form.getPrimerLot(), kept, user.getId(), result);
+                form.getPrimerLot(), kept, stored.isEmpty() ? java.util.Set.of() : lotsOf(stored.getFirst().batch()),
+                user.getId(), result);
         checks.dies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user.getId(), result);
         if (fixed != null && ladder.getRifle() != null && !fixed.equals(ladder.getRifle())) {
             Map<UUID, String> rifles = userData.rifles(user);
@@ -413,7 +414,9 @@ public class LadderController {
         model.addAttribute("chartAxis", (charges ? "Pulverladung in " : "CBTO in ") + symbol(ladder, user));
         model.addAttribute("stepsOpen", steps.isEmpty() || failed);
         model.addAttribute("locked", used(ladder));
-        checks.describeLots(ladder, form.getProcessedCase(), user, model);
+        checks.describeLots(ladder, form.getProcessedCase(), java.util.stream.Stream.of(form.getBulletLot(),
+                        form.getPowderLot(), form.getPrimerLot()).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet()), user, model);
         checks.describeDies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
         model.addAttribute("action", PATH + "/" + id + "/steps");
@@ -448,6 +451,10 @@ public class LadderController {
     private boolean used(Ladder ladder) {
         return measured(ladder) || service.steps(ladder.getOwner(), ladder.getId()).stream()
                 .anyMatch(step -> processedCaseRepository.countByOwnerAndSourceBatch(ladder.getOwner(), step.batch().getId()) > 0);
+    }
+
+    private static java.util.Set<UUID> lotsOf(CartridgeBatch batch) {
+        return java.util.Set.of(batch.getBulletLot(), batch.getPowderLot(), batch.getPrimerLot());
     }
 
     private Ladder find(UUID id, AppUser user) {

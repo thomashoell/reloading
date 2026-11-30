@@ -85,7 +85,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     @PostMapping("/{id}/measurements")
     public String addSeries(@PathVariable UUID id, @RequestParam(required = false) String weights,
                             @RequestParam(required = false) String lengths, RedirectAttributes redirect) {
-        AppUser owner = access.changing(ownerOf(lot(id)));
+        AppUser owner = access.changing(ownerOf(inStock(lot(id))));
         try {
             Columns columns = columns(weights, lengths, owner);
             measurements.add(owner.getId(), id, LocalDate.now(), columns.weights(), columns.lengths());
@@ -100,7 +100,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     public String replaceSeries(@PathVariable UUID id, @PathVariable UUID series,
                                 @RequestParam(required = false) String weights,
                                 @RequestParam(required = false) String lengths, RedirectAttributes redirect) {
-        AppUser owner = access.changing(ownerOf(lot(id)));
+        AppUser owner = access.changing(ownerOf(inStock(lot(id))));
         BulletMeasurementSeries found = series(id, series, owner);
         try {
             Columns columns = columns(weights, lengths, owner);
@@ -120,7 +120,7 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
 
     @PostMapping("/{id}/measurements/{series}/delete")
     public String deleteSeries(@PathVariable UUID id, @PathVariable UUID series, RedirectAttributes redirect) {
-        AppUser owner = access.changing(ownerOf(lot(id)));
+        AppUser owner = access.changing(ownerOf(inStock(lot(id))));
         measurements.delete(series(id, series, owner));
         redirect.addFlashAttribute("seriesOpen", "section");
         return "redirect:" + path() + "/" + id + "/edit#measurements";
@@ -167,6 +167,11 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     }
 
     @Override
+    protected String notesOf(BulletLot lot) {
+        return lot.getNotes();
+    }
+
+    @Override
     protected boolean lotNumberOptional() {
         return true;
     }
@@ -201,7 +206,8 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     @Override
     protected void describe(UUID id, AppUser owner, Model model) {
         // measuring more bullets only tells more about the lot, so this stays open also when the lot is used
-        boolean editable = !Boolean.TRUE.equals(model.getAttribute("readOnly"));
+        boolean editable = !Boolean.TRUE.equals(model.getAttribute("readOnly"))
+                && !Boolean.TRUE.equals(model.getAttribute("usedUp"));
         WeightUnit weightUnit = owner.getWeightUnit();
         LengthUnit lengthUnit = owner.getLengthUnit();
         List<BulletMeasurementService.Series> all = measurements.series(owner.getId(), id);
@@ -273,6 +279,14 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     }
 
     /** Whoever it belongs to; 404 if there is none with this id. */
+    /** The lot if it is not used up; a used up lot keeps its measurements as they are (409). */
+    private static BulletLot inStock(BulletLot lot) {
+        if (lot.isUsedUp()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, USED_UP);
+        }
+        return lot;
+    }
+
     private BulletLot lot(UUID id) {
         return repository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
@@ -379,5 +393,15 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         lot.setOwner(owner);
         lot.setBullet(product);
         lot.setLotNumber(lotNumber);
+    }
+
+    @Override
+    protected BigDecimal packageSizeOf(BulletLot lot) {
+        return lot.getPackageQuantity() == null ? null : BigDecimal.valueOf(lot.getPackageQuantity());
+    }
+
+    @Override
+    protected void applyPackageSize(BulletLot lot, BigDecimal size) {
+        lot.setPackageQuantity(size == null ? null : size.intValueExact());
     }
 }

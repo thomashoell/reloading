@@ -10,6 +10,7 @@ import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -133,5 +134,15 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
         lot.setOwner(owner);
         lot.setPrimer(product);
         lot.setLotNumber(lotNumber);
+    }
+
+    @Override
+    protected BigDecimal packageSizeOf(PrimerLot lot) {
+        return lot.getPackageQuantity() == null ? null : BigDecimal.valueOf(lot.getPackageQuantity());
+    }
+
+    @Override
+    protected void applyPackageSize(PrimerLot lot, BigDecimal size) {
+        lot.setPackageQuantity(size == null ? null : size.intValueExact());
     }
 }

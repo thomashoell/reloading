@@ -9,15 +9,23 @@
         <h1 th:text="${deleteAction == null} ? |${singular} anlegen| : |${singular} bearbeiten|">Los</h1>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
-    <div class="alert alert-secondary" role="status" th:if="${locked}">
-        Aus diesem Los ist schon etwas gemacht. Damit sich das zurückverfolgen lässt, bleibt es, wie es ist.
+    <div class="alert alert-secondary" role="status" th:if="${usedUp}">
+        Dieses Los ist <strong>verladen</strong>. Es wird beim Vorbereiten und Laden nicht mehr angeboten und
+        bleibt, wie es ist.
+    </div>
+    <div class="alert alert-secondary" role="status" th:if="${locked and !usedUp}">
+        Aus diesem Los ist schon etwas gemacht. Damit sich das zurückverfolgen lässt, bleibt es, wie es ist; nur
+        die Gebindegröße lässt sich noch eintragen.
     </div>
     <div class="lb-card lb-formcard">
         <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
-        <fieldset th:disabled="${readOnly or locked}">
+        <fieldset th:disabled="${readOnly or usedUp}">
             <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
+            <!-- the fieldset below is switched off and sends nothing; the server keeps what is stored anyway -->
+            <input type="hidden" name="product" th:value="*{product}" th:if="${locked}">
+            <fieldset th:disabled="${locked}">
             <div class="mb-3">
                 <label for="product" class="form-label" th:text="${productLabel}">Hülse</label>
                 <select id="product" class="form-select" th:field="*{product}"
@@ -61,13 +69,30 @@
                 <div class="invalid-feedback" id="notes-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">Fehler</div>
                 <div class="form-text" id="notes-help">Zum Beispiel, woher das Los stammt. Ohne Losnummer steht der Kommentar überall dort, wo sonst die Losnummer steht.</div>
             </div>
+            </fieldset>
+            <div class="mb-3">
+                <label for="packageSize" class="form-label">Gebindegröße <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" min="0" inputmode="decimal" id="packageSize" class="form-control" th:field="*{packageSize}"
+                           th:attr="step=${packageByWeight} ? 'any' : '1'"
+                           th:classappend="${#fields.hasErrors('packageSize')} ? 'is-invalid'" aria-describedby="packageSize-help">
+                    <span class="input-group-text" th:text="${packageByWeight} ? 'g' : 'Stück'">Stück</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('packageSize')}" th:errors="*{packageSize}">Fehler</div>
+                </div>
+                <div class="form-text" id="packageSize-help" th:text="${packageByWeight} ? 'Was in der Dose ist, in Gramm. 1 lb sind 453,6 g, 8 lb 3628,7 g.' : 'Wie viele in der Packung sind.'">Wie viele in der Packung sind.</div>
+            </div>
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Speichern</button>
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly or usedUp}">Speichern</button>
                 <a class="btn btn-link" th:href="@{${path}}">Abbrechen</a>
             </div>
         </fieldset>
         </form>
     </div>
+    <form method="post" class="mt-3" th:if="${usedUpAction != null and !readOnly}" th:action="@{${usedUpAction}}">
+        <button type="submit" class="btn btn-outline-secondary btn-sm"
+                th:text="${usedUp} ? 'Wieder vorrätig' : 'Als verladen markieren'">Als verladen markieren</button>
+        <span class="form-text ms-2" th:unless="${usedUp}">Wenn nichts mehr davon da ist: Danach wird es nicht mehr angeboten und lässt sich nicht mehr ändern.</span>
+    </form>
     <th:block th:if="${seriesSection != null}">
         <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
     </th:block>

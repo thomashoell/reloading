@@ -2,10 +2,12 @@ package de.tho.reloading.repository;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Die;
+import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.utility.DiePartKind;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
@@ -43,6 +45,9 @@ public class ProcessedCaseRepositoryTest {
     @Autowired
     private DieRepository dies;
 
+    @Autowired
+    private DiePartRepository parts;
+
     @Test
     void shouldSaveAndFindByCasingLot() {
         Rifle rifle = data.rifle();
@@ -51,10 +56,9 @@ public class ProcessedCaseRepositoryTest {
         processedCase.setFiredFrom(rifle.getId());
         processedCase.setCalibrationMethod(Calibration.SHOULDER_AND_NECK);
         processedCase.setSizingDie(die(processedCase.getOwner(), DieKind.SIZING));
-        processedCase.setBushing("0.289");
-        processedCase.setMandrelUsed(true);
+        processedCase.setBushing(part(processedCase.getOwner(), DiePartKind.BUSHING));
         processedCase.setExpanderDie(die(processedCase.getOwner(), DieKind.EXPANDER));
-        processedCase.setMandrelDiameter(new BigDecimal("0.00668"));
+        processedCase.setMandrel(part(processedCase.getOwner(), DiePartKind.MANDREL));
 
         sut.save(processedCase);
 
@@ -71,9 +75,8 @@ public class ProcessedCaseRepositoryTest {
         assertThat(actual.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
         assertThat(actual.getSizingDie()).isEqualTo(processedCase.getSizingDie());
         assertThat(actual.getExpanderDie()).isEqualTo(processedCase.getExpanderDie());
-        assertThat(actual.getBushing()).isEqualTo("0.289");
-        assertThat(actual.getMandrelUsed()).isTrue();
-        assertThat(actual.getMandrelDiameter()).isEqualByComparingTo("0.00668");
+        assertThat(actual.getBushing()).isEqualTo(processedCase.getBushing());
+        assertThat(actual.getMandrel()).isEqualTo(processedCase.getMandrel());
     }
 
     @Test
@@ -84,7 +87,7 @@ public class ProcessedCaseRepositoryTest {
         assertThat(actual.getTimesFired()).isZero();
         assertThat(actual.getFiredFrom()).isNull();
         assertThat(actual.getCalibrationMethod()).isNull();
-        assertThat(actual.getMandrelUsed()).isNull();
+        assertThat(actual.getMandrel()).isNull();
     }
 
     @Test
@@ -153,13 +156,32 @@ public class ProcessedCaseRepositoryTest {
     }
 
     @Test
-    void shouldRejectMandrelWithoutDiameter() {
+    void shouldRejectExpanderDieWithoutMandrel() {
         ProcessedCase processedCase = data.newProcessedCase();
-        processedCase.setMandrelUsed(true);
+        processedCase.setExpanderDie(die(processedCase.getOwner(), DieKind.EXPANDER));
 
         assertThatThrownBy(() -> sut.save(processedCase))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_processed_case_mandrel_diameter");
+                .hasMessageContaining("ck_processed_case_expander_die");
+    }
+
+    @Test
+    void shouldTakeOnlyAPartOfItsKind() {
+        ProcessedCase processedCase = data.newProcessedCase();
+        processedCase.setBushing(part(processedCase.getOwner(), DiePartKind.MANDREL));
+
+        assertThatThrownBy(() -> sut.save(processedCase))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_processed_case_bushing");
+    }
+
+    /** A bushing or mandrel of the owner. */
+    private java.util.UUID part(java.util.UUID owner, DiePartKind kind) {
+        DiePart part = new DiePart();
+        part.setOwner(owner);
+        part.setKind(kind);
+        part.setDiameter(new BigDecimal("0.00" + (kind == DiePartKind.BUSHING ? "734" : "667")));
+        return parts.save(part).getId();
     }
 
     @Test

@@ -145,10 +145,9 @@ public class SlipController {
         }
         List<Line> tools = List.of(
                 Line.of("Matrize", blankToNull(userData.die(user, cases.getSizingDie()))),
-                Line.of("Bushing", cases.getBushing()),
+                Line.of("Bushing", blankToNull(userData.diePart(user, cases.getBushing()))),
                 Line.of("Dornmatrize", blankToNull(userData.die(user, cases.getExpanderDie()))),
-                Line.box("Dorn, Durchmesser", Boolean.TRUE.equals(cases.getMandrelUsed()),
-                        millimeters(cases.getMandrelDiameter())));
+                Line.of("Aufweitdorn", blankToNull(userData.diePart(user, cases.getMandrel()))));
 
         // the median of the measurements
         BigDecimal capacity = statistics.caseCapacity(owner, cases.getId());

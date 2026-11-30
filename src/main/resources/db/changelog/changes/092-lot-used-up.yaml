@@ -1,0 +1,21 @@
+# a lot that is used up ("verladen") is no longer offered and can't be changed; what was made of it keeps it.
+# And the size of the package a lot came in.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1092-lot-used-up
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE casing_lot ADD COLUMN used_up boolean NOT NULL DEFAULT false;
+              ALTER TABLE bullet_lot ADD COLUMN used_up boolean NOT NULL DEFAULT false;
+              ALTER TABLE powder_lot ADD COLUMN used_up boolean NOT NULL DEFAULT false;
+              ALTER TABLE primer_lot ADD COLUMN used_up boolean NOT NULL DEFAULT false;
+        - sql:
+            comment: "the size of the package a lot came in, optional: a weight in kilograms for powder, a count for the rest"
+            sql: |
+              ALTER TABLE casing_lot ADD COLUMN package_quantity integer CONSTRAINT ck_casing_lot_package_quantity CHECK (package_quantity > 0);
+              ALTER TABLE bullet_lot ADD COLUMN package_quantity integer CONSTRAINT ck_bullet_lot_package_quantity CHECK (package_quantity > 0);
+              ALTER TABLE primer_lot ADD COLUMN package_quantity integer CONSTRAINT ck_primer_lot_package_quantity CHECK (package_quantity > 0);
+              ALTER TABLE powder_lot ADD COLUMN package_weight numeric CONSTRAINT ck_powder_lot_package_weight CHECK (package_weight > 0);

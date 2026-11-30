@@ -1,9 +1,11 @@
 package de.tho.reloading.web;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
@@ -32,4 +34,8 @@ public class LotForm {
     private Kind kind = Kind.KNOWN;
 
     private String notes;
+
+    // the size of the package: grams for powder, a count for the rest; optional
+    @Positive(message = "Die Gebindegröße muss größer als 0 sein.")
+    private BigDecimal packageSize;
 }

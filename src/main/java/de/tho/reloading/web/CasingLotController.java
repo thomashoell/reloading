@@ -11,6 +11,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,19 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     }
 
     @Override
+    protected String listedNumberOf(CasingLot lot) {
+        if (lot.getLotNumber() != null) {
+            return lot.getLotNumber();
+        }
+        return lot.isFactoryAmmunition() ? "ohne (Werksmunition)" : "ohne";
+    }
+
+    @Override
+    protected String notesOf(CasingLot lot) {
+        return lot.getNotes();
+    }
+
+    @Override
     protected boolean lotNumberOptional() {
         return true;
     }
@@ -187,5 +201,15 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
         }
         lot.setFactoryAmmunition(kind == LotForm.Kind.FACTORY_AMMUNITION);
         lot.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
+    }
+
+    @Override
+    protected BigDecimal packageSizeOf(CasingLot lot) {
+        return lot.getPackageQuantity() == null ? null : BigDecimal.valueOf(lot.getPackageQuantity());
+    }
+
+    @Override
+    protected void applyPackageSize(CasingLot lot, BigDecimal size) {
+        lot.setPackageQuantity(size == null ? null : size.intValueExact());
     }
 }

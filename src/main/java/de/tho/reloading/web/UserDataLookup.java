@@ -5,6 +5,7 @@ import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.Die;
+import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Recipe;
@@ -12,11 +13,14 @@ import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.DiePartRepository;
 import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.utility.DiePartKind;
+import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.WeightUnit;
 import org.springframework.stereotype.Component;
 
@@ -43,11 +47,14 @@ public class UserDataLookup {
     private final PowderRepository powderRepository;
     private final MasterDataLookup lookup;
     private final DieRepository dieRepository;
+    private final DiePartRepository diePartRepository;
 
     public UserDataLookup(RifleRepository rifleRepository, LoadRepository loadRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
-                          PowderRepository powderRepository, MasterDataLookup lookup, DieRepository dieRepository) {
+                          PowderRepository powderRepository, MasterDataLookup lookup, DieRepository dieRepository,
+                          DiePartRepository diePartRepository) {
         this.dieRepository = dieRepository;
+        this.diePartRepository = diePartRepository;
         this.rifleRepository = rifleRepository;
         this.loadRepository = loadRepository;
         this.casingRepository = casingRepository;
@@ -95,6 +102,33 @@ public class UserDataLookup {
             name += " (Wechselstempel)";
         }
         return name;
+    }
+
+    /**
+     * The bushings or mandrels of the user, sorted by manufacturer and diameter: id to their name as in
+     * {@link #diePart}.
+     */
+    public Map<UUID, String> dieParts(AppUser user, DiePartKind kind) {
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Map<UUID, String> names = new LinkedHashMap<>();
+        diePartRepository.findByOwnerAndKind(user.getId(), kind).stream()
+                .sorted(Comparator.comparing((DiePart part) -> part.getManufacturer() == null ? ""
+                                : manufacturers.get(part.getManufacturer()), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(DiePart::getDiameter))
+                .forEach(part -> names.put(part.getId(), name(part, manufacturers)));
+        return names;
+    }
+
+    /** What a bushing or mandrel is called: "Redding 7.341 mm (0.289 in), Titannitrid"; empty for null. */
+    public String diePart(AppUser user, UUID id) {
+        return id == null ? "" : diePartRepository.findByIdAndOwner(id, user.getId())
+                .map(part -> name(part, lookup.manufacturerNames())).orElse("");
+    }
+
+    static String name(DiePart part, Map<UUID, String> manufacturers) {
+        return (part.getManufacturer() == null ? "" : manufacturers.get(part.getManufacturer()) + " ")
+                + LengthUnit.formatMillimetersAndInches(part.getDiameter(), 4)
+                + (part.getName() == null ? "" : ", " + part.getName());
     }
 
     /** The rifles of the user sorted by name: id to "name (caliber)". */

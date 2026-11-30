@@ -46,6 +46,8 @@
                                th:attr="aria-current=${currentPath == '/dies'} ? 'page'">Matrizen</a></li>
                         <li><a class="dropdown-item" th:href="@{/seating-stems}" th:classappend="${currentPath == '/seating-stems'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/seating-stems'} ? 'page'">Setzstempel</a></li>
+                        <li><a class="dropdown-item" th:href="@{/die-parts}" th:classappend="${currentPath == '/die-parts'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/die-parts'} ? 'page'">Bushings und Dorne</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" th:href="@{/casing-lots}" th:classappend="${currentPath == '/casing-lots'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/casing-lots'} ? 'page'">Hülsen-Lose</a></li>

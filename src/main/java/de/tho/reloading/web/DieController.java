@@ -59,26 +59,47 @@ public class DieController {
         this.access = access;
     }
 
+    /**
+     * The dies in tabs, one per kind in the order of the work: sizing, expanding, seating, crimping.
+     *
+     * @param kind the tab; without one the first kind that has dies
+     */
     @GetMapping
     public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) DieKind kind,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
         boolean all = Access.ALL.equals(scope);
-        List<Die> dies = all ? repository.findAll() : repository.findByOwner(currentUser.id());
+        List<Die> every = all ? repository.findAll() : repository.findByOwner(currentUser.id());
+        Map<DieKind, Long> counts = new java.util.EnumMap<>(DieKind.class);
+        for (DieKind each : DieKind.values()) {
+            counts.put(each, every.stream().filter(die -> die.getKind() == each).count());
+        }
+        DieKind tab = kind != null ? kind : java.util.Arrays.stream(DieKind.values())
+                .filter(each -> counts.get(each) > 0).findFirst().orElse(DieKind.SIZING);
+        List<Die> dies = every.stream().filter(die -> die.getKind() == tab).toList();
         access.describe(model, all, dies, Die::getId, Die::getOwner);
         List<DieRow> rows = dies.stream()
-                // in the order of the work: sizing, expanding, seating, crimping
-                .sorted(Comparator.comparing(Die::getKind))
-                .map(die -> new DieRow(die.getId(), die.getKind().getLabel(), die.getManufacturer() == null ? "" : manufacturers.get(die.getManufacturer()),
+                .map(die -> new DieRow(die.getId(), die.getManufacturer() == null ? "" : manufacturers.get(die.getManufacturer()),
                         die.getModel(), die.getCaliber() == null ? "" : calibers.get(die.getCaliber()),
                         die.getKind() == DieKind.SIZING
                                 ? die.getCalibration().getLabel() + (die.isBushing() ? ", Bushing" : "")
                                 : die.isInterchangeableStem() ? "Wechselstempel" : ""))
+                .sorted(Comparator.comparing(DieRow::manufacturer, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(DieRow::model, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        Map<String, Object> filters = Access.filters(all);
+        filters.put("kind", tab.name());
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("kinds", DieKind.values());
+        model.addAttribute("kind", tab);
+        // by name: SpEL in the template looks a map up by text
+        Map<String, Long> byName = new java.util.HashMap<>();
+        counts.forEach((each, count) -> byName.put(each.name(), count));
+        model.addAttribute("counts", byName);
         return "dies/list";
     }
 

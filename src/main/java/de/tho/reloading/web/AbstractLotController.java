@@ -1,12 +1,14 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.entity.Lot;
 import de.tho.reloading.user.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.ui.Model;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +35,21 @@ import java.util.stream.Collectors;
  *
  * @param <L> the lot entity
  */
-public abstract class AbstractLotController<L> {
+public abstract class AbstractLotController<L extends Lot> {
 
-    static final String LOCKED = "Aus diesem Los ist schon etwas gemacht, es bleibt, wie es ist.";
+    static final String USED_UP = "Dieses Los ist verladen und bleibt, wie es ist.";
+    // 100 kg of powder in grams, or a hundred thousand pieces
+    private static final BigDecimal MAX_PACKAGE = new BigDecimal("100000");
+
+    /** e.g. "100 Stück", "500 g"; empty if unknown. */
+    private String packageText(L lot) {
+        BigDecimal size = packageSizeOf(lot);
+        if (size == null) {
+            return "";
+        }
+        BigDecimal plain = size.stripTrailingZeros();
+        return (plain.scale() < 0 ? plain.setScale(0) : plain).toPlainString() + (packageByWeight() ? " g" : " Stück");
+    }
 
     protected final MasterDataLookup lookup;
     private final CurrentUser currentUser;
@@ -96,6 +111,31 @@ public abstract class AbstractLotController<L> {
      */
     protected abstract boolean inUse(L lot);
 
+    /**
+     * What the list shows as the lot number: the number, or for a lot without one "ohne", which the subclass may
+     * say more precisely (e.g. "ohne (Werksmunition)").
+     */
+    protected String listedNumberOf(L lot) {
+        String number = lotNumberOf(lot);
+        return number == null ? "ohne" : number;
+    }
+
+    /** Whether the package of a lot is weighed (powder, in grams) rather than counted. */
+    protected boolean packageByWeight() {
+        return false;
+    }
+
+    /** The size of the package in the unit of the form (grams or a count); null if unknown. */
+    protected abstract BigDecimal packageSizeOf(L lot);
+
+    /** Stores the size of the package given in the unit of the form; null if unknown. */
+    protected abstract void applyPackageSize(L lot, BigDecimal size);
+
+    /** The comment of a lot, shown in a column of its own; null if the kind of lot has none. */
+    protected String notesOf(L lot) {
+        return null;
+    }
+
     /** What the lot is called in lists and messages. */
     protected String labelOf(L lot) {
         return lotNumberOf(lot);
@@ -150,11 +190,16 @@ public abstract class AbstractLotController<L> {
         List<L> lots = all ? findAll() : findByOwner(user.getId());
         access.describe(model, all, lots, this::idOf, this::ownerOf);
         List<LotRow> rows = lots.stream()
-                .map(lot -> new LotRow(idOf(lot), names.get(productOf(lot)), labelOf(lot)))
-                .sorted(Comparator.comparing(LotRow::product, String.CASE_INSENSITIVE_ORDER)
+                .map(lot -> new LotRow(idOf(lot), names.get(productOf(lot)), listedNumberOf(lot),
+                        notesOf(lot) == null ? "" : notesOf(lot), lot.isUsedUp(), packageText(lot)))
+                // what is still in stock first
+                .sorted(Comparator.comparing(LotRow::usedUp)
+                        .thenComparing(LotRow::product, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LotRow::lotNumber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
         model.addAttribute("page", PageView.of(rows, page, size, path(), Access.filters(all)));
+        // only casing and bullet lots have comments
+        model.addAttribute("withNotes", lotNumberOptional());
         return "lots/list";
     }
 
@@ -170,6 +215,7 @@ public abstract class AbstractLotController<L> {
         LotForm form = new LotForm();
         form.setProduct(productOf(lot));
         form.setLotNumber(lotNumberOf(lot));
+        form.setPackageSize(packageSizeOf(lot));
         fill(form, lot);
         return form(form, id, user, model);
     }
@@ -185,6 +231,27 @@ public abstract class AbstractLotController<L> {
                                BindingResult result, Model model, RedirectAttributes redirect) {
         AppUser user = access.changing(owner(id), model);
         return save(find(id, user), id, user, form, result, model, redirect);
+    }
+
+    /** Used up ("verladen"): no more changes, no longer offered. */
+    @PostMapping("/{id}/used-up")
+    public String usedUp(@PathVariable UUID id, RedirectAttributes redirect) {
+        return markUsedUp(id, true, redirect);
+    }
+
+    /** Back in stock, e.g. if it was marked used up by mistake. */
+    @PostMapping("/{id}/in-stock")
+    public String inStock(@PathVariable UUID id, RedirectAttributes redirect) {
+        return markUsedUp(id, false, redirect);
+    }
+
+    private String markUsedUp(UUID id, boolean usedUp, RedirectAttributes redirect) {
+        L lot = find(id, access.changing(owner(id)));
+        lot.setUsedUp(usedUp);
+        save(lot);
+        redirect.addFlashAttribute("success", singular() + " " + labelOf(lot)
+                + (usedUp ? " ist verladen. Es wird nicht mehr angeboten." : " ist wieder vorrätig."));
+        return "redirect:" + path() + "/" + id + "/edit";
     }
 
     @PostMapping("/{id}/delete")
@@ -203,20 +270,46 @@ public abstract class AbstractLotController<L> {
     /** @param user the owner of the lot: who creates it, or who an existing one belongs to */
     private String save(L lot, UUID id, AppUser user, LotForm form, BindingResult result, Model model,
                         RedirectAttributes redirect) {
-        if (id != null && inUse(lot)) {
-            result.reject("inUse", LOCKED);
+        if (id != null && lot.isUsedUp()) {
+            result.reject("usedUp", USED_UP);
+            return form(form, id, user, model);
         }
-        if (form.getProduct() != null
+        // something was made of it: it stays as it is, only the size of its package can still be told
+        boolean fixed = id != null && inUse(lot);
+        if (fixed) {
+            // what was sent for product and number does not count: keep only what concerns the package
+            BindingResult sent = result;
+            result = new BeanPropertyBindingResult(form, "form");
+            sent.getFieldErrors("packageSize").forEach(result::addError);
+            model.addAttribute(BindingResult.MODEL_KEY_PREFIX + "form", result);
+            form.setProduct(productOf(lot));
+            form.setLotNumber(lotNumberOf(lot));
+            fill(form, lot);
+        }
+        if (!fixed && form.getProduct() != null
                 && products(user).stream().noneMatch(option -> option.id().equals(form.getProduct()))) {
             result.rejectValue("product", "unknown", "Bitte ein Produkt aus der Liste wählen.");
         }
-        validate(form, result);
+        if (!fixed) {
+            validate(form, result);
+        }
+        if (form.getPackageSize() != null && !packageByWeight()
+                && form.getPackageSize().stripTrailingZeros().scale() > 0) {
+            result.rejectValue("packageSize", "fraction", "Die Anzahl ist eine ganze Zahl.");
+        }
+        if (form.getPackageSize() != null && form.getPackageSize().compareTo(MAX_PACKAGE) > 0) {
+            result.rejectValue("packageSize", "tooBig", "Das ist eine sehr große Gebindegröße. Höchstens "
+                    + MAX_PACKAGE.toPlainString() + ".");
+        }
         if (!result.hasErrors()) {
             String lotNumber = form.getLotNumber() == null || form.getLotNumber().isBlank()
                     ? null : form.getLotNumber().strip();
-            // the owner comes from the login, never from the request
-            apply(lot, user.getId(), form.getProduct(), lotNumber);
-            applyMore(lot, form);
+            if (!fixed) {
+                // the owner comes from the login, never from the request
+                apply(lot, user.getId(), form.getProduct(), lotNumber);
+                applyMore(lot, form);
+            }
+            applyPackageSize(lot, form.getPackageSize());
             try {
                 save(lot);
                 redirect.addFlashAttribute("success", singular() + " " + labelOf(lot) + " wurde gespeichert.");
@@ -235,9 +328,14 @@ public abstract class AbstractLotController<L> {
                 : products(user).stream().filter(option -> option.id().equals(form.getProduct())).toList();
         model.addAttribute("form", form);
         model.addAttribute("productChoice", chosen);
-        model.addAttribute("locked", id != null && inUse(find(id, user)));
+        L stored = id == null ? null : find(id, user);
+        model.addAttribute("locked", stored != null && (inUse(stored) || stored.isUsedUp()));
+        model.addAttribute("usedUp", stored != null && stored.isUsedUp());
+        model.addAttribute("usedUpAction", stored == null ? null
+                : path() + "/" + id + (stored.isUsedUp() ? "/in-stock" : "/used-up"));
         model.addAttribute("searchPath", "/search/" + searchKind().path());
         model.addAttribute("lotNumberOptional", lotNumberOptional());
+        model.addAttribute("packageByWeight", packageByWeight());
         model.addAttribute("factoryAmmunitionPossible", factoryAmmunitionPossible());
         model.addAttribute("action", id == null ? path() : path() + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : path() + "/" + id + "/delete");

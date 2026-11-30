@@ -18,6 +18,9 @@ import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.utility.DiePartKind;
+import de.tho.reloading.entity.DiePart;
+import de.tho.reloading.repository.DiePartRepository;
 import de.tho.reloading.user.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,6 +103,9 @@ class ProcessedCasePagesTest {
 
     @Autowired
     private Bench bench;
+
+    @Autowired
+    private DiePartRepository diePartRepository;
 
     @Autowired
     private LoadRepository loadRepository;
@@ -216,8 +222,8 @@ class ProcessedCasePagesTest {
         assertThat(batch.getSourceBatch()).isNull();
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.04851");
         assertThat(batch.getCalibrationMethod()).isNull();
-        assertThat(batch.getMandrelUsed()).isFalse();
-        assertThat(batch.getMandrelDiameter()).isNull();
+        assertThat(batch.getBushing()).isNull();
+        assertThat(batch.getMandrel()).isNull();
 
         mvc.perform(get("/processed-cases").with(user("batch-user")))
                 .andExpect(status().isOk())
@@ -242,6 +248,8 @@ class ProcessedCasePagesTest {
 
         UUID sizingDie = bench.die(owner, DieKind.SIZING, Calibration.SHOULDER_AND_NECK, true);
         UUID expanderDie = bench.die(owner, DieKind.EXPANDER, null, false);
+        UUID bushing = bench.diePart(owner, DiePartKind.BUSHING, "7.34");
+        UUID mandrel = bench.diePart(owner, DiePartKind.MANDREL, "6.668");
         mvc.perform(post("/processed-cases/" + id).with(user("sized-batch-user")).with(csrf())
                         .param("casingLot", lot.toString())
                         .param("quantity", "48")
@@ -254,9 +262,9 @@ class ProcessedCasePagesTest {
                         .param("steps[8].step", "PRIME").param("steps[8].doneOn", "2026-11-16")
                         .param("caseLength", "48.6")
                         .param("sizingDie", sizingDie.toString())
-                        .param("bushing", "0.289")
+                        .param("bushing", bushing.toString())
                         .param("expanderDie", expanderDie.toString())
-                        .param("mandrelDiameter", "6.668"))
+                        .param("mandrel", mandrel.toString()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/processed-cases"));
 
@@ -274,9 +282,8 @@ class ProcessedCasePagesTest {
         // the method comes from the die
         assertThat(batch.getSizingDie()).isEqualTo(sizingDie);
         assertThat(batch.getExpanderDie()).isEqualTo(expanderDie);
-        assertThat(batch.getBushing()).isEqualTo("0.289");
-        assertThat(batch.getMandrelUsed()).isTrue();
-        assertThat(batch.getMandrelDiameter()).isEqualByComparingTo("0.006668");
+        assertThat(batch.getBushing()).isEqualTo(bushing);
+        assertThat(batch.getMandrel()).isEqualTo(mandrel);
 
         mvc.perform(get("/processed-cases").with(user("sized-batch-user")))
                 .andExpect(status().isOk())
@@ -298,19 +305,25 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         // a completed batch keeps the steps it needs
-        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668"))
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für")));
 
-        // without the mandrel its diameter is dropped
-        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668",
+        // a mandrel belongs to an expander die
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrel", mandrel.toString(),
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-15",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-15",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-16"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ein Aufweitdorn gehört zu einer Dornmatrize.")));
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot,
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-15",
                         "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-15",
                         "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-16"))
                 .andExpect(status().is3xxRedirection());
         assertThat(only(owner).getCompletedOn()).isEqualTo(LocalDate.now());
-        assertThat(only(owner).getMandrelUsed()).isFalse();
-        assertThat(only(owner).getMandrelDiameter()).isNull();
+        assertThat(only(owner).getMandrel()).isNull();
+        assertThat(only(owner).getBushing()).isNull();
 
         mvc.perform(post("/processed-cases/" + id + "/delete").with(user("sized-batch-user")).with(csrf()))
                 .andExpect(status().is3xxRedirection())
@@ -421,17 +434,17 @@ class ProcessedCasePagesTest {
                 // what was entered is kept
                 .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")));
 
-        // fired cases need the rifle, a bushing a die that takes bushings, a mandrel its diameter
+        // fired cases need the rifle, a bushing a die that takes bushings, an expander die its mandrel
         UUID fullDie = bench.die(owner, DieKind.SIZING, Calibration.FULL, false);
         UUID expanderDie = bench.die(owner, DieKind.EXPANDER, null, false);
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
                         "timesFired", "3",
-                        "sizingDie", fullDie.toString(), "bushing", "0.289",
+                        "sizingDie", fullDie.toString(), "bushing", bench.diePart(owner, DiePartKind.BUSHING, "7.3").toString(),
                         "expanderDie", expanderDie.toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte die Waffe wählen, aus der die Hülsen zuletzt verschossen wurden.")))
                 .andExpect(content().string(containsString("Ein Bushing gibt es nur mit einer Kalibriermatrize, die Bushings nimmt.")))
-                .andExpect(content().string(containsString("Bitte den Durchmesser des Dorns angeben.")))
+                .andExpect(content().string(containsString("Bitte den Aufweitdorn wählen.")))
                 // what was entered is kept
                 .andExpect(content().string(containsString("selected=\"selected\">Hornady SIZING FULL, 6.5 Creedmoor (Vollkalibriert)<")));
 
@@ -441,10 +454,13 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte eine Kalibriermatrize aus der Liste wählen.")));
 
+        // a bushing is a bushing, and a mandrel of another maker does not fit
+        UUID otherMandrel = otherMakersMandrel(owner);
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
-                        "expanderDie", expanderDie.toString(), "mandrelDiameter", "0", "waterCapacities", "52.5 0"))
+                        "expanderDie", expanderDie.toString(), "mandrel", otherMandrel.toString(),
+                        "waterCapacities", "52.5 0"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Der Durchmesser muss größer als 0 sein.")))
+                .andExpect(content().string(containsString("Dieser Aufweitdorn ist von einem anderen Hersteller als die Dornmatrize.")))
                 .andExpect(content().string(containsString("Jeder Messwert muss größer als 0")));
 
         mvc.perform(post("/processed-cases").with(user("strict-batch-user"))
@@ -890,5 +906,15 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Einträge 11–11 von 11")))
                 .andExpect(content().string(containsString("<td class=\"text-nowrap\">02.01.2026</td>")));
+    }
+
+    /** A mandrel of Lapua, not of Hornady, who makes the dies of the bench. */
+    private UUID otherMakersMandrel(UUID owner) {
+        DiePart part = new DiePart();
+        part.setOwner(owner);
+        part.setKind(DiePartKind.MANDREL);
+        part.setManufacturer(lapua);
+        part.setDiameter(new BigDecimal("0.0067"));
+        return diePartRepository.save(part).getId();
     }
 }

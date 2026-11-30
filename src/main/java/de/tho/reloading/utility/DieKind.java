@@ -5,19 +5,25 @@ package de.tho.reloading.utility;
  * dies for a cartridge batch. The names are stored in the database, the labels are for the UI.
  */
 public enum DieKind {
-    SIZING("Kalibriermatrize"),
-    EXPANDER("Dornmatrize"),
-    SEATING("Setzmatrize"),
-    CRIMP("Crimpmatrize");
+    SIZING("Kalibriermatrize", "Kalibriermatrizen"),
+    EXPANDER("Dornmatrize", "Dornmatrizen"),
+    SEATING("Setzmatrize", "Setzmatrizen"),
+    CRIMP("Crimpmatrize", "Crimpmatrizen");
 
     private final String label;
+    private final String plural;
 
-    DieKind(String label) {
+    DieKind(String label, String plural) {
         this.label = label;
+        this.plural = plural;
     }
 
     public String getLabel() {
         return label;
+    }
+
+    public String getPlural() {
+        return plural;
     }
 
     /** Whether a die of this kind is made for one caliber; the body of an expander die takes mandrels for many. */

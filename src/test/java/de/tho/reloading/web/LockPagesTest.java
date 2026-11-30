@@ -97,12 +97,15 @@ class LockPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("bleibt es, wie es ist")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
+        // only the size of the package can still be told
         mvc.perform(post(url).with(user("lock-lot-user")).with(csrf())
-                        .param("product", bench.powder().toString()).param("lotNumber", "CHANGED"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString(AbstractLotController.LOCKED)));
-        assertThat(powderLotRepository.findById(setup.powderLot()).orElseThrow().getLotNumber())
-                .isEqualTo("P-lock-lot-user");
+                        .param("product", bench.powder().toString()).param("lotNumber", "CHANGED")
+                        .param("packageSize", "453.6"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(powderLotRepository.findById(setup.powderLot()).orElseThrow()).satisfies(lot -> {
+            assertThat(lot.getLotNumber()).isEqualTo("P-lock-lot-user");
+            assertThat(lot.getPackageWeight()).isEqualByComparingTo("0.4536");
+        });
 
         // the casing lot, through its case batch
         mvc.perform(get("/casing-lots/" + setup.casingLot() + "/edit").with(user("lock-lot-user")))

@@ -5,6 +5,7 @@ import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.Die;
+import de.tho.reloading.entity.Lot;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
@@ -35,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -168,13 +170,15 @@ public class RecipeChecks {
 
     /**
      * Case batch and lots must belong to the user and fit the recipe; the case batch must be completed, unless it
-     * is the one the cartridges were already made of.
+     * is the one the cartridges were already made of. A lot that is used up only stays if it is one of the
+     * stored ones.
      *
-     * @param kept the case batch as it is stored; null for new cartridges
+     * @param kept   the case batch as it is stored; null for new cartridges
+     * @param stored the lots as they are stored; empty for new cartridges
      * @return the rifle the cases belong to because they are not sized over their full length; null if none
      */
     public UUID lots(Recipe recipe, UUID processedCase, UUID bulletLot, UUID powderLot, UUID primerLot, UUID kept,
-                     UUID owner, Errors result) {
+                     Set<UUID> stored, UUID owner, Errors result) {
         UUID fixed = null;
         if (processedCase != null) {
             ProcessedCase cases = processedCaseRepository.findByIdAndOwner(processedCase, owner).orElse(null);
@@ -195,6 +199,8 @@ public class RecipeChecks {
                 result.rejectValue("bulletLot", "unknown", "Bitte ein Geschoss-Los aus der Liste wählen.");
             } else if (!recipe.getBullet().equals(lot.get().getBullet())) {
                 result.rejectValue("bulletLot", "wrongProduct", "Dieses Los hat nicht das Geschoss der Ladung.");
+            } else if (lot.get().isUsedUp() && !stored.contains(bulletLot)) {
+                result.rejectValue("bulletLot", "usedUp", USED_UP);
             }
         }
         if (powderLot != null) {
@@ -203,6 +209,8 @@ public class RecipeChecks {
                 result.rejectValue("powderLot", "unknown", "Bitte ein Pulver-Los aus der Liste wählen.");
             } else if (!recipe.getPowder().equals(lot.get().getPowder())) {
                 result.rejectValue("powderLot", "wrongProduct", "Dieses Los hat nicht das Pulver der Ladung.");
+            } else if (lot.get().isUsedUp() && !stored.contains(powderLot)) {
+                result.rejectValue("powderLot", "usedUp", USED_UP);
             }
         }
         if (primerLot != null) {
@@ -211,6 +219,8 @@ public class RecipeChecks {
                 result.rejectValue("primerLot", "unknown", "Bitte ein Zündhütchen-Los aus der Liste wählen.");
             } else if (!recipe.getPrimer().equals(lot.get().getPrimer())) {
                 result.rejectValue("primerLot", "wrongProduct", "Dieses Los hat nicht das Zündhütchen der Ladung.");
+            } else if (lot.get().isUsedUp() && !stored.contains(primerLot)) {
+                result.rejectValue("primerLot", "usedUp", USED_UP);
             }
         }
         return fixed;
@@ -291,9 +301,12 @@ public class RecipeChecks {
 
     /**
      * Model attributes caseBatches, bulletLots, powderLots and primerLots: what fits the recipe. Case batches are
-     * the completed ones of its casing, newest first; the one in use stays whatever it is.
+     * the completed ones of its casing, newest first; the one in use stays whatever it is. Lots that are used up
+     * are left out, but for those that are chosen.
+     *
+     * @param chosen the lots the form holds
      */
-    public void describeLots(Recipe recipe, UUID kept, AppUser user, Model model) {
+    public void describeLots(Recipe recipe, UUID kept, Set<UUID> chosen, AppUser user, Model model) {
         UUID owner = user.getId();
         Map<UUID, String> rifles = userData.rifles(user);
         Map<UUID, CasingLot> casingLots = casingLotRepository.findByOwner(owner).stream()
@@ -311,12 +324,12 @@ public class RecipeChecks {
                             + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed)));
                 });
         model.addAttribute("caseBatches", caseBatches);
-        model.addAttribute("bulletLots", lots(bulletLotRepository.findByOwnerAndBullet(owner, recipe.getBullet()),
-                BulletLot::getId, BulletLot::describe));
-        model.addAttribute("powderLots", lots(powderLotRepository.findByOwnerAndPowder(owner, recipe.getPowder()),
-                PowderLot::getId, PowderLot::getLotNumber));
-        model.addAttribute("primerLots", lots(primerLotRepository.findByOwnerAndPrimer(owner, recipe.getPrimer()),
-                PrimerLot::getId, PrimerLot::getLotNumber));
+        model.addAttribute("bulletLots", lots(inStock(bulletLotRepository.findByOwnerAndBullet(owner, recipe.getBullet()),
+                BulletLot::getId, chosen), BulletLot::getId, BulletLot::describe));
+        model.addAttribute("powderLots", lots(inStock(powderLotRepository.findByOwnerAndPowder(owner, recipe.getPowder()),
+                PowderLot::getId, chosen), PowderLot::getId, PowderLot::getLotNumber));
+        model.addAttribute("primerLots", lots(inStock(primerLotRepository.findByOwnerAndPrimer(owner, recipe.getPrimer()),
+                PrimerLot::getId, chosen), PrimerLot::getId, PrimerLot::getLotNumber));
     }
 
     /**
@@ -330,6 +343,13 @@ public class RecipeChecks {
 
     private UUID casingOf(ProcessedCase cases, UUID owner) {
         return casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).map(CasingLot::getCasing).orElse(null);
+    }
+
+    static final String USED_UP = "Dieses Los ist verladen. Bitte ein anderes wählen.";
+
+    /** The lots that are not used up, and those that are chosen anyway. */
+    static <L extends Lot> List<L> inStock(List<L> lots, Function<L, UUID> id, Set<UUID> chosen) {
+        return lots.stream().filter(lot -> !lot.isUsedUp() || chosen.contains(id.apply(lot))).toList();
     }
 
     /** Lots for a select box, sorted by lot number: id to lot number. */
