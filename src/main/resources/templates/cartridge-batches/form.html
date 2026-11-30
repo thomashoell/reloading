@@ -107,13 +107,6 @@
                 </select>
                 <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div><div class="form-text">Teilkalibrierte Hülsen legen die Waffe fest. Dann lässt sie sich nicht ändern.</div>
             </div>
-            <div class="mb-3">
-                <label for="notes" class="form-label">Notiz <span class="lb-optional">optional</span></label>
-                <textarea id="notes" class="form-control" rows="3" maxlength="2000" th:field="*{notes}"
-                          th:classappend="${#fields.hasErrors('notes')} ? 'is-invalid'"
-                        th:attr="aria-describedby=${#fields.hasErrors('notes')} ? 'notes-error'"></textarea>
-                <div class="invalid-feedback" id="notes-error" th:if="${#fields.hasErrors('notes')}" th:errors="*{notes}">Fehler</div>
-            </div>
 
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Speichern</button>
@@ -122,6 +115,9 @@
         </fieldset>
         </form>
     </div>
+    <th:block th:if="${commentAction != null}">
+        <section th:replace="~{fragments/comments :: thread}"></section>
+    </th:block>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Patronencharge löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Charge mit Messreihen kann nicht gelöscht werden. Gesammelte Hülsen bleiben, verlieren aber den Verweis auf diese Charge.</p>

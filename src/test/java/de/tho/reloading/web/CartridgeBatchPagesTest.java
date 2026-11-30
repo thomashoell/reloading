@@ -148,8 +148,7 @@ class CartridgeBatchPagesTest {
                 .andExpect(content().string(not(containsString("Zu dieser Ladung fehlt noch"))));
 
         // the owner in the request is ignored
-        mvc.perform(form("/cartridge-batches", setup, load, "owner", UUID.randomUUID().toString(),
-                        "notes", "  Leiter, Stufe 3  "))
+        mvc.perform(form("/cartridge-batches", setup, load, "owner", UUID.randomUUID().toString()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/cartridge-batches"));
 
@@ -163,7 +162,6 @@ class CartridgeBatchPagesTest {
         assertThat(batch.getQuantity()).isEqualTo(20);
         assertThat(batch.getLoadedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(batch.getRifle()).isNull();
-        assertThat(batch.getNotes()).isEqualTo("Leiter, Stufe 3");
 
         mvc.perform(get("/cartridge-batches").with(user("batch-user")))
                 .andExpect(status().isOk())

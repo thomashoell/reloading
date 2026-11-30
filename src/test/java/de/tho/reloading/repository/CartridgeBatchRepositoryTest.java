@@ -61,7 +61,6 @@ public class CartridgeBatchRepositoryTest {
         Rifle rifle = data.rifle();
         CartridgeBatch batch = data.newCartridgeBatch();
         batch.setRifle(rifle.getId());
-        batch.setNotes("ladder test, step 3");
 
         sut.save(batch);
 
@@ -76,7 +75,6 @@ public class CartridgeBatchRepositoryTest {
         assertThat(actual.getQuantity()).isEqualTo(20);
         assertThat(actual.getLoadedOn()).isEqualTo(LocalDate.of(2026, 11, 7));
         assertThat(actual.getRifle()).isEqualTo(rifle.getId());
-        assertThat(actual.getNotes()).isEqualTo("ladder test, step 3");
         assertThat(sut.findByOwnerAndProcessedCase(batch.getOwner(), batch.getProcessedCase())).hasSize(1);
         assertThat(sut.countByOwnerAndLoad(batch.getOwner(), batch.getLoad())).isEqualTo(1);
         assertThat(sut.findByOwnerAndIdIn(batch.getOwner(), List.of(actual.getId()))).hasSize(1);

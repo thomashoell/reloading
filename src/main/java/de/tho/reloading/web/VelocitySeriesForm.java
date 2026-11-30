@@ -2,7 +2,6 @@ package de.tho.reloading.web;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -33,7 +32,4 @@ public class VelocitySeriesForm {
 
     @DecimalMin(value = "-273.15", inclusive = false, message = "Die Temperatur muss über −273,15 °C liegen.")
     private BigDecimal temperature;
-
-    @Size(max = 2000, message = "Der Kommentar darf höchstens 2000 Zeichen lang sein.")
-    private String notes;
 }

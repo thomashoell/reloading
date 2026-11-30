@@ -39,5 +39,4 @@ public class CartridgeBatch {
     private LocalDate loadedOn;
     // rifle the cartridges are for; fixed by the cases if they are sized for one rifle
     private UUID rifle;
-    private String notes;
 }

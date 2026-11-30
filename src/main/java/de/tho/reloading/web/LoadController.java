@@ -7,6 +7,7 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.Rifle;
+import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CaliberCatalog;
 import de.tho.reloading.repository.CartridgeBatchRepository;
@@ -89,6 +90,7 @@ public class LoadController {
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
     private final Access access;
+    private final Comments comments;
 
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
@@ -96,7 +98,8 @@ public class LoadController {
                           PowderRepository powderRepository, PrimerRepository primerRepository,
                           CaliberCatalog caliberCatalog, ProductOptions options, StatisticsRepository statistics,
                           MasterDataLookup lookup,
-                          UserDataLookup userData, CurrentUser currentUser, Access access) {
+                          UserDataLookup userData, CurrentUser currentUser, Access access,
+                          Comments comments) {
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -112,6 +115,7 @@ public class LoadController {
         this.userData = userData;
         this.currentUser = currentUser;
         this.access = access;
+        this.comments = comments;
     }
 
     @GetMapping
@@ -319,6 +323,9 @@ public class LoadController {
         model.addAttribute("id", id);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        if (id != null) {
+            comments.describe(model, CommentThread.Target.LOAD, id, user);
+        }
         return "loads/form";
     }
 

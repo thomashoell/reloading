@@ -8,6 +8,7 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
 import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
@@ -85,6 +86,7 @@ public class CartridgeBatchController {
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
     private final Access access;
+    private final Comments comments;
 
     public CartridgeBatchController(CartridgeBatchRepository repository, LoadRepository loadRepository,
                                     ProcessedCaseRepository processedCaseRepository,
@@ -92,7 +94,8 @@ public class CartridgeBatchController {
                                     PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
-                                    CurrentUser currentUser, Access access) {
+                                    CurrentUser currentUser, Access access,
+                                    Comments comments) {
         this.repository = repository;
         this.loadRepository = loadRepository;
         this.processedCaseRepository = processedCaseRepository;
@@ -105,6 +108,7 @@ public class CartridgeBatchController {
         this.userData = userData;
         this.currentUser = currentUser;
         this.access = access;
+        this.comments = comments;
     }
 
     @GetMapping
@@ -185,7 +189,6 @@ public class CartridgeBatchController {
         form.setQuantity(batch.getQuantity());
         form.setLoadedOn(batch.getLoadedOn());
         form.setRifle(batch.getRifle());
-        form.setNotes(batch.getNotes());
         return form(form, id, load(batch.getLoad(), user), user, model);
     }
 
@@ -250,7 +253,6 @@ public class CartridgeBatchController {
             batch.setQuantity(form.getQuantity());
             batch.setLoadedOn(form.getLoadedOn());
             batch.setRifle(form.getRifle());
-            batch.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
             try {
                 repository.save(batch);
                 redirect.addFlashAttribute("success", "Die Patronencharge wurde gespeichert.");
@@ -377,6 +379,9 @@ public class CartridgeBatchController {
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         model.addAttribute("labelLink", id == null ? null : PATH + "/" + id + "/label");
         model.addAttribute("code", id == null ? null : ShortCode.Kind.CARTRIDGES.format(find(id, user).getCode()));
+        if (id != null) {
+            comments.describe(model, CommentThread.Target.CARTRIDGE_BATCH, id, user);
+        }
         return "cartridge-batches/form";
     }
 

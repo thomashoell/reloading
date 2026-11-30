@@ -198,7 +198,7 @@ class VelocitySeriesPagesTest {
 
         // decimal comma and point, blanks and line breaks; the owner in the request is ignored
         mvc.perform(form("/velocity-series", setup, load, "owner", UUID.randomUUID().toString(),
-                        "velocities", " 864,8 863.6\r\n862,7\n867.9 ", "temperature", "-3.5", "notes", "  leichter Wind  "))
+                        "velocities", " 864,8 863.6\r\n862,7\n867.9 ", "temperature", "-3.5"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/velocity-series"))
                 .andExpect(flash().attribute("success", "Die Messreihe wurde gespeichert. "
@@ -218,7 +218,6 @@ class VelocitySeriesPagesTest {
         assertThat(figures(setup.owner(), series).extremeSpread()).isEqualByComparingTo("5.2");
         // -3.5 °C in kelvin
         assertThat(series.getTemperature()).isEqualByComparingTo("269.65");
-        assertThat(series.getNotes()).isEqualTo("leichter Wind");
         assertThat(velocities(setup.owner(), id)).containsExactly("864.8", "863.6", "862.7", "867.9");
 
         mvc.perform(get("/velocity-series").with(user("series-user")))
@@ -242,7 +241,8 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("4 Schüsse, Mittelwert 864.75 m/s, SD 1.97 m/s, ES 5.2 m/s")))
                 .andExpect(content().string(containsString("value=\"2026-11-20\"")))
                 .andExpect(content().string(containsString("value=\"-3.5\"")))
-                .andExpect(content().string(containsString(">leichter Wind</textarea>")))
+                // remarks are comments now, below the form
+                .andExpect(content().string(containsString("action=\"/velocity-series/" + id + "/comments\"")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         // one shot less, no temperature, no comment
@@ -253,7 +253,6 @@ class VelocitySeriesPagesTest {
         assertThat(figures(setup.owner(), series).count()).isEqualTo(3);
         assertThat(figures(setup.owner(), series).mean()).isEqualByComparingTo("863.7");
         assertThat(series.getTemperature()).isNull();
-        assertThat(series.getNotes()).isNull();
         assertThat(velocities(setup.owner(), id)).containsExactly("864.8", "863.6", "862.7");
 
         // a series always has shots
@@ -290,7 +289,6 @@ class VelocitySeriesPagesTest {
         // nothing else of the file is used: not its date, not its bullet weight
         assertThat(series.getMeasuredOn()).isEqualTo(LocalDate.of(2026, 10, 25));
         assertThat(series.getTemperature()).isEqualByComparingTo("285.15");
-        assertThat(series.getNotes()).isNull();
 
         // a new file replaces the shots; feet per second are converted
         mvc.perform(upload("/velocity-series/" + id, setup, load, "Rifle\n#,Speed (FPS)\n1,\"2,800.0\"\n2,2810.0\n-,,\n"))
@@ -421,7 +419,7 @@ class VelocitySeriesPagesTest {
     void shouldHideSeriesFromOtherUsers() throws Exception {
         Bench.Setup setup = bench.setup("series-owner-a");
         Load load = bench.load(setup, "42.5");
-        mvc.perform(form("/velocity-series", setup, load, "notes", "SECRET-NOTE"))
+        mvc.perform(form("/velocity-series", setup, load))
                 .andExpect(status().is3xxRedirection());
         UUID id = only(setup.owner()).getId();
         Bench.Setup other = bench.setup("series-owner-b");
@@ -453,7 +451,7 @@ class VelocitySeriesPagesTest {
         mvc.perform(post("/velocity-series/" + id + "/delete").with(user("series-owner-b")).with(csrf()))
                 .andExpect(status().isForbidden());
 
-        assertThat(only(setup.owner()).getNotes()).isEqualTo("SECRET-NOTE");
+        assertThat(only(setup.owner()).getId()).isEqualTo(id);
         assertThat(velocities(setup.owner(), id)).hasSize(3);
         assertThat(repository.findByOwner(other.owner())).isEmpty();
     }

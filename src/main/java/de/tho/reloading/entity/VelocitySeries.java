@@ -34,5 +34,4 @@ public class VelocitySeries {
     private LocalDate measuredOn;
     // ambient temperature, kelvin; optional
     private BigDecimal temperature;
-    private String notes;
 }

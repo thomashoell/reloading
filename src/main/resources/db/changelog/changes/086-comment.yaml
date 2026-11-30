@@ -1,0 +1,37 @@
+# comments: what users say about a load, a cartridge batch or a velocity series, in the order they said it,
+# like the comments of a ticket. A comment belongs to exactly one of them (one column each, so the foreign keys
+# hold) and goes with it. Any editor may comment on anybody's data; a comment is not changed afterwards.
+# Replaces the notes of cartridge batches and velocity series: existing notes become the first comment, by the
+# owner, dated the day the batch was loaded or the series measured.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1086-comment
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE comment (
+                id              uuid PRIMARY KEY DEFAULT uuidv7(),
+                author          uuid NOT NULL CONSTRAINT fk_comment_author REFERENCES app_user (id),
+                created_at      timestamptz NOT NULL,
+                text            text NOT NULL,
+                load            uuid CONSTRAINT fk_comment_load REFERENCES load (id) ON DELETE CASCADE,
+                cartridge_batch uuid CONSTRAINT fk_comment_cartridge_batch REFERENCES cartridge_batch (id) ON DELETE CASCADE,
+                velocity_series uuid CONSTRAINT fk_comment_velocity_series REFERENCES velocity_series (id) ON DELETE CASCADE,
+                CONSTRAINT ck_comment_text CHECK (btrim(text) <> '' AND length(text) <= 4000),
+                CONSTRAINT ck_comment_target CHECK (num_nonnulls(load, cartridge_batch, velocity_series) = 1)
+              );
+              CREATE INDEX ix_comment_load ON comment (load, created_at);
+              CREATE INDEX ix_comment_cartridge_batch ON comment (cartridge_batch, created_at);
+              CREATE INDEX ix_comment_velocity_series ON comment (velocity_series, created_at);
+        - sql:
+            sql: |
+              INSERT INTO comment (author, created_at, text, cartridge_batch)
+              SELECT owner, loaded_on::timestamptz, btrim(notes), id
+                FROM cartridge_batch WHERE notes IS NOT NULL AND btrim(notes) <> '';
+              INSERT INTO comment (author, created_at, text, velocity_series)
+              SELECT owner, measured_on::timestamptz, btrim(notes), id
+                FROM velocity_series WHERE notes IS NOT NULL AND btrim(notes) <> '';
+              ALTER TABLE cartridge_batch DROP COLUMN notes;
+              ALTER TABLE velocity_series DROP COLUMN notes;
