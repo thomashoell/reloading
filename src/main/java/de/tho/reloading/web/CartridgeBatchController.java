@@ -190,6 +190,9 @@ public class CartridgeBatchController {
         form.setQuantity(batch.getQuantity());
         form.setLoadedOn(batch.getLoadedOn());
         form.setRifle(batch.getRifle());
+        form.setSeatingDie(batch.getSeatingDie());
+        form.setCrimpDie(batch.getCrimpDie());
+        form.setSeatingStem(batch.getSeatingStem());
         return form(form, id, load(batch.getLoad(), user), user, model);
     }
 
@@ -255,9 +258,13 @@ public class CartridgeBatchController {
             batch.setQuantity(form.getQuantity());
             batch.setLoadedOn(form.getLoadedOn());
             batch.setRifle(form.getRifle());
+            batch.setSeatingDie(form.getSeatingDie());
+            batch.setCrimpDie(form.getCrimpDie());
+            batch.setSeatingStem(form.getSeatingStem());
             try {
                 repository.save(batch);
-                redirect.addFlashAttribute("success", "Die Patronencharge wurde gespeichert.");
+                String hint = checks.stemHint(recipe, form.getSeatingStem(), user.getId());
+                redirect.addFlashAttribute("success", "Die Patronencharge wurde gespeichert." + (hint == null ? "" : " " + hint));
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -279,6 +286,7 @@ public class CartridgeBatchController {
         UUID owner = user.getId();
         UUID fixed = checks.lots(recipe, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
                 form.getPrimerLot(), batch.getProcessedCase(), owner, result);
+        checks.dies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), owner, result);
         if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), owner).isEmpty()) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
         }
@@ -301,6 +309,7 @@ public class CartridgeBatchController {
 
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
         checks.describeLots(recipe, form.getProcessedCase(), user, model);
+        checks.describeDies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("form", form);
         model.addAttribute("locked", id != null && used(find(id, user)));
         model.addAttribute("loadName", userData.loads(user, List.of(recipe)).get(recipe.getId()));

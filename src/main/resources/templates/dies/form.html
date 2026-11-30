@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Matrize')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Matrize anlegen' : 'Matrize bearbeiten'">Matrize</h1>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <div class="alert alert-secondary" role="status" th:if="${locked}">
+                Mit dieser Matrize sind schon Hülsen bearbeitet oder Patronen geladen. Art, Kaliber und wie sie
+                kalibriert bleiben deshalb, wie sie sind; Hersteller, Bezeichnung und Wechselstempel lassen sich ändern.
+            </div>
+            <fieldset th:disabled="${locked}">
+            <div class="mb-3" data-die-kind>
+                <span class="form-label d-block">Art</span>
+                <div class="form-check" th:each="item : ${kinds}">
+                    <input class="form-check-input" type="radio" th:field="*{kind}" th:value="${item}">
+                    <label class="form-check-label" th:for="${#ids.prev('kind')}" th:text="${item.label}">Kalibriermatrize</label>
+                </div>
+                <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('kind')}" th:errors="*{kind}">Fehler</div>
+                <div class="form-text">Kalibrier- und Dornmatrizen wählst du bei den Hülsenchargen, Setz- und Crimpmatrizen beim Laden.</div>
+            </div>
+            </fieldset>
+            <div class="mb-3">
+                <label for="manufacturer" class="form-label">Hersteller</label>
+                <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
+                        th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="model" class="form-label">Bezeichnung</label>
+                <input type="text" id="model" class="form-control" th:field="*{model}" autocomplete="off"
+                       th:classappend="${#fields.hasErrors('model')} ? 'is-invalid'" aria-describedby="model-help">
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('model')}" th:errors="*{model}">Fehler</div>
+                <div class="form-text" id="model-help">Wie der Hersteller sie nennt, zum Beispiel „Type S Full Length Bushing“ oder „Bushing Bump Neck Sizer“.</div>
+            </div>
+            <fieldset th:disabled="${locked}">
+            <div class="mb-3">
+                <label for="caliber" class="form-label">Kaliber <span class="lb-optional" data-die-only="EXPANDER">optional</span></label>
+                <select id="caliber" class="form-select" th:field="*{caliber}"
+                        th:classappend="${#fields.hasErrors('caliber')} ? 'is-invalid'"
+                        data-search="/search/calibers">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${caliberChoice}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('caliber')}" th:errors="*{caliber}">Fehler</div>
+                <div class="form-text" data-die-only="EXPANDER">Ein Dorngehäuse nimmt Dorne für viele Kaliber; dann bleibt das Feld leer.</div>
+            </div>
+            <div data-die-only="SIZING">
+                <div class="mb-3">
+                    <label for="calibration" class="form-label">Kalibriert</label>
+                    <select id="calibration" class="form-select" th:field="*{calibration}"
+                            th:classappend="${#fields.hasErrors('calibration')} ? 'is-invalid'" aria-describedby="calibration-help">
+                        <option value="">Bitte wählen</option>
+                        <option th:each="item : ${calibrations}" th:value="${item}" th:text="${item.label}">Vollkalibriert</option>
+                    </select>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('calibration')}" th:errors="*{calibration}">Fehler</div>
+                    <div class="form-text" id="calibration-help">Was die Matrize an der Hülse formt. Eine Halsmatrize, die zugleich die Schulter zurücksetzt (etwa Forster Bushing Bump), kalibriert Schulter und Hals. Hülsen, die nicht voll kalibriert sind, gehören danach zu einer Waffe.</div>
+                </div>
+                <div class="form-check mb-3">
+                    <input type="checkbox" id="bushing" class="form-check-input" th:field="*{bushing}">
+                    <label for="bushing" class="form-check-label">Nimmt Bushings</label>
+                    <div class="form-text">Dann trägst du bei der Hülsencharge das verwendete Bushing ein.</div>
+                </div>
+            </div>
+            </fieldset>
+            <div class="form-check mb-3" data-die-only="SEATING">
+                <input type="checkbox" id="interchangeableStem" class="form-check-input" th:field="*{interchangeableStem}">
+                <label for="interchangeableStem" class="form-check-label">Wechselstempel</label>
+                <div class="form-text">Der Setzstempel ist austauschbar und für bestimmte Geschosse geformt. Deine Stempel legst du unter <a th:href="@{/seating-stems}">Setzstempel</a> an und wählst sie beim Laden.</div>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/dies}">Abbrechen</a>
+            </div>
+        </fieldset>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Matrize löschen</h2>
+        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Eine Matrize, mit der schon Hülsen bearbeitet oder Patronen geladen wurden, kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}">
+            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/search-select.js}" defer></script>
+<script th:src="@{/js/die-kind.js}" defer></script>
+</body>
+</html>

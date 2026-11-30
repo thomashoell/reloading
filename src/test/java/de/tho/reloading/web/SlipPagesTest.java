@@ -222,7 +222,8 @@ class SlipPagesTest {
         // known: printed
         assertThat(page).contains(
                 ">Lapua Match 6.5 Creedmoor</span>", ">C-SLIP</span>", ">100</span>", ">1×</span>",
-                ">TRG slip-user (6.5 Creedmoor)</span>", ">01.10.2026</span>", ">03.10.2026</span>", ">Redding</span>");
+                ">TRG slip-user (6.5 Creedmoor)</span>", ">01.10.2026</span>", ">03.10.2026</span>",
+                ">Hornady SIZING NECK, 6.5 Creedmoor (Halskalibriert)</span>");
         // done and not done: one box is ticked for the step, one for the sizing
         assertThat(page.split("lb-slip-box lb-slip-box-checked", -1)).hasSize(1 + 4 * 2);
         assertThat(page).contains(">Waschen</span>", ">Aufweiten</span>", ">Wollwischer</span>", ">Trimmen</span>", ">Zündern</span>",

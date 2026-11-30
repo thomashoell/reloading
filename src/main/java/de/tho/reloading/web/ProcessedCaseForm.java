@@ -1,6 +1,5 @@
 package de.tho.reloading.web;
 
-import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.CaseStep;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -56,13 +55,13 @@ public class ProcessedCaseForm {
     // is given everywhere. One text field, see NumberSeries; checked in the controller.
     private String waterCapacities;
 
-    private Calibration calibrationMethod;
-
-    private String calibrationDie;
+    // the calibration method of the batch comes from the sizing die
+    private UUID sizingDie;
 
     private String bushing;
 
-    private boolean mandrelUsed;
+    // with an expander die the necks were expanded with a mandrel, whose diameter is required then
+    private UUID expanderDie;
 
     @Positive(message = "Der Durchmesser muss größer als 0 sein.")
     private BigDecimal mandrelDiameter;

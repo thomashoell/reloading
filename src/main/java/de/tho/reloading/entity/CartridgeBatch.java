@@ -41,4 +41,9 @@ public class CartridgeBatch {
     private UUID rifle;
     // the ladder this batch is a step of; null for a batch of its own
     private UUID ladder;
+    // the dies the bullets were seated and crimped with; optional
+    private UUID seatingDie;
+    private UUID crimpDie;
+    // the stem of the seating die, if it takes exchangeable ones
+    private UUID seatingStem;
 }

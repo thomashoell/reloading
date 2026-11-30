@@ -1,0 +1,38 @@
+# seating stems (Setzstempel): some seating dies take exchangeable stems, each shaped for certain bullets
+# (e.g. Triebel R80 for the Hornady ELD-Match 130 gr). A stem is user data like a die: manufacturer, code and the
+# bullets it is made for. A cartridge batch seated with a die that takes stems names the stem; that it fits the
+# bullet is only a hint, not a rule.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1090-seating-stem
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE die
+                ADD COLUMN interchangeable_stem boolean NOT NULL DEFAULT false,
+                ADD CONSTRAINT ck_die_interchangeable_stem CHECK (kind = 'SEATING' OR NOT interchangeable_stem);
+              CREATE TABLE seating_stem (
+                id           uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner        uuid NOT NULL CONSTRAINT fk_seating_stem_owner REFERENCES app_user (id),
+                manufacturer uuid NOT NULL CONSTRAINT fk_seating_stem_manufacturer REFERENCES manufacturer (id),
+                code         text COLLATE case_insensitive NOT NULL,
+                CONSTRAINT uk_seating_stem_id_owner UNIQUE (id, owner),
+                CONSTRAINT uk_seating_stem_owner_manufacturer_code UNIQUE (owner, manufacturer, code),
+                CONSTRAINT ck_seating_stem_code CHECK (btrim(code) <> '')
+              );
+              CREATE INDEX ix_seating_stem_owner ON seating_stem (owner);
+              CREATE TABLE seating_stem_bullet (
+                seating_stem uuid NOT NULL
+                  CONSTRAINT fk_seating_stem_bullet_seating_stem REFERENCES seating_stem (id) ON DELETE CASCADE,
+                bullet       uuid NOT NULL CONSTRAINT fk_seating_stem_bullet_bullet REFERENCES bullet (id),
+                CONSTRAINT pk_seating_stem_bullet PRIMARY KEY (seating_stem, bullet)
+              );
+              CREATE INDEX ix_seating_stem_bullet_bullet ON seating_stem_bullet (bullet);
+              ALTER TABLE cartridge_batch
+                ADD COLUMN seating_stem uuid,
+                ADD CONSTRAINT fk_cartridge_batch_seating_stem
+                  FOREIGN KEY (seating_stem, owner) REFERENCES seating_stem (id, owner),
+                ADD CONSTRAINT ck_cartridge_batch_seating_stem CHECK (seating_stem IS NULL OR seating_die IS NOT NULL);
+              CREATE INDEX ix_cartridge_batch_seating_stem ON cartridge_batch (seating_stem);

@@ -3,6 +3,7 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.CasingLot;
+import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
@@ -14,6 +15,7 @@ import de.tho.reloading.repository.CaliberRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
+import de.tho.reloading.repository.DieRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.ManufacturerRepository;
 import de.tho.reloading.repository.PowderLotRepository;
@@ -24,6 +26,7 @@ import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.user.UserService;
 import de.tho.reloading.utility.Calibration;
+import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.utility.WeightUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -77,6 +80,31 @@ public class Bench {
     private LoadRepository loadRepository;
     @Autowired
     private CartridgeBatchRepository cartridgeBatchRepository;
+    @Autowired
+    private DieRepository dieRepository;
+
+    /**
+     * A Hornady die of the owner in 6.5 Creedmoor, an expander die for any caliber; made the first time it is asked
+     * for, one per kind and calibration.
+     *
+     * @param calibration for a sizing die; null for the other kinds
+     */
+    public UUID die(UUID owner, DieKind kind, Calibration calibration, boolean bushing) {
+        String model = kind + (calibration == null ? "" : " " + calibration) + (bushing ? " Bushing" : "");
+        return dieRepository.findByOwnerAndKind(owner, kind).stream()
+                .filter(die -> die.getModel().equals(model)).findFirst()
+                .orElseGet(() -> {
+                    Die die = new Die();
+                    die.setOwner(owner);
+                    die.setKind(kind);
+                    die.setManufacturer(manufacturer("Hornady"));
+                    die.setModel(model);
+                    die.setCaliber(kind == DieKind.EXPANDER ? null : creedmoor());
+                    die.setCalibration(calibration);
+                    die.setBushing(bushing);
+                    return dieRepository.save(die);
+                }).getId();
+    }
 
     public UUID manufacturer(String name) {
         return manufacturerRepository.findByName(name).orElseThrow().getId();
@@ -176,7 +204,7 @@ public class Bench {
         batch.setFiredFrom(firedFrom);
         batch.setCaseLength(new BigDecimal("0.04851"));
         batch.setCalibrationMethod(sizing);
-        batch.setCalibrationDie(sizing == null ? null : "Redding");
+        batch.setSizingDie(sizing == null ? null : die(owner, DieKind.SIZING, sizing, false));
         return processedCaseRepository.save(batch).getId();
     }
 

@@ -34,7 +34,7 @@ public class LadderService {
 
     /** What the cartridges of all steps are made of. */
     public record Lots(UUID processedCase, UUID bulletLot, UUID powderLot, UUID primerLot, LocalDate loadedOn,
-                       UUID rifle) {
+                       UUID rifle, UUID seatingDie, UUID crimpDie, UUID seatingStem) {
     }
 
     /** A stored step: its load and its cartridges. */
@@ -118,6 +118,9 @@ public class LadderService {
             batch.setQuantity(step.quantity());
             batch.setLoadedOn(lots.loadedOn());
             batch.setRifle(lots.rifle());
+            batch.setSeatingDie(lots.seatingDie());
+            batch.setCrimpDie(lots.crimpDie());
+            batch.setSeatingStem(lots.seatingStem());
             batchRepository.save(batch);
         }
         delete(stored.subList(Math.min(steps.size(), stored.size()), stored.size()));

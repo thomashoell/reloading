@@ -9,6 +9,8 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.entity.SeatingStem;
+import de.tho.reloading.repository.SeatingStemRepository;
 import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.BulletRepository;
@@ -79,6 +81,7 @@ public class SlipController {
     private final PrimerRepository primerRepository;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
+    private final SeatingStemRepository seatingStemRepository;
     private final CurrentUser currentUser;
     private final Access access;
 
@@ -89,7 +92,9 @@ public class SlipController {
                           PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                           CasingRepository casingRepository, CommentThread commentThread, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+                          MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
+                          SeatingStemRepository seatingStemRepository) {
+        this.seatingStemRepository = seatingStemRepository;
         this.commentThread = commentThread;
         this.processedCaseRepository = processedCaseRepository;
         this.processedCaseService = processedCaseService;
@@ -139,8 +144,9 @@ public class SlipController {
             methods.add(Line.box(method.getLabel(), method == cases.getCalibrationMethod(), NOTHING_TO_WRITE));
         }
         List<Line> tools = List.of(
-                Line.of("Matrize", cases.getCalibrationDie()),
+                Line.of("Matrize", blankToNull(userData.die(user, cases.getSizingDie()))),
                 Line.of("Bushing", cases.getBushing()),
+                Line.of("Dornmatrize", blankToNull(userData.die(user, cases.getExpanderDie()))),
                 Line.box("Dorn, Durchmesser", Boolean.TRUE.equals(cases.getMandrelUsed()),
                         millimeters(cases.getMandrelDiameter())));
 
@@ -192,10 +198,21 @@ public class SlipController {
                 Line.of("Boden bis Ogive", load.getBaseToOgive() == null
                         ? "–" : LengthUnit.formatMillimetersAndInches(load.getBaseToOgive(), 3)));
 
-        List<Line> loaded = List.of(
+        List<Line> loaded = new ArrayList<>(List.of(
                 Line.of("Stück", batch.getQuantity().toString()),
                 Line.of("Geladen am", DATE.format(batch.getLoadedOn())),
-                Line.of("Waffe", batch.getRifle() == null ? "–" : rifle(user, batch.getRifle())));
+                Line.of("Waffe", batch.getRifle() == null ? "–" : rifle(user, batch.getRifle()))));
+        // the dies only where they were noted, the label is small
+        if (batch.getSeatingDie() != null) {
+            loaded.add(Line.of("Setzmatrize", userData.die(user, batch.getSeatingDie())));
+        }
+        if (batch.getSeatingStem() != null) {
+            loaded.add(Line.of("Setzstempel", seatingStemRepository.findByIdAndOwner(batch.getSeatingStem(), owner)
+                    .map(SeatingStem::getCode).orElse(null)));
+        }
+        if (batch.getCrimpDie() != null) {
+            loaded.add(Line.of("Crimpmatrize", userData.die(user, batch.getCrimpDie())));
+        }
 
         List<Line> lots = List.of(
                 Line.of("Geschoss", bulletLotRepository.findByIdAndOwner(batch.getBulletLot(), owner)
@@ -240,5 +257,9 @@ public class SlipController {
 
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text;
     }
 }

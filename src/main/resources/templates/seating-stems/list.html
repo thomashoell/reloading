@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Setzstempel')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Setzstempel</h1>
+            <p class="lb-lead">Austauschbare Stempel für Setzmatrizen mit Wechselstempel, mit den Geschossen, für die sie geformt sind. Du wählst sie beim Laden.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/seating-stems/new}">Setzstempel anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Du hast noch keinen Setzstempel angelegt.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/seating-stems/new}">Ersten Setzstempel anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Hersteller</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Für Geschosse</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="stem : ${page.items}">
+                    <td th:text="${stem.manufacturer}">Triebel</td>
+                    <td><code class="lb-code" th:text="${stem.code}">R80</code></td>
+                    <td>
+                        <div th:each="bullet : ${stem.bullets}" th:text="${bullet}">Hornady ELD Match, 130 gr</div>
+                        <span class="text-body-secondary" th:if="${stem.bullets.isEmpty()}">keine eingetragen</span>
+                    </td>
+                    <td th:if="${scopeAll}" th:text="${owners[stem.id]}">name</td>
+                    <td class="text-end">
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/seating-stems/{id}/edit(id=${stem.id})}"
+                           th:attr="aria-label=|${stem.code} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(stem.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>
