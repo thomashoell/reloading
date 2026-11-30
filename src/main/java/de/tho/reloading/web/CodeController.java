@@ -57,7 +57,9 @@ public class CodeController {
         }
         if (code.kind() != ShortCode.Kind.CASES) {
             return cartridgeBatchRepository.findByCode(code.value())
-                    .map(batch -> "/cartridge-batches/" + batch.getId() + "/edit");
+                    // the slip of a step of a ladder leads to the ladder
+                    .map(batch -> batch.getLadder() != null ? "/ladders/" + batch.getLadder() + "/edit"
+                            : "/cartridge-batches/" + batch.getId() + "/edit");
         }
         return Optional.empty();
     }

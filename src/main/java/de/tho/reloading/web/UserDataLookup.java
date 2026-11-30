@@ -4,7 +4,9 @@ import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Casing;
+import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.entity.Load;
+import de.tho.reloading.entity.Recipe;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.BulletRepository;
@@ -62,9 +64,29 @@ public class UserDataLookup {
 
     /**
      * What tells these loads apart: id to "42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor",
-     * weights in the unit of the user.
+     * weights in the unit of the user. A step of a ladder says so: "Ladeleiter, Stufe 3: 42.5 gr ...".
      */
     public Map<UUID, String> loads(AppUser user, Collection<Load> loads) {
+        WeightUnit unit = user.getWeightUnit();
+        Function<Recipe, String> products = products(user);
+        Map<UUID, String> names = new HashMap<>();
+        for (Load load : loads) {
+            names.put(load.getId(), (load.getLadder() == null ? "" : "Ladeleiter, Stufe " + load.getLadderStep() + ": ")
+                    + unit.format(load.getPowderCharge()) + " " + unit.getSymbol() + " " + products.apply(load));
+        }
+        return names;
+    }
+
+    /** What tells these ladders apart: id to "Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor". */
+    public Map<UUID, String> ladders(AppUser user, Collection<Ladder> ladders) {
+        Function<Recipe, String> products = products(user);
+        Map<UUID, String> names = new HashMap<>();
+        ladders.forEach(ladder -> names.put(ladder.getId(), products.apply(ladder)));
+        return names;
+    }
+
+    /** Names a recipe by its products: "Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor". */
+    private Function<Recipe, String> products(AppUser user) {
         WeightUnit unit = user.getWeightUnit();
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
@@ -74,24 +96,23 @@ public class UserDataLookup {
                 .collect(Collectors.toMap(Bullet::getId, Function.identity()));
         Map<UUID, Casing> casings = casingRepository.findAll().stream()
                 .collect(Collectors.toMap(Casing::getId, Function.identity()));
-
-        Map<UUID, String> names = new HashMap<>();
-        for (Load load : loads) {
-            Powder powder = powders.get(load.getPowder());
-            Bullet bullet = bullets.get(load.getBullet());
-            Casing casing = casings.get(load.getCasing());
-            names.put(load.getId(), unit.format(load.getPowderCharge()) + " " + unit.getSymbol() + " "
-                    + manufacturers.get(powder.getManufacturer()) + " " + powder.getName() + ", "
+        return recipe -> {
+            Powder powder = powders.get(recipe.getPowder());
+            Bullet bullet = bullets.get(recipe.getBullet());
+            Casing casing = casings.get(recipe.getCasing());
+            return manufacturers.get(powder.getManufacturer()) + " " + powder.getName() + ", "
                     + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
                     + unit.formatBullet(bullet.getWeight()) + ", "
-                    + casing.describe(manufacturers.get(casing.getManufacturer()), calibers.get(casing.getCaliber())));
-        }
-        return names;
+                    + casing.describe(manufacturers.get(casing.getManufacturer()), calibers.get(casing.getCaliber()));
+        };
     }
 
-    /** All loads of the user: id to its name as in {@link #loads(AppUser, Collection)}, sorted by that name. */
+    /**
+     * All loads of the user but the steps of ladders: id to its name as in {@link #loads(AppUser, Collection)},
+     * sorted by that name.
+     */
     public Map<UUID, String> loads(AppUser user) {
-        Map<UUID, String> names = loads(user, loadRepository.findByOwner(user.getId()));
+        Map<UUID, String> names = loads(user, loadRepository.findByOwnerAndLadderIsNull(user.getId()));
         return names.entrySet().stream()
                 .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));

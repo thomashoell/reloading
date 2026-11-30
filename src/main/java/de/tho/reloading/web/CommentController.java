@@ -63,6 +63,7 @@ public class CommentController {
                 case LOAD -> comment.setLoad(id);
                 case CARTRIDGE_BATCH -> comment.setCartridgeBatch(id);
                 case VELOCITY_SERIES -> comment.setVelocitySeries(id);
+                case LADDER -> comment.setLadder(id);
             }
             repository.save(comment);
         }
@@ -78,9 +79,11 @@ public class CommentController {
         repository.delete(comment);
         CommentThread.Target target = comment.getLoad() != null ? CommentThread.Target.LOAD
                 : comment.getCartridgeBatch() != null ? CommentThread.Target.CARTRIDGE_BATCH
+                : comment.getLadder() != null ? CommentThread.Target.LADDER
                 : CommentThread.Target.VELOCITY_SERIES;
         UUID about = comment.getLoad() != null ? comment.getLoad()
-                : comment.getCartridgeBatch() != null ? comment.getCartridgeBatch() : comment.getVelocitySeries();
+                : comment.getCartridgeBatch() != null ? comment.getCartridgeBatch()
+                : comment.getLadder() != null ? comment.getLadder() : comment.getVelocitySeries();
         return "redirect:/" + target.path() + "/" + about + "/edit#comments";
     }
 

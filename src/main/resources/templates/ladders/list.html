@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Ladeleitern')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Ladeleitern</h1>
+            <p class="lb-lead">Patronen eines Rezepts in Stufen, die sich nur in der Pulverladung oder der Setztiefe unterscheiden. Ihre Stufen tauchen nicht bei den Ladungen und Patronenchargen auf; eine Stufe, die gut schießt, übernimmst du als Ladung.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/ladders/new}">Ladeleiter anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Du hast noch keine Ladeleiter angelegt.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/ladders/new}">Erste Ladeleiter anlegen</a>
+        </div>
+        <div th:unless="${page.empty}" class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                <tr>
+                    <th scope="col">Geladen</th>
+                    <th scope="col">Rezept</th>
+                    <th scope="col">Stufen</th>
+                    <th scope="col">Waffe</th>
+                    <th scope="col">V0</th>
+                    <th scope="col" th:if="${scopeAll}">Von</th>
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${page.items}">
+                    <td class="text-nowrap" th:text="${row.loadedOn}">01.11.2026</td>
+                    <td th:text="${row.recipe}">Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor</td>
+                    <td>
+                        <span th:text="${row.variable}">Pulverladung</span><br>
+                        <span class="text-body-secondary small" th:text="${row.steps}">41 – 43 gr, 5 Stufen</span>
+                    </td>
+                    <td th:text="${row.rifle}">x</td>
+                    <td class="text-nowrap" th:text="${row.measured}">3 von 5 gemessen</td>
+                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/ladders/{id}/edit(id=${row.id})}"
+                           th:attr="aria-label=|Ladeleiter ${row.recipe} öffnen|">Öffnen</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Ladeleiter')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${action == '/ladders'} ? 'Ladeleiter anlegen' : 'Rezept der Ladeleiter'">Ladeleiter</h1>
+        <p class="lb-lead" th:if="${action == '/ladders'}">Zuerst das Rezept, das alle Stufen teilen. Die Stufen selbst, die Hülsencharge und die Lose trägst du danach ein.</p>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="alert alert-secondary" role="status" th:if="${locked}">
+        Zu dieser Ladeleiter gibt es Messreihen oder gesammelte Hülsen. Damit sich das zurückverfolgen lässt, bleibt
+        sie, wie sie ist.
+    </div>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <fieldset th:disabled="${locked or readOnly}">
+            <h2 class="lb-eyebrow d-block mb-3">Die Stufen unterscheiden sich in</h2>
+            <div class="mb-3" data-ladder-variable>
+                <div class="form-check" th:each="item : ${variables}">
+                    <input class="form-check-input" type="radio" th:field="*{variable}" th:value="${item}">
+                    <label class="form-check-label" th:for="${#ids.prev('variable')}" th:text="${item.label}">Pulverladung</label>
+                </div>
+                <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('variable')}" th:errors="*{variable}">Fehler</div>
+                <div class="form-text">Ein bestehendes Rezept, das hier umgestellt wird, verliert seine Stufen.</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Komponenten</h2>
+            <th:block th:replace="~{fragments/recipe :: products}"></th:block>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Für alle Stufen gleich</h2>
+            <div class="mb-3" data-ladder-fixed="BASE_TO_OGIVE">
+                <label for="powderCharge" class="form-label">Pulverladung</label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="powderCharge" class="form-control" th:field="*{powderCharge}"
+                           th:classappend="${#fields.hasErrors('powderCharge')} ? 'is-invalid'" aria-describedby="powderCharge-help">
+                    <span class="input-group-text" th:text="${weightSymbol}">gr</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('powderCharge')}" th:errors="*{powderCharge}">Fehler</div>
+                </div>
+                <div class="form-text" id="powderCharge-help">Nur für eine Leiter der Setztiefe; sonst kommt die Ladung aus den Stufen.</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="overallLength" class="form-label">Patronenlänge
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
+                          title="Cartridge Overall Length: Länge der ganzen Patrone, vom Hülsenboden bis zur Geschossspitze.">COAL</abbr></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="overallLength" class="form-control"
+                           th:field="*{overallLength}" th:classappend="${#fields.hasErrors('overallLength')} ? 'is-invalid'"
+                           aria-describedby="overallLength-help">
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('overallLength')}" th:errors="*{overallLength}">Fehler</div>
+                </div>
+                <div class="form-text" id="overallLength-help"><span class="lb-length-other" data-length-other></span> Bei einer Leiter der Setztiefe die Länge beim CBTO unten; jede Stufe verschiebt sie um so viel, wie ihr CBTO davon abweicht.</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="baseToOgive" class="form-label">Boden bis Ogive
+                    <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip"
+                          title="Cartridge Base To Ogive: Länge vom Hülsenboden bis zur Ogive des Geschosses, gemessen mit einem Komparator.">CBTO</abbr></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive" class="form-control"
+                           th:field="*{baseToOgive}" th:classappend="${#fields.hasErrors('baseToOgive')} ? 'is-invalid'"
+                           aria-describedby="baseToOgive-help">
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToOgive')}" th:errors="*{baseToOgive}">Fehler</div>
+                </div>
+                <div class="form-text" id="baseToOgive-help"><span class="lb-length-other" data-length-other></span> Bei einer Leiter der Pulverladung optional, bei einer der Setztiefe der Bezug für die Patronenlänge.</div>
+            </div>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Für Waffe <span class="lb-optional">optional</span></label>
+                <select id="rifle" class="form-select" th:field="*{rifle}"
+                        th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error'">
+                    <option value="">Keine Waffe</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
+            </div>
+            </fieldset>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${locked or readOnly}"
+                        th:text="${action == '/ladders'} ? 'Weiter zu den Stufen' : 'Speichern'">Speichern</button>
+                <a class="btn btn-link" th:href="@{${back}}">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/length-field.js}" defer></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+<script th:src="@{/js/search-select.js}" defer></script>
+<script th:src="@{/js/load-caliber.js}" defer></script>
+<script th:src="@{/js/ladder.js}" defer></script>
+</body>
+</html>

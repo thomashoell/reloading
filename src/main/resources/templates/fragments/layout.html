@@ -58,6 +58,8 @@
                                th:attr="aria-current=${currentPath == '/loads'} ? 'page'">Ladungen</a></li>
                         <li><a class="dropdown-item" th:href="@{/cartridge-batches}" th:classappend="${currentPath == '/cartridge-batches'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/cartridge-batches'} ? 'page'">Patronenchargen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/ladders}" th:classappend="${currentPath == '/ladders'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/ladders'} ? 'page'">Ladeleitern</a></li>
                         <li><a class="dropdown-item" th:href="@{/velocity-series}" th:classappend="${currentPath == '/velocity-series'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/velocity-series'} ? 'page'">V0-Messreihen</a></li>
                     </ul>

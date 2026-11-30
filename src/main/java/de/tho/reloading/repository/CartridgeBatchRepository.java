@@ -24,6 +24,19 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
 
     long count();
 
+    /** One page of the batches of a user that are no step of a ladder. */
+    List<CartridgeBatch> findByOwnerAndLadderIsNull(UUID owner, Pageable pageable);
+
+    long countByOwnerAndLadderIsNull(UUID owner);
+
+    /** One page of the batches of all users that are no step of a ladder. */
+    List<CartridgeBatch> findAllByLadderIsNull(Pageable pageable);
+
+    long countByLadderIsNull();
+
+    /** The batches of the steps of a ladder. */
+    List<CartridgeBatch> findByOwnerAndLadder(UUID owner, UUID ladder);
+
     long countByOwnerAndLoad(UUID owner, UUID load);
 
     /** Cartridge batches loaded into cases of this casing lot. */

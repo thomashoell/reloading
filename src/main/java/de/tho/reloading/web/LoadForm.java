@@ -14,7 +14,7 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-public class LoadForm {
+public class LoadForm implements RecipeChecks.Products {
 
     // not stored: the caliber of a load is the one of its casing. It is chosen first and decides which casings
     // and bullets fit

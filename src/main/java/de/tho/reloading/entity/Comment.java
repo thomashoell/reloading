@@ -25,4 +25,5 @@ public class Comment {
     private UUID load;
     private UUID cartridgeBatch;
     private UUID velocitySeries;
+    private UUID ladder;
 }

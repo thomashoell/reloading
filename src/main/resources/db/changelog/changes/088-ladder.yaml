@@ -1,0 +1,63 @@
+# a ladder (Ladeleiter): cartridges of one recipe in steps that differ in one thing only, the powder charge or the
+# seating depth (CBTO), to find the step that shoots best. Each step is a load and a cartridge batch of its own,
+# so velocity series, stock and locks work as for any other; both carry the ladder and stay out of the lists of
+# loads and cartridge batches. The recipe of the ladder holds what all steps share; what varies comes from the
+# step. Weight in kilograms, lengths in meters.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1088-ladder
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE ladder (
+                id             uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner          uuid NOT NULL CONSTRAINT fk_ladder_owner REFERENCES app_user (id),
+                variable       text NOT NULL,
+                casing         uuid NOT NULL CONSTRAINT fk_ladder_casing REFERENCES casing (id),
+                bullet         uuid NOT NULL CONSTRAINT fk_ladder_bullet REFERENCES bullet (id),
+                powder         uuid NOT NULL CONSTRAINT fk_ladder_powder REFERENCES powder (id),
+                primer         uuid NOT NULL CONSTRAINT fk_ladder_primer REFERENCES primer (id),
+                powder_charge  numeric,
+                overall_length numeric NOT NULL,
+                base_to_ogive  numeric,
+                rifle          uuid,
+                CONSTRAINT uk_ladder_id_owner UNIQUE (id, owner),
+                CONSTRAINT fk_ladder_rifle FOREIGN KEY (rifle, owner) REFERENCES rifle (id, owner),
+                CONSTRAINT ck_ladder_variable CHECK (variable IN ('POWDER_CHARGE', 'BASE_TO_OGIVE')),
+                CONSTRAINT ck_ladder_fixed
+                  CHECK (variable = 'POWDER_CHARGE' OR (powder_charge IS NOT NULL AND base_to_ogive IS NOT NULL)),
+                CONSTRAINT ck_ladder_powder_charge CHECK (powder_charge > 0),
+                CONSTRAINT ck_ladder_overall_length CHECK (overall_length > 0),
+                CONSTRAINT ck_ladder_base_to_ogive CHECK (base_to_ogive > 0)
+              );
+              CREATE INDEX ix_ladder_owner ON ladder (owner);
+        - sql:
+            comment: "the steps: the recipe of a user is unique only among the loads that are no step"
+            sql: |
+              ALTER TABLE load
+                ADD COLUMN ladder uuid,
+                ADD COLUMN ladder_step integer,
+                ADD CONSTRAINT fk_load_ladder FOREIGN KEY (ladder, owner) REFERENCES ladder (id, owner) ON DELETE CASCADE,
+                ADD CONSTRAINT ck_load_ladder_step
+                  CHECK ((ladder IS NULL) = (ladder_step IS NULL) AND ladder_step > 0),
+                ADD CONSTRAINT uk_load_ladder_step UNIQUE (ladder, ladder_step),
+                ADD CONSTRAINT uk_load_id_ladder UNIQUE (id, ladder);
+              ALTER TABLE load DROP CONSTRAINT uk_load_recipe;
+              CREATE UNIQUE INDEX uk_load_recipe ON load
+                (owner, casing, bullet, powder, primer, powder_charge, overall_length, base_to_ogive, rifle)
+                NULLS NOT DISTINCT WHERE ladder IS NULL;
+              ALTER TABLE cartridge_batch
+                ADD COLUMN ladder uuid,
+                ADD CONSTRAINT fk_cartridge_batch_ladder
+                  FOREIGN KEY (ladder, owner) REFERENCES ladder (id, owner) ON DELETE CASCADE,
+                ADD CONSTRAINT fk_cartridge_batch_ladder_load FOREIGN KEY (load, ladder) REFERENCES load (id, ladder);
+              CREATE INDEX ix_cartridge_batch_ladder ON cartridge_batch (ladder);
+        - sql:
+            sql: |
+              ALTER TABLE comment
+                ADD COLUMN ladder uuid CONSTRAINT fk_comment_ladder REFERENCES ladder (id) ON DELETE CASCADE,
+                DROP CONSTRAINT ck_comment_target,
+                ADD CONSTRAINT ck_comment_target CHECK (num_nonnulls(load, cartridge_batch, velocity_series, ladder) = 1);
+              CREATE INDEX ix_comment_ladder ON comment (ladder, created_at);
