@@ -211,6 +211,11 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     }
 
     @Override
+    protected ProductOptions.Kind searchKind() {
+        return ProductOptions.Kind.BULLETS;
+    }
+
+    @Override
     protected List<ProductOption> products(AppUser user) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         return options(products.findAll(),

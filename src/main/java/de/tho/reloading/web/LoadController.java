@@ -39,13 +39,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * User data: a load is a recipe, i.e. casing, bullet, powder with its charge, primer and the lengths of the
@@ -85,6 +83,7 @@ public class LoadController {
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
     private final CaliberCatalog caliberCatalog;
+    private final ProductOptions options;
     private final StatisticsRepository statistics;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
@@ -95,7 +94,8 @@ public class LoadController {
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          CaliberCatalog caliberCatalog, StatisticsRepository statistics, MasterDataLookup lookup,
+                          CaliberCatalog caliberCatalog, ProductOptions options, StatisticsRepository statistics,
+                          MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access) {
         this.repository = repository;
         this.batchRepository = batchRepository;
@@ -106,6 +106,7 @@ public class LoadController {
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
         this.caliberCatalog = caliberCatalog;
+        this.options = options;
         this.statistics = statistics;
         this.lookup = lookup;
         this.userData = userData;
@@ -300,39 +301,15 @@ public class LoadController {
     /** @param id null for a new load */
     private String form(LoadForm form, UUID id, AppUser user, Model model) {
         WeightUnit unit = user.getWeightUnit();
-        Map<UUID, String> manufacturers = lookup.manufacturerNames();
-        Map<UUID, String> calibers = lookup.caliberNames();
-
         model.addAttribute("form", form);
-        // the caliber comes first; what the casing and bullet options carry lets the page offer only what fits it
-        Map<UUID, String> caliberOptions = new LinkedHashMap<>();
-        calibers.entrySet().stream()
-                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
-                .forEach(entry -> caliberOptions.put(entry.getKey(), entry.getValue()));
-        model.addAttribute("calibers", caliberOptions);
-        model.addAttribute("caliberDiameters", plain(caliberCatalog.bulletDiameters()));
-        model.addAttribute("casingCalibers", casingRepository.findAll().stream()
-                .collect(Collectors.toMap(Casing::getId, Casing::getCaliber)));
-        model.addAttribute("bulletDiameters", plain(bulletRepository.findAll().stream()
-                .collect(Collectors.toMap(Bullet::getId, Bullet::getDiameter))));
-        model.addAttribute("diameterTolerance", DIAMETER_TOLERANCE.toPlainString());
-        // the caliber is chosen above, so a casing is only its manufacturer and model: "Lapua Match", "RWS"
-        Map<UUID, String> casingOptions = new LinkedHashMap<>();
-        casingRepository.findAll().stream()
-                .map(casing -> Map.entry(casing.getId(), casing.describe(manufacturers.get(casing.getManufacturer()), null)))
-                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
-                .forEach(entry -> casingOptions.put(entry.getKey(), entry.getValue()));
-        model.addAttribute("casings", casingOptions);
-        model.addAttribute("bulletGroups", groups(bulletRepository.findAll().stream()
-                .map(bullet -> new ProductOption(bullet.getId(), manufacturers.get(bullet.getManufacturer()),
-                        bullet.getName() + ", " + LengthUnit.formatDiameter(bullet.getDiameter()) + ", "
-                                + unit.formatBullet(bullet.getWeight())))));
-        model.addAttribute("powderGroups", groups(powderRepository.findAll().stream()
-                .map(powder -> new ProductOption(powder.getId(), manufacturers.get(powder.getManufacturer()),
-                        powder.getName()))));
-        model.addAttribute("primerGroups", groups(primerRepository.findAll().stream()
-                .map(primer -> new ProductOption(primer.getId(), manufacturers.get(primer.getManufacturer()),
-                        primer.getName() + " (" + primer.getSize().getLabel() + ")"))));
+        // the select boxes only hold what is chosen; the rest is searched (SearchController, search-select.js).
+        // The caliber comes first: casings and bullets are searched among those that fit it (load-caliber.js)
+        UUID caliber = form.getCaliber();
+        model.addAttribute("caliberChoice", options.chosen(ProductOptions.Kind.CALIBERS, caliber, null, user));
+        model.addAttribute("casingChoice", options.chosen(ProductOptions.Kind.CASINGS, form.getCasing(), caliber, user));
+        model.addAttribute("bulletChoice", options.chosen(ProductOptions.Kind.BULLETS, form.getBullet(), null, user));
+        model.addAttribute("powderChoice", options.chosen(ProductOptions.Kind.POWDERS, form.getPowder(), null, user));
+        model.addAttribute("primerChoice", options.chosen(ProductOptions.Kind.PRIMERS, form.getPrimer(), null, user));
         model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("weightSymbol", unit.getSymbol());
         // a load that is loaded or measured can't be changed
@@ -380,24 +357,9 @@ public class LoadController {
         return StabilityGauge.of(weight, bullet.getDiameter(), length, text, rifle, figures.median(), figures.shots());
     }
 
-    /** Meters as plain numbers for data attributes, e.g. "0.0067056". */
-    private static Map<UUID, String> plain(Map<UUID, BigDecimal> values) {
-        Map<UUID, String> texts = new java.util.HashMap<>();
-        values.forEach((id, value) -> texts.put(id, value.stripTrailingZeros().toPlainString()));
-        return texts;
-    }
-
     private boolean inUse(Load load) {
         return batchRepository.countByOwnerAndLoad(load.getOwner(), load.getId()) > 0
                 || seriesRepository.countByOwnerAndLoad(load.getOwner(), load.getId()) > 0;
-    }
-
-    /** Products for a select box: manufacturer to its products, both sorted by name. */
-    private static Map<String, List<ProductOption>> groups(Stream<ProductOption> products) {
-        return products
-                .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(ProductOption::label, String.CASE_INSENSITIVE_ORDER))
-                .collect(Collectors.groupingBy(ProductOption::group, LinkedHashMap::new, Collectors.toList()));
     }
 
     private static <T> Map<UUID, T> byId(List<T> items, Function<T, UUID> id) {

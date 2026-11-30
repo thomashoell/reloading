@@ -116,17 +116,17 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("Ladung anlegen")))
                 // the caliber comes first; casings and bullets carry what the page filters them by
                 .andExpect(content().string(containsString("<label for=\"caliber\"")))
-                .andExpect(content().string(containsString("data-tolerance=\"0.00005\"")))
-                .andExpect(content().string(containsString("data-diameter=\"0.0067056\"")))
-                .andExpect(content().string(containsString("data-caliber=\"" + bench.creedmoor() + "\"")))
+                // the select boxes are searched (SearchPagesTest), casings and bullets with the caliber
+                .andExpect(content().string(containsString("data-search=\"/search/calibers\"")))
+                .andExpect(content().string(containsString("data-search=\"/search/casings\" data-search-filter=\"caliber\"")))
+                .andExpect(content().string(containsString("data-search=\"/search/bullets\" data-search-filter=\"caliber\"")))
+                .andExpect(content().string(containsString("data-search=\"/search/powders\"")))
+                .andExpect(content().string(containsString("data-search=\"/search/primers\"")))
+                .andExpect(content().string(containsString("src=\"/js/search-select.js\"")))
                 .andExpect(content().string(containsString("src=\"/js/load-caliber.js\"")))
-                // the caliber is chosen above: a casing is only manufacturer and model
-                .andExpect(content().string(containsString(">Lapua Match</option>")))
-                .andExpect(content().string(containsString(">RWS</option>")))
-                .andExpect(content().string(containsString(">6.5 Creedmoor</option>")))
-                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)<")))
-                .andExpect(content().string(containsString(">N555<")))
-                .andExpect(content().string(containsString(">BR-4 (Small Rifle)<")))
+                // nothing is chosen yet, so no product is sent along
+                .andExpect(content().string(not(containsString("Lapua Match"))))
+                .andExpect(content().string(not(containsString(">N555<"))))
                 .andExpect(content().string(containsString(">gr</span>")))
                 .andExpect(content().string(containsString(">COAL</abbr>")))
                 .andExpect(content().string(containsString(">CBTO</abbr>")))
@@ -215,7 +215,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("value=\"43.1\"")))
                 .andExpect(content().string(containsString("value=\"71.5\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">6.5 Creedmoor<")))
-                .andExpect(content().string(containsString("selected=\"selected\">N555<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Vihtavuori N555<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG edit-load-user (6.5 Creedmoor)<")))
                 .andExpect(content().string(containsString(">Speichern<")))
                 .andExpect(content().string(not(containsString("als Kopie anlegen"))))
@@ -252,7 +252,7 @@ class LoadPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Ladung anlegen")))
                 .andExpect(content().string(containsString("value=\"42.5\"")))
-                .andExpect(content().string(containsString("selected=\"selected\">N555<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Vihtavuori N555<")))
                 .andExpect(content().string(containsString(">Speichern<")));
         // not the load of somebody else
         bench.register("locked-load-stranger");
@@ -332,7 +332,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("Die Patronenlänge muss größer als 0 sein.")))
                 .andExpect(content().string(containsString("Das Maß muss größer als 0 sein.")))
                 // what was chosen is kept
-                .andExpect(content().string(containsString("selected=\"selected\">N555<")));
+                .andExpect(content().string(containsString("selected=\"selected\">Vihtavuori N555<")));
 
         // ids that are no product of that kind, and the rifle of somebody else
         mvc.perform(form("/loads", "strict-load-user",

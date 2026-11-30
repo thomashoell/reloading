@@ -50,6 +50,11 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     }
 
     @Override
+    protected ProductOptions.Kind searchKind() {
+        return ProductOptions.Kind.PRIMERS;
+    }
+
+    @Override
     protected List<ProductOption> products(AppUser user) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         return options(products.findAll(),

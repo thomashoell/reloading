@@ -51,6 +51,11 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     }
 
     @Override
+    protected ProductOptions.Kind searchKind() {
+        return ProductOptions.Kind.CASINGS;
+    }
+
+    @Override
     protected List<ProductOption> products(AppUser user) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();

@@ -104,7 +104,8 @@ class RiflePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Waffe anlegen")))
                 .andExpect(content().string(containsString(">Sako<")))
-                .andExpect(content().string(containsString(">6.5 Creedmoor<")))
+                // calibers are searched, see SearchPagesTest
+                .andExpect(content().string(containsString("data-search=\"/search/calibers\"")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))))
                 // each length is one millimeter field; the script lets the user switch it to inches
                 .andExpect(content().string(containsString("name=\"barrelLength\"")))

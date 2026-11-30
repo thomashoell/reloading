@@ -17,7 +17,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +55,9 @@ public abstract class AbstractLotController<L> {
 
     /** What the product is called, e.g. "Hülse". */
     protected abstract String productLabel();
+
+    /** What the product select box searches, see {@link SearchController}. */
+    protected abstract ProductOptions.Kind searchKind();
 
     /** All products a lot can belong to, in the order they are offered. */
     protected abstract List<ProductOption> products(AppUser user);
@@ -217,11 +219,12 @@ public abstract class AbstractLotController<L> {
 
     /** @param id null for a new lot */
     private String form(LotForm form, UUID id, AppUser user, Model model) {
-        // grouped by manufacturer, in the order of products()
-        Map<String, List<ProductOption>> groups = products(user).stream()
-                .collect(Collectors.groupingBy(ProductOption::group, LinkedHashMap::new, Collectors.toList()));
+        // only the chosen product; the others are searched (search-select.js)
+        List<ProductOption> chosen = form.getProduct() == null ? List.of()
+                : products(user).stream().filter(option -> option.id().equals(form.getProduct())).toList();
         model.addAttribute("form", form);
-        model.addAttribute("productGroups", groups);
+        model.addAttribute("productChoice", chosen);
+        model.addAttribute("searchPath", "/search/" + searchKind().path());
         model.addAttribute("lotNumberOptional", lotNumberOptional());
         model.addAttribute("factoryAmmunitionPossible", factoryAmmunitionPossible());
         model.addAttribute("action", id == null ? path() : path() + "/" + id);
