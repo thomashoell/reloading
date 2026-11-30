@@ -72,7 +72,8 @@ class SearchPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"text\":\"Lapua Match\"")))
                 .andExpect(content().string(not(containsString("Creedmoor"))));
-        mvc.perform(get("/search/casings").param("q", "lapua creedmoor").with(viewer("search-user")))
+        // without a caliber casings carry theirs; "6.5" leaves out the 6 mm Creedmoor
+        mvc.perform(get("/search/casings").param("q", "lapua 6.5 creedmoor").with(viewer("search-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"text\":\"Lapua Match 6.5 Creedmoor\"")))
                 .andExpect(content().string(not(containsString("6 mm Creedmoor"))));
