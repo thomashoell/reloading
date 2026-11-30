@@ -218,7 +218,7 @@ class ProcessedCasePagesTest {
 
         mvc.perform(get("/processed-cases").with(user("batch-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("01.11.2026")))
+                .andExpect(content().string(containsString(today())))
                 .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>B-LOT-1</td>")))
                 .andExpect(content().string(containsString("48.51 mm (1.91 in)")))
@@ -291,9 +291,18 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("selected=\"selected\">Schulter und Hals<")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
-        // without the mandrel its diameter is dropped
+        // a completed batch keeps the steps it needs
         mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für")));
+
+        // without the mandrel its diameter is dropped
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-15",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-15",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-16"))
                 .andExpect(status().is3xxRedirection());
+        assertThat(only(owner).getCompletedOn()).isEqualTo(LocalDate.now());
         assertThat(only(owner).getMandrelUsed()).isFalse();
         assertThat(only(owner).getMandrelDiameter()).isNull();
 

@@ -66,11 +66,13 @@
                     <span class="lb-optional" th:if="${step.step.optional}">optional</span></label>
                 <div class="col-sm-6">
                     <input type="hidden" th:field="*{steps[__${row.index}__].step}">
-                    <div class="input-group">
+                    <div class="input-group has-validation">
                         <input type="date" class="form-control" th:field="*{steps[__${row.index}__].doneOn}"
                                th:classappend="${#fields.hasErrors('steps[' + row.index + '].doneOn')} ? 'is-invalid'">
                         <button type="button" class="btn btn-outline-secondary" data-today
                                 th:attr="aria-label=|${step.step.label}: heute|">Heute</button>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('steps[' + row.index + '].doneOn')}"
+                             th:errors="*{steps[__${row.index}__].doneOn}">Fehler</div>
                     </div>
                 </div>
             </div>
