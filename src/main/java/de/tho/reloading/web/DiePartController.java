@@ -81,7 +81,7 @@ public class DiePartController {
         List<DiePartRow> rows = parts.stream()
                 .map(part -> new DiePartRow(part.getId(),
                         part.getManufacturer() == null ? "" : manufacturers.get(part.getManufacturer()),
-                        LengthUnit.formatMillimetersAndInches(part.getDiameter(), 4),
+                        part.getKind().format(part.getDiameter()),
                         part.getName() == null ? "" : part.getName()))
                 .toList();
         Map<String, Object> filters = Access.filters(all);
@@ -128,7 +128,7 @@ public class DiePartController {
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         DiePart part = find(id, access.changing(ownerOf(id)));
-        String name = part.getKind().getLabel() + " " + LengthUnit.formatMillimetersAndInches(part.getDiameter(), 4);
+        String name = part.getKind().getLabel() + " " + part.getKind().format(part.getDiameter());
         try {
             repository.delete(part);
             redirect.addFlashAttribute("success", name + " wurde gelöscht.");
@@ -161,7 +161,7 @@ public class DiePartController {
             try {
                 repository.save(part);
                 redirect.addFlashAttribute("success", part.getKind().getLabel() + " "
-                        + LengthUnit.formatMillimetersAndInches(part.getDiameter(), 4) + " wurde gespeichert.");
+                        + part.getKind().format(part.getDiameter()) + " wurde gespeichert.");
                 return "redirect:" + PATH + "?kind=" + part.getKind();
             } catch (DuplicateKeyException e) {
                 result.reject("duplicate", "Das hast du mit diesem Hersteller, Durchmesser und dieser Bezeichnung bereits angelegt.");

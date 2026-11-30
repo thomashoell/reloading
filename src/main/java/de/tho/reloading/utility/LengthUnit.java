@@ -64,6 +64,21 @@ public enum LengthUnit {
     }
 
     /**
+     * Inches first with exactly this many decimal places and without the leading zero, then millimeters with up
+     * to three, e.g. ".289 in (7.341 mm)" - the way bushings are named. Empty for null.
+     */
+    public static String formatInchesAndMillimeters(BigDecimal si, int inchDecimalPlaces) {
+        if (si == null) {
+            return "";
+        }
+        String inches = INCH.format(si, inchDecimalPlaces);
+        if (inches.startsWith("0.")) {
+            inches = inches.substring(1);
+        }
+        return inches + " " + INCH.symbol + " (" + MILLIMETER.format(si) + " " + MILLIMETER.symbol + ")";
+    }
+
+    /**
      * For lengths that are shown in both units whatever the user prefers, e.g. "660 mm (25.98 in)":
      * millimeters with up to three decimal places, inches with up to two. Empty for null.
      */

@@ -20,7 +20,6 @@ import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.utility.DiePartKind;
-import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.WeightUnit;
 import org.springframework.stereotype.Component;
 
@@ -127,7 +126,7 @@ public class UserDataLookup {
 
     static String name(DiePart part, Map<UUID, String> manufacturers) {
         return (part.getManufacturer() == null ? "" : manufacturers.get(part.getManufacturer()) + " ")
-                + LengthUnit.formatMillimetersAndInches(part.getDiameter(), 4)
+                + part.getKind().format(part.getDiameter())
                 + (part.getName() == null ? "" : ", " + part.getName());
     }
 
