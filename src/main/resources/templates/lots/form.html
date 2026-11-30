@@ -9,9 +9,12 @@
         <h1 th:text="${deleteAction == null} ? |${singular} anlegen| : |${singular} bearbeiten|">Los</h1>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div class="alert alert-secondary" role="status" th:if="${locked}">
+        Aus diesem Los ist schon etwas gemacht. Damit sich das zurückverfolgen lässt, bleibt es, wie es ist.
+    </div>
     <div class="lb-card lb-formcard">
         <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
-        <fieldset th:disabled="${readOnly}">
+        <fieldset th:disabled="${readOnly or locked}">
             <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
@@ -59,7 +62,7 @@
                 <div class="form-text" id="notes-help">Zum Beispiel, woher das Los stammt. Ohne Losnummer steht der Kommentar überall dort, wo sonst die Losnummer steht.</div>
             </div>
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Speichern</button>
                 <a class="btn btn-link" th:href="@{${path}}">Abbrechen</a>
             </div>
         </fieldset>
@@ -71,7 +74,7 @@
         <p class="lb-lead mb-3" th:if="${measurementSummary == null}">Noch keine. Gewogene und gemessene Geschosse dieses Loses gehen in die Drallstabilität deiner Ladungen ein.</p>
         <a class="btn btn-outline-primary" th:href="@{${measurementsPath}}" th:text="${readOnly} ? 'Messwerte ansehen' : 'Messwerte eintragen'">Messwerte eintragen</a>
     </section>
-    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Los löschen</h2>
         <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Ein Los, das in Hülsenchargen oder Ladungen vorkommt, kann nicht gelöscht werden.</p>
         <form method="post" th:action="@{${deleteAction}}">

@@ -38,6 +38,17 @@
                        aria-describedby="model-help">
                 <div class="form-text" id="model-help">Wie der Hersteller die Waffe nennt, zum Beispiel „TRG 22 A1“.</div>
             </div>
+            <div class="alert alert-secondary" role="status" th:if="${measuresLocked}">
+                Mit dieser Waffe ist schon geladen, geschossen oder gemessen. Kaliber, Lauf- und Dralllänge bleiben
+                deshalb, wie sie sind; Bezeichnung, Modell und Gewicht lassen sich ändern.
+            </div>
+            <th:block th:if="${measuresLocked}">
+                <!-- the fieldset below is switched off and sends nothing; the server keeps the stored values anyway -->
+                <input type="hidden" name="caliber" th:value="*{caliber}">
+                <input type="hidden" name="barrelLength" th:value="*{barrelLength}">
+                <input type="hidden" name="lengthOfTwist" th:value="*{lengthOfTwist}">
+            </th:block>
+            <fieldset th:disabled="${measuresLocked}">
             <div class="mb-3">
                 <label for="caliber" class="form-label">Kaliber</label>
                 <select id="caliber" class="form-select" th:field="*{caliber}"
@@ -73,6 +84,7 @@
                 </div>
                 <div class="form-text" id="lengthOfTwist-help"><span class="lb-length-other" data-length-other></span> Strecke für eine volle Umdrehung, z. B. 8 in (203.2 mm) für einen Drall 1:8.</div>
             </div>
+            </fieldset>
             <div class="mb-3">
                 <label for="weight" class="form-label">Gewicht <span class="lb-optional">optional</span></label>
                 <div class="input-group has-validation">

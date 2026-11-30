@@ -266,6 +266,10 @@ public class ProcessedCaseController {
 
     private String save(ProcessedCase batch, UUID id, AppUser user, ProcessedCaseForm form, BindingResult result,
                         Model model, RedirectAttributes redirect) {
+        // what was loaded from the batch tells of the cases as they were
+        if (id != null && loaded(id, user.getId())) {
+            result.reject("loaded", "Die Charge ist schon geladen. Damit sich das zurückverfolgen lässt, bleibt sie, wie sie ist.");
+        }
         Map<CaseStep, LocalDate> steps = steps(form);
         List<BigDecimal> capacities = capacities(form, result);
         validate(form, id, user, result);
@@ -413,6 +417,11 @@ public class ProcessedCaseController {
      * @param id    null for a new batch
      * @param steps the steps that are done; the form gets one entry per step, in working order
      */
+    /** Whether cartridges were loaded from this case batch of this owner. */
+    private boolean loaded(UUID id, UUID owner) {
+        return !batchRepository.findByOwnerAndProcessedCase(owner, id).isEmpty();
+    }
+
     private String form(ProcessedCaseForm form, UUID id, Map<CaseStep, LocalDate> steps, AppUser user, Model model) {
         List<StepForm> all = new ArrayList<>();
         for (CaseStep step : CaseStep.values()) {
@@ -421,6 +430,7 @@ public class ProcessedCaseController {
         form.setSteps(all);
 
         model.addAttribute("form", form);
+        model.addAttribute("locked", id != null && loaded(id, user.getId()));
         model.addAttribute("lotGroups", lotGroups(user));
         // for these the form starts at "fired once", see static/js/factory-lot.js
         model.addAttribute("factoryLots", casingLotRepository.findByOwner(user.getId()).stream()

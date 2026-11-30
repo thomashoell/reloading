@@ -6,6 +6,7 @@ import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.user.CurrentUser;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,9 +24,13 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     private final CasingLotRepository repository;
     private final CasingRepository products;
 
-    public CasingLotController(CasingLotRepository repository, CasingRepository products, MasterDataLookup lookup,
+    private final CartridgeBatchRepository cartridgeBatches;
+
+    public CasingLotController(CasingLotRepository repository, CasingRepository products,
+                             CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
                              CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
+        this.cartridgeBatches = cartridgeBatches;
         this.repository = repository;
         this.products = products;
     }
@@ -48,6 +53,11 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     @Override
     protected String productLabel() {
         return "Hülse";
+    }
+
+    @Override
+    protected boolean inUse(CasingLot lot) {
+        return cartridgeBatches.countByOwnerAndCasingLot(lot.getOwner(), lot.getId()) > 0;
     }
 
     @Override
