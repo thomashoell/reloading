@@ -7,6 +7,11 @@
     <header class="lb-pagehead">
         <span class="lb-eyebrow">Meine Daten</span>
         <h1 th:text="${deleteAction == null} ? 'Hülsencharge anlegen' : 'Hülsencharge bearbeiten'">Hülsencharge</h1>
+        <p class="lb-lead mb-1" th:if="${processedOn != null}">
+            Begonnen am <strong th:text="${processedOn}">01.11.2026</strong> ·
+            <span th:if="${completedOn != null}" class="badge text-bg-success" th:text="|fertig ${completedOn}|">fertig 05.11.2026</span>
+            <span th:if="${completedOn == null}" class="badge text-bg-warning">in Bearbeitung</span>
+        </p>
         <p class="lb-lead" th:if="${slipLink != null}">
             Code <code class="lb-code" th:text="${code}">H-7K3QF</code> ·
             <a th:href="@{${slipLink}}">Laufzettel drucken</a>
@@ -46,46 +51,28 @@
                 </select>
                 <div class="invalid-feedback" id="casingLot-error" th:if="${#fields.hasErrors('casingLot')}" th:errors="*{casingLot}">Fehler</div>
             </div>
-            <div class="row g-3 mb-3">
-                <div class="col-sm-6">
-                    <label for="quantity" class="form-label">Anzahl Hülsen</label>
-                    <input type="number" step="1" min="1" inputmode="numeric" id="quantity" class="form-control" th:field="*{quantity}"
-                           th:classappend="${#fields.hasErrors('quantity')} ? 'is-invalid'"
-                           th:attr="aria-describedby=${#fields.hasErrors('quantity')} ? 'quantity-error'">
-                    <div class="invalid-feedback" id="quantity-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}">Fehler</div>
-                </div>
-                <div class="col-sm-6">
-                    <label for="processedOn" class="form-label">Begonnen am</label>
-                    <input type="date" id="processedOn" class="form-control" th:field="*{processedOn}"
-                           th:classappend="${#fields.hasErrors('processedOn')} ? 'is-invalid'"
-                           th:attr="aria-describedby=${#fields.hasErrors('processedOn')} ? 'processedOn-error'">
-                    <div class="invalid-feedback" id="processedOn-error" th:if="${#fields.hasErrors('processedOn')}" th:errors="*{processedOn}">Fehler</div>
-                </div>
-            </div>
-
             <div class="mb-3">
-                <label for="completedOn" class="form-label">Fertig am <span class="lb-optional">leer = in Bearbeitung</span></label>
-                <div class="input-group has-validation">
-                    <input type="date" id="completedOn" class="form-control" th:field="*{completedOn}"
-                           th:classappend="${#fields.hasErrors('completedOn')} ? 'is-invalid'" aria-describedby="completedOn-help">
-                    <button type="button" class="btn btn-outline-secondary" data-today>Heute</button>
-                    <div class="invalid-feedback" th:if="${#fields.hasErrors('completedOn')}" th:errors="*{completedOn}">Fehler</div>
-                </div>
-                <div class="form-text" id="completedOn-help">Nur fertige Chargen lassen sich laden. Dafür müssen alle Schritte erledigt sein, die nicht optional sind.</div>
+                <label for="quantity" class="form-label">Anzahl Hülsen</label>
+                <input type="number" step="1" min="1" inputmode="numeric" id="quantity" class="form-control" th:field="*{quantity}"
+                       th:classappend="${#fields.hasErrors('quantity')} ? 'is-invalid'"
+                       th:attr="aria-describedby=${#fields.hasErrors('quantity')} ? 'quantity-error'">
+                <div class="invalid-feedback" id="quantity-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}">Fehler</div>
             </div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Arbeitsschritte</h2>
-            <p class="form-text mt-0 mb-3">Datum eintragen, wenn ein Schritt erledigt ist, in der Reihenfolge der Arbeit. Entgraten gehört zum Trimmen. Schritte ohne „optional“ braucht jede Charge, bevor sie fertig ist.</p>
+            <p class="form-text mt-0 mb-3">Datum eintragen, wenn ein Schritt erledigt ist, in der Reihenfolge der Arbeit. Entgraten gehört zum Trimmen. Schritte ohne „optional“ braucht jede Charge, bevor sie fertig ist. Begonnen ist die Charge am Tag ihres frühesten Schritts.</p>
             <div class="row g-2 align-items-center mb-2" th:each="step, row : *{steps}">
                 <label class="col-sm-6 col-form-label" th:for="|steps${row.index}.doneOn|"><span th:text="${step.step.label}">Schritt</span>
                     <span class="lb-optional" th:if="${step.step.optional}">optional</span></label>
                 <div class="col-sm-6">
                     <input type="hidden" th:field="*{steps[__${row.index}__].step}">
-                    <div class="input-group">
+                    <div class="input-group has-validation">
                         <input type="date" class="form-control" th:field="*{steps[__${row.index}__].doneOn}"
                                th:classappend="${#fields.hasErrors('steps[' + row.index + '].doneOn')} ? 'is-invalid'">
                         <button type="button" class="btn btn-outline-secondary" data-today
                                 th:attr="aria-label=|${step.step.label}: heute|">Heute</button>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('steps[' + row.index + '].doneOn')}"
+                             th:errors="*{steps[__${row.index}__].doneOn}">Fehler</div>
                     </div>
                 </div>
             </div>
@@ -189,11 +176,19 @@
 
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Speichern</button>
+                <!-- completes the batch today; only completed batches can be loaded -->
+                <button type="submit" class="btn btn-success" name="complete" value="true"
+                        th:unless="${readOnly or locked or completedOn != null}"
+                        title="Nur fertige Chargen lassen sich laden. Dafür müssen alle Schritte erledigt sein, die nicht optional sind, und die Hülsenlänge eingetragen.">Speichern und fertig melden</button>
                 <a class="btn btn-link" th:href="@{/processed-cases}">Abbrechen</a>
             </div>
         </fieldset>
         </form>
     </div>
+    <form method="post" class="mt-3" th:if="${reopenAction != null and !readOnly and !locked}" th:action="@{${reopenAction}}">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Wieder in Bearbeitung nehmen</button>
+        <span class="form-text ms-2">Solange noch nichts aus der Charge geladen ist.</span>
+    </form>
     <th:block th:if="${seriesSection != null}">
         <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
     </th:block>

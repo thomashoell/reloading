@@ -151,7 +151,6 @@ class ProcessedCasePagesTest {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("casingLot", lot.toString());
         params.put("quantity", "50");
-        params.put("processedOn", "2026-11-01");
         params.put("timesFired", "0");
         params.put("caseLength", "48.51");
         for (int i = 0; i < changes.length; i += 2) {
@@ -205,7 +204,8 @@ class ProcessedCasePagesTest {
         assertThat(batch.getOwner()).isEqualTo(owner);
         assertThat(batch.getCasingLot()).isEqualTo(lot);
         assertThat(batch.getQuantity()).isEqualTo(50);
-        assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        // without a step it is begun on the day it is created
+        assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.now());
         assertThat(batch.getTimesFired()).isZero();
         assertThat(batch.getFiredFrom()).isNull();
         // not completed: the batch is in progress
@@ -218,7 +218,7 @@ class ProcessedCasePagesTest {
 
         mvc.perform(get("/processed-cases").with(user("batch-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("01.11.2026")))
+                .andExpect(content().string(containsString(today())))
                 .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
                 .andExpect(content().string(containsString("<td>B-LOT-1</td>")))
                 .andExpect(content().string(containsString("48.51 mm (1.91 in)")))
@@ -240,10 +240,9 @@ class ProcessedCasePagesTest {
         mvc.perform(post("/processed-cases/" + id).with(user("sized-batch-user")).with(csrf())
                         .param("casingLot", lot.toString())
                         .param("quantity", "48")
-                        .param("processedOn", "2026-11-15")
                         .param("timesFired", "2")
                         .param("firedFrom", rifle.toString())
-                        .param("completedOn", "2026-11-16")
+                        .param("complete", "true")
                         .param("steps[0].step", "DEPRIME").param("steps[0].doneOn", "2026-11-15")
                         .param("steps[3].step", "SIZE").param("steps[3].doneOn", "2026-11-15")
                         .param("steps[6].step", "TRIM").param("steps[6].doneOn", "2026-11-15")
@@ -262,7 +261,9 @@ class ProcessedCasePagesTest {
         assertThat(batch.getQuantity()).isEqualTo(48);
         assertThat(batch.getTimesFired()).isEqualTo(2);
         assertThat(batch.getFiredFrom()).isEqualTo(rifle);
-        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 16));
+        // begun with its earliest step, completed when it was reported so
+        assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 15));
+        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.now());
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.0486");
         // the capacity is measured in series of its own, see shouldTakeTheMedianOfTheCapacityMeasurements
         assertThat(batch.getCalibrationMethod()).isEqualTo(Calibration.SHOULDER_AND_NECK);
@@ -276,7 +277,7 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("15.11.2026")))
                 .andExpect(content().string(containsString("<td>TRG (6.5 Creedmoor)</td>")))
                 .andExpect(content().string(containsString("getrimmt")))
-                .andExpect(content().string(containsString(">fertig 16.11.2026</span>")))
+                .andExpect(content().string(containsString(">fertig " + today() + "</span>")))
                 .andExpect(content().string(containsString("<td>Schulter und Hals</td>")));
 
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("sized-batch-user")))
@@ -290,9 +291,18 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("selected=\"selected\">Schulter und Hals<")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
-        // without the mandrel its diameter is dropped
+        // a completed batch keeps the steps it needs
         mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für")));
+
+        // without the mandrel its diameter is dropped
+        mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot, "mandrelDiameter", "6.668",
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-15",
+                        "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-15",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-16"))
                 .andExpect(status().is3xxRedirection());
+        assertThat(only(owner).getCompletedOn()).isEqualTo(LocalDate.now());
         assertThat(only(owner).getMandrelUsed()).isFalse();
         assertThat(only(owner).getMandrelDiameter()).isNull();
 
@@ -381,23 +391,22 @@ class ProcessedCasePagesTest {
         UUID lot = casingLot(owner, "STRICT-1");
 
         mvc.perform(post("/processed-cases").with(user("strict-batch-user")).with(csrf())
-                        .param("casingLot", "").param("quantity", "0").param("processedOn", "")
+                        .param("casingLot", "").param("quantity", "0")
                         .param("timesFired", "-1").param("caseLength", ""))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte ein Hülsen-Los wählen.")))
                 .andExpect(content().string(containsString("Die Anzahl muss größer als 0 sein.")))
-                .andExpect(content().string(containsString("Bitte das Datum angeben.")))
                 .andExpect(content().string(containsString("Die Schusszahl darf nicht negativ sein.")));
 
-        // a completed batch needs its length and can't be completed before it was begun
+        // a completed batch needs its length and no step after the day it is completed
         mvc.perform(form("/processed-cases", "strict-batch-user", lot,
-                        "caseLength", "", "completedOn", "2026-10-31"))
+                        "caseLength", "", "complete", "true", "steps[1].step", "CLEAN", "steps[1].doneOn", "2099-01-01"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Eine fertige Charge braucht die Hülsenlänge.")))
-                .andExpect(content().string(containsString("Fertig kann die Charge erst ab dem Beginn sein.")));
+                .andExpect(content().string(containsString("Ein Arbeitsschritt liegt nach dem Tag")));
 
         // and every step that is not optional; the optional ones do not count
-        mvc.perform(form("/processed-cases", "strict-batch-user", lot, "completedOn", "2026-11-20",
+        mvc.perform(form("/processed-cases", "strict-batch-user", lot, "complete", "true",
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
                         "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
                         "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-03"))
@@ -426,7 +435,7 @@ class ProcessedCasePagesTest {
 
         mvc.perform(post("/processed-cases").with(user("strict-batch-user"))
                         .param("casingLot", lot.toString()).param("quantity", "50")
-                        .param("processedOn", "2026-11-01").param("timesFired", "0").param("caseLength", "48.51"))
+                        .param("timesFired", "0").param("caseLength", "48.51"))
                 .andExpect(status().isForbidden());
 
         assertThat(repository.findByOwner(owner)).isEmpty();
@@ -438,24 +447,52 @@ class ProcessedCasePagesTest {
         UUID lot = casingLot(owner, "COMPLETE-1");
 
         // in progress, nothing is required
-        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", ""))
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot))
                 .andExpect(status().is3xxRedirection());
-        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "completedOn", "2026-11-20",
+        mvc.perform(form("/processed-cases", "complete-batch-user", lot, "complete", "true",
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
                         "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-02",
                         "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attribute("success", containsString("fertig")));
         assertThat(repository.findByOwner(owner)).hasSize(2);
+        ProcessedCase completed = repository.findByOwner(owner).stream()
+                .filter(batch -> batch.getCompletedOn() != null).findFirst().orElseThrow();
+        assertThat(completed.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(completed.getCompletedOn()).isEqualTo(LocalDate.now());
+
+        // saved again it stays completed on that day; nothing loaded from it yet, so it can be reopened
+        String url = "/processed-cases/" + completed.getId();
+        mvc.perform(get(url + "/edit").with(user("complete-batch-user")))
+                .andExpect(content().string(containsString("fertig " + today())))
+                .andExpect(content().string(containsString("Wieder in Bearbeitung nehmen")))
+                .andExpect(content().string(not(containsString("Speichern und fertig melden"))));
+        mvc.perform(post(url + "/reopen").with(user("complete-batch-user")).with(csrf()))
+                .andExpect(redirectedUrl(url + "/edit"))
+                .andExpect(flash().attribute("success", containsString("wieder in Bearbeitung")));
+        assertThat(repository.findById(completed.getId()).orElseThrow().getCompletedOn()).isNull();
+        mvc.perform(get(url + "/edit").with(user("complete-batch-user")))
+                .andExpect(content().string(containsString("Speichern und fertig melden")));
+        register("reopen-stranger");
+        mvc.perform(post(url + "/reopen").with(user("reopen-stranger")).with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    private static String today() {
+        return java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy").format(LocalDate.now());
     }
 
     @Test
     void shouldListNewestBatchFirst() throws Exception {
         UUID owner = register("sorted-batch-user");
         UUID lot = casingLot(owner, "SORT-1");
-        mvc.perform(form("/processed-cases", "sorted-batch-user", lot, "processedOn", "2026-01-05"))
+        // begun on the day of the earliest step
+        mvc.perform(form("/processed-cases", "sorted-batch-user", lot,
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-01-05"))
                 .andExpect(status().is3xxRedirection());
-        mvc.perform(form("/processed-cases", "sorted-batch-user", lot, "processedOn", "2026-03-07"))
+        mvc.perform(form("/processed-cases", "sorted-batch-user", lot,
+                        "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-03-07",
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-03-09"))
                 .andExpect(status().is3xxRedirection());
 
         String html = mvc.perform(get("/processed-cases").with(user("sorted-batch-user")))
@@ -508,7 +545,7 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(not(containsString("name=\"steps[2].doneOn\" value=\"2026"))));
 
         // second sitting: sized, trimmed, primed and done; a step can also be taken back
-        mvc.perform(form("/processed-cases/" + id, "step-user", lot, "caseLength", "48.5", "completedOn", "2026-11-09",
+        mvc.perform(form("/processed-cases/" + id, "step-user", lot, "caseLength", "48.5", "complete", "true",
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
                         "steps[1].step", "CLEAN", "steps[1].doneOn", "",
                         "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-08",
@@ -518,11 +555,12 @@ class ProcessedCasePagesTest {
                 .andExpect(flash().attribute("success", containsString("fertig")));
 
         batch = only(owner);
-        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 9));
+        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.now());
+        assertThat(batch.getProcessedOn()).isEqualTo(LocalDate.of(2026, 11, 1));
         assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.DEPRIME, CaseStep.SIZE, CaseStep.TRIM, CaseStep.PRIME);
         mvc.perform(get("/processed-cases").with(user("step-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString(">fertig 09.11.2026</span>")))
+                .andExpect(content().string(containsString(">fertig " + today() + "</span>")))
                 .andExpect(content().string(containsString("getrimmt")));
     }
 
@@ -530,10 +568,10 @@ class ProcessedCasePagesTest {
     void shouldFilterBatchesByStatus() throws Exception {
         UUID owner = register("filter-batch-user");
         UUID lot = casingLot(owner, "FILTER-1");
-        mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-02-02"))
+        mvc.perform(form("/processed-cases", "filter-batch-user", lot,
+                        "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-02-02"))
                 .andExpect(status().is3xxRedirection());
-        mvc.perform(form("/processed-cases", "filter-batch-user", lot, "processedOn", "2026-03-03",
-                        "completedOn", "2026-03-04",
+        mvc.perform(form("/processed-cases", "filter-batch-user", lot, "complete", "true",
                         "steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-03-03",
                         "steps[3].step", "SIZE", "steps[3].doneOn", "2026-03-03",
                         "steps[8].step", "PRIME", "steps[8].doneOn", "2026-03-04"))
@@ -668,12 +706,12 @@ class ProcessedCasePagesTest {
         UUID rifle = rifle(owner, "TRG ready");
         CartridgeBatch loaded = cartridges(owner, lot, rifle);
 
-        mvc.perform(post("/processed-cases/" + loaded.getProcessedCase()).with(user("ready-user")).with(csrf())
-                        .param("casingLot", lot.toString()).param("quantity", "50")
-                        .param("processedOn", "2026-10-01").param("completedOn", "")
-                        .param("timesFired", "1").param("firedFrom", rifle.toString()).param("caseLength", "48.51"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Die Charge ist schon geladen und bleibt fertig.")));
+        String url = "/processed-cases/" + loaded.getProcessedCase();
+        mvc.perform(get(url + "/edit").with(user("ready-user")))
+                .andExpect(content().string(not(containsString("Wieder in Bearbeitung nehmen"))));
+        mvc.perform(post(url + "/reopen").with(user("ready-user")).with(csrf()))
+                .andExpect(redirectedUrl(url + "/edit"))
+                .andExpect(flash().attribute("error", "Die Charge ist schon geladen und bleibt fertig."));
         assertThat(repository.findByIdAndOwner(loaded.getProcessedCase(), owner).orElseThrow().getCompletedOn())
                 .isEqualTo(LocalDate.of(2026, 10, 2));
     }

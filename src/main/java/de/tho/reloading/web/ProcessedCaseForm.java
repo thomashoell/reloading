@@ -8,10 +8,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Getter;
 import lombok.Setter;
-import org.springframework.format.annotation.DateTimeFormat;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -19,8 +17,9 @@ import java.util.UUID;
 /**
  * Lengths are in millimeters, not in SI units; the inch fields of the form are not sent.
  * The case capacity is a series of measurements in grains of water.
- * A batch is in progress as long as completedOn is empty. The steps hold one entry per {@link CaseStep};
- * a step is done if it has a date.
+ * The steps hold one entry per {@link CaseStep}; a step is done if it has a date. When the batch was begun and
+ * when it was completed are not typed in: it is begun on the day of its earliest step, and completed when
+ * {@code complete} is sent, see {@link ProcessedCaseController}.
  * Rules that span several fields (rifle if fired, die if sized, diameter if a mandrel was used, length if
  * completed) are checked in {@link ProcessedCaseController}.
  */
@@ -35,18 +34,14 @@ public class ProcessedCaseForm {
     @Positive(message = "Die Anzahl muss größer als 0 sein.")
     private Integer quantity;
 
-    @NotNull(message = "Bitte das Datum angeben.")
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate processedOn;
-
     @NotNull(message = "Bitte angeben, wie oft die Hülsen verschossen wurden.")
     @PositiveOrZero(message = "Die Schusszahl darf nicht negativ sein.")
     private Integer timesFired = 0;
 
     private UUID firedFrom;
 
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate completedOn;
+    // the button "Speichern und fertig melden": the batch is completed today
+    private boolean complete;
 
     // the cartridge batch whose fired cases make up this batch; only taken for a new batch
     private UUID sourceBatch;
