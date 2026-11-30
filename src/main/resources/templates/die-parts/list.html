@@ -32,8 +32,8 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                    <th scope="col" class="text-end">Durchmesser</th>
                     <th scope="col">Hersteller</th>
+                    <th scope="col" class="text-end">Durchmesser</th>
                     <th scope="col">Bezeichnung</th>
                     <th scope="col" th:if="${scopeAll}">Von</th>
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
@@ -41,8 +41,8 @@
                 </thead>
                 <tbody>
                 <tr th:each="part : ${page.items}">
-                    <td class="text-end text-nowrap" th:text="${part.diameter}">7.341 mm (0.289 in)</td>
                     <td th:text="${part.manufacturer}">Redding</td>
+                    <td class="text-end text-nowrap" th:text="${part.diameter}">.289 in (7.341 mm)</td>
                     <td th:text="${part.name}">Titannitrid</td>
                     <td th:if="${scopeAll}" th:text="${owners[part.id]}">name</td>
                     <td class="text-end">

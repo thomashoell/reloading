@@ -299,14 +299,14 @@ class DiePagesTest {
                 .andExpect(content().string(containsString("bereits angelegt")));
 
         mvc.perform(get("/die-parts").with(user("part-user")))
-                .andExpect(content().string(containsString("7.341 mm (0.289 in)")))
+                .andExpect(content().string(containsString(".289 in (7.341 mm)")))
                 .andExpect(content().string(containsString("Titannitrid")))
                 .andExpect(content().string(not(containsString("6.668 mm"))));
         mvc.perform(get("/die-parts").param("kind", "MANDREL").with(user("part-user")))
                 .andExpect(content().string(containsString("6.668 mm")));
         // offered with the case batch
         mvc.perform(get("/processed-cases/new").with(user("part-user")))
-                .andExpect(content().string(containsString("Redding 7.341 mm (0.289 in), Titannitrid")))
+                .andExpect(content().string(containsString("Redding .289 in (7.341 mm), Titannitrid")))
                 .andExpect(content().string(containsString(">6.668 mm (0.2625 in)<")));
         assertThat(parts.findByOwnerAndKind(owner, de.tho.reloading.utility.DiePartKind.BUSHING)).singleElement()
                 .satisfies(part -> assertThat(part.getDiameter()).isEqualByComparingTo("0.0073406"));

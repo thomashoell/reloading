@@ -74,6 +74,8 @@ class UnitsTest {
     @Test
     void shouldFormatLengthInMillimetersAndInches() {
         assertThat(LengthUnit.formatMillimetersAndInches(new BigDecimal("0.66"))).isEqualTo("660 mm (25.98 in)");
+        assertThat(LengthUnit.formatInchesAndMillimeters(new BigDecimal("0.0073406"), 3)).isEqualTo(".289 in (7.341 mm)");
+        assertThat(LengthUnit.formatInchesAndMillimeters(new BigDecimal("0.00762"), 3)).isEqualTo(".300 in (7.62 mm)");
         assertThat(LengthUnit.formatMillimetersAndInches(new BigDecimal("0.2032"))).isEqualTo("203.2 mm (8 in)");
         assertThat(LengthUnit.formatMillimetersAndInches(new BigDecimal("0.6604"))).isEqualTo("660.4 mm (26 in)");
         assertThat(LengthUnit.formatMillimetersAndInches(null)).isEmpty();

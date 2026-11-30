@@ -19,6 +19,16 @@
                 Damit sind schon Hülsen bearbeitet. Art und Durchmesser bleiben deshalb, wie sie sind; Hersteller und
                 Bezeichnung lassen sich ändern.
             </div>
+            <div class="mb-3">
+                <label for="manufacturer" class="form-label">Hersteller <span class="lb-optional">„-- ohne --“, wenn unbekannt</span></label>
+                <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
+                        th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'" aria-describedby="manufacturer-help">
+                    <option value="">-- ohne --</option>
+                    <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
+                <div class="form-text" id="manufacturer-help">Passt zu den Matrizen dieses Herstellers.</div>
+            </div>
             <fieldset th:disabled="${locked}">
             <div class="mb-3">
                 <span class="form-label d-block">Art</span>
@@ -27,7 +37,7 @@
                     <label class="form-check-label" th:for="${#ids.prev('kind')}" th:text="${item.label}">Bushing</label>
                 </div>
             </div>
-            <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${user.lengthUnit.symbol}">
+            <div class="mb-3" data-length-field data-mm-decimals="4" th:attr="data-unit=${form.kind != null and form.kind.inInches} ? 'in' : ${user.lengthUnit.symbol}">
                 <label for="diameter" class="form-label">Durchmesser</label>
                 <div class="input-group has-validation">
                     <input type="number" step="any" min="0" inputmode="decimal" id="diameter" class="form-control"
@@ -39,16 +49,6 @@
                 <div class="form-text" id="diameter-help"><span class="lb-length-other" data-length-other></span> Ein Klick auf die Einheit schaltet zwischen Millimetern und Zoll um, Bushings stehen meist in Zoll (z. B. .289).</div>
             </div>
             </fieldset>
-            <div class="mb-3">
-                <label for="manufacturer" class="form-label">Hersteller <span class="lb-optional">„-- ohne --“, wenn unbekannt</span></label>
-                <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
-                        th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'" aria-describedby="manufacturer-help">
-                    <option value="">-- ohne --</option>
-                    <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
-                </select>
-                <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>
-                <div class="form-text" id="manufacturer-help">Passt zu den Matrizen dieses Herstellers.</div>
-            </div>
             <div class="mb-3">
                 <label for="name" class="form-label">Bezeichnung <span class="lb-optional">optional</span></label>
                 <input type="text" id="name" class="form-control" th:field="*{name}" autocomplete="off">
