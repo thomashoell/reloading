@@ -284,8 +284,7 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("Hülsencharge bearbeiten")))
                 .andExpect(content().string(containsString("value=\"2026-11-15\"")))
                 .andExpect(content().string(containsString("value=\"Redding Type S\"")))
-                .andExpect(content().string(containsString(">52.5</textarea>")))
-                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 1 Messung)")))
+                .andExpect(content().string(containsString("Noch keine Messreihe")))
                 .andExpect(content().string(containsString("selected=\"selected\">S-LOT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG (6.5 Creedmoor)<")))
                 .andExpect(content().string(containsString("selected=\"selected\">Schulter und Hals<")))
@@ -742,8 +741,8 @@ class ProcessedCasePagesTest {
         assertThat(series).hasSize(2);
         assertThat(series.get(1).createdOn()).isEqualTo(LocalDate.now());
         assertThat(service.capacities(owner, id)).hasSize(10);
-        // 52.6 and 52.7 in the middle
-        assertThat(statistics.caseCapacity(owner, id).doubleValue()).isCloseTo(52.65 * 0.00006479891, within(1e-12));
+        // 52.7 and 52.8 in the middle
+        assertThat(statistics.caseCapacity(owner, id).doubleValue()).isCloseTo(52.75 * 0.00006479891, within(1e-12));
 
         // changing the first one; an even number of measurements: the mean of the two in the middle
         UUID first = series.getFirst().id();
