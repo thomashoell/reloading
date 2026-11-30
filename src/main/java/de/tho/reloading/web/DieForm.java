@@ -17,7 +17,7 @@ public class DieForm {
     @NotNull(message = "Bitte die Art wählen.")
     private DieKind kind;
 
-    @NotNull(message = "Bitte einen Hersteller wählen.")
+    // null if unknown ("-- ohne --")
     private UUID manufacturer;
 
     @NotBlank(message = "Bitte die Bezeichnung angeben.")

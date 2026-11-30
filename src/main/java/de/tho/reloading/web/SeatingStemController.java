@@ -71,7 +71,8 @@ public class SeatingStemController {
         List<SeatingStem> stems = all ? repository.findAll() : repository.findByOwner(user.getId());
         access.describe(model, all, stems, SeatingStem::getId, SeatingStem::getOwner);
         List<SeatingStemRow> rows = stems.stream()
-                .map(stem -> new SeatingStemRow(stem.getId(), manufacturers.get(stem.getManufacturer()), stem.getCode(),
+                .map(stem -> new SeatingStemRow(stem.getId(),
+                        stem.getManufacturer() == null ? "" : manufacturers.get(stem.getManufacturer()), stem.getCode(),
                         stem.getBullets().stream().map(bullet -> bullets.get(bullet.bullet())).filter(Objects::nonNull)
                                 .sorted(String.CASE_INSENSITIVE_ORDER).toList()))
                 .sorted(Comparator.comparing(SeatingStemRow::manufacturer, String.CASE_INSENSITIVE_ORDER)

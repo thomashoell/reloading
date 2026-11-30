@@ -1,0 +1,28 @@
+# makers of reloading dies, seating stems and mandrels. Some of them also make bullets or rifles and may be there
+# already, hence ON CONFLICT.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1113-seed-die-manufacturers
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO manufacturer (name) VALUES
+                ('21st Century Shooting'),
+                ('Area 419'),
+                ('CH4D'),
+                ('Dillon Precision'),
+                ('Forster'),
+                ('Harrell''s Precision'),
+                ('Hornady'),
+                ('K&M Precision'),
+                ('L.E. Wilson'),
+                ('Lee Precision'),
+                ('Lyman'),
+                ('RCBS'),
+                ('Redding'),
+                ('Sinclair'),
+                ('Triebel'),
+                ('Whidden Gunworks')
+              ON CONFLICT (name) DO NOTHING;

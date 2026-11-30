@@ -86,7 +86,8 @@ public class UserDataLookup {
     }
 
     private static String name(Die die, Map<UUID, String> manufacturers, Map<UUID, String> calibers) {
-        String name = manufacturers.get(die.getManufacturer()) + " " + die.getModel()
+        // the maker may be unknown
+        String name = (die.getManufacturer() == null ? "" : manufacturers.get(die.getManufacturer()) + " ") + die.getModel()
                 + (die.getCaliber() == null ? "" : ", " + calibers.get(die.getCaliber()));
         if (die.getKind() == DieKind.SIZING) {
             name += " (" + die.getCalibration().getLabel() + (die.isBushing() ? ", Bushing)" : ")");

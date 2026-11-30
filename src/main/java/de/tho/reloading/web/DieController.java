@@ -72,7 +72,7 @@ public class DieController {
         List<DieRow> rows = dies.stream()
                 // in the order of the work: sizing, expanding, seating, crimping
                 .sorted(Comparator.comparing(Die::getKind))
-                .map(die -> new DieRow(die.getId(), die.getKind().getLabel(), manufacturers.get(die.getManufacturer()),
+                .map(die -> new DieRow(die.getId(), die.getKind().getLabel(), die.getManufacturer() == null ? "" : manufacturers.get(die.getManufacturer()),
                         die.getModel(), die.getCaliber() == null ? "" : calibers.get(die.getCaliber()),
                         die.getKind() == DieKind.SIZING
                                 ? die.getCalibration().getLabel() + (die.isBushing() ? ", Bushing" : "")

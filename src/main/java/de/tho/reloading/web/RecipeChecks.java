@@ -279,7 +279,8 @@ public class RecipeChecks {
         stemRepository.findByOwner(user.getId()).stream()
                 .map(stem -> {
                     boolean fits = stem.getBullets().stream().anyMatch(bullet -> bullet.bullet().equals(recipe.getBullet()));
-                    return Map.entry(stem.getId(), (fits ? "0" : "1") + manufacturers.get(stem.getManufacturer()) + " "
+                    return Map.entry(stem.getId(), (fits ? "0" : "1")
+                            + (stem.getManufacturer() == null ? "" : manufacturers.get(stem.getManufacturer()) + " ")
                             + stem.getCode() + (fits ? " – für dieses Geschoss" : ""));
                 })
                 .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))

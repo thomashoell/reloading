@@ -103,27 +103,28 @@ class MasterDataPagesTest {
 
     @Test
     void shouldPageManufacturersTwentyAtATime() throws Exception {
-        // 50 manufacturers: 20 + 20 + 10
+        // 65 manufacturers, the makers of dies among them: 20 + 20 + 20 + 5
         mvc.perform(get("/manufacturers").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Accuracy International<")))
+                .andExpect(content().string(containsString(">Forster<")))
                 .andExpect(content().string(not(containsString(">Lapua<"))))
-                .andExpect(content().string(containsString("Einträge 1–20 von 50")))
+                .andExpect(content().string(containsString("Einträge 1–20 von 65")))
                 .andExpect(content().string(containsString("href=\"/manufacturers?page=2\"")))
-                .andExpect(content().string(containsString("href=\"/manufacturers?page=3\"")));
+                .andExpect(content().string(containsString("href=\"/manufacturers?page=4\"")));
 
-        mvc.perform(get("/manufacturers").param("page", "3").with(user(USER)))
+        mvc.perform(get("/manufacturers").param("page", "4").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Winchester<")))
                 .andExpect(content().string(not(containsString(">Accuracy International<"))))
-                .andExpect(content().string(containsString("Einträge 41–50 von 50")));
+                .andExpect(content().string(containsString("Einträge 61–65 von 65")));
 
         // a page beyond the end shows the last one
         mvc.perform(get("/manufacturers").param("page", "99").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Winchester<")));
 
-        mvc.perform(get("/manufacturers").param("size", "50").with(user(USER)))
+        mvc.perform(get("/manufacturers").param("size", "100").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Accuracy International<")))
                 .andExpect(content().string(containsString(">Winchester<")))

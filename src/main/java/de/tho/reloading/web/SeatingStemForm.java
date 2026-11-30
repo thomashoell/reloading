@@ -1,7 +1,6 @@
 package de.tho.reloading.web;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -14,7 +13,7 @@ import java.util.UUID;
 @Setter
 public class SeatingStemForm {
 
-    @NotNull(message = "Bitte einen Hersteller wählen.")
+    // null if unknown ("-- ohne --")
     private UUID manufacturer;
 
     @NotBlank(message = "Bitte den Code des Stempels angeben.")
