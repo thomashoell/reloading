@@ -34,6 +34,8 @@ import java.util.stream.Collectors;
  */
 public abstract class AbstractLotController<L> {
 
+    static final String LOCKED = "Aus diesem Los ist schon etwas gemacht, es bleibt, wie es ist.";
+
     protected final MasterDataLookup lookup;
     private final CurrentUser currentUser;
     private final Access access;
@@ -87,6 +89,12 @@ public abstract class AbstractLotController<L> {
     protected abstract String lotNumberOf(L lot);
 
     protected abstract void apply(L lot, UUID owner, UUID product, String lotNumber);
+
+    /**
+     * Whether something was made of the lot already (a case batch of a casing lot, a cartridge batch of the
+     * others). Such a lot stays as it is, so that what was made of it can be traced back.
+     */
+    protected abstract boolean inUse(L lot);
 
     /** What the lot is called in lists and messages. */
     protected String labelOf(L lot) {
@@ -195,6 +203,9 @@ public abstract class AbstractLotController<L> {
     /** @param user the owner of the lot: who creates it, or who an existing one belongs to */
     private String save(L lot, UUID id, AppUser user, LotForm form, BindingResult result, Model model,
                         RedirectAttributes redirect) {
+        if (id != null && inUse(lot)) {
+            result.reject("inUse", LOCKED);
+        }
         if (form.getProduct() != null
                 && products(user).stream().noneMatch(option -> option.id().equals(form.getProduct()))) {
             result.rejectValue("product", "unknown", "Bitte ein Produkt aus der Liste wählen.");
@@ -224,6 +235,7 @@ public abstract class AbstractLotController<L> {
                 : products(user).stream().filter(option -> option.id().equals(form.getProduct())).toList();
         model.addAttribute("form", form);
         model.addAttribute("productChoice", chosen);
+        model.addAttribute("locked", id != null && inUse(find(id, user)));
         model.addAttribute("searchPath", "/search/" + searchKind().path());
         model.addAttribute("lotNumberOptional", lotNumberOptional());
         model.addAttribute("factoryAmmunitionPossible", factoryAmmunitionPossible());

@@ -6,6 +6,7 @@ import de.tho.reloading.entity.PrimerLot;
 import de.tho.reloading.repository.PrimerLotRepository;
 import de.tho.reloading.repository.PrimerRepository;
 import de.tho.reloading.user.CurrentUser;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -22,9 +23,13 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     private final PrimerLotRepository repository;
     private final PrimerRepository products;
 
-    public PrimerLotController(PrimerLotRepository repository, PrimerRepository products, MasterDataLookup lookup,
+    private final CartridgeBatchRepository cartridgeBatches;
+
+    public PrimerLotController(PrimerLotRepository repository, PrimerRepository products,
+                             CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
                              CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
+        this.cartridgeBatches = cartridgeBatches;
         this.repository = repository;
         this.products = products;
     }
@@ -47,6 +52,11 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     @Override
     protected String productLabel() {
         return "Zündhütchen";
+    }
+
+    @Override
+    protected boolean inUse(PrimerLot lot) {
+        return cartridgeBatches.countByOwnerAndPrimerLot(lot.getOwner(), lot.getId()) > 0;
     }
 
     @Override

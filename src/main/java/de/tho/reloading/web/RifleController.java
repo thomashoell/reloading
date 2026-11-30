@@ -2,7 +2,10 @@ package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Rifle;
+import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
+import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.LengthUnit;
 import jakarta.validation.Valid;
@@ -39,11 +42,19 @@ public class RifleController {
     private static final String PATH = "/rifles";
 
     private final RifleRepository repository;
+    private final CartridgeBatchRepository cartridgeBatches;
+    private final VelocitySeriesRepository velocitySeries;
+    private final ProcessedCaseRepository processedCases;
     private final MasterDataLookup lookup;
     private final CurrentUser currentUser;
     private final Access access;
 
-    public RifleController(RifleRepository repository, MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+    public RifleController(RifleRepository repository, CartridgeBatchRepository cartridgeBatches,
+                           VelocitySeriesRepository velocitySeries, ProcessedCaseRepository processedCases,
+                           MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+        this.cartridgeBatches = cartridgeBatches;
+        this.velocitySeries = velocitySeries;
+        this.processedCases = processedCases;
         this.repository = repository;
         this.lookup = lookup;
         this.currentUser = currentUser;
@@ -127,15 +138,19 @@ public class RifleController {
 
     private String save(Rifle rifle, UUID id, UUID owner, RifleForm form, BindingResult result, Model model,
                         RedirectAttributes redirect) {
+        // a rifle that was used keeps what shapes the results: caliber, barrel and twist; whatever the request says
+        boolean fixed = id != null && used(rifle);
         if (!result.hasErrors()) {
             // never from the request: who creates the rifle, or who it belongs to already
             rifle.setOwner(owner);
             rifle.setName(form.getName().strip());
             rifle.setManufacturer(form.getManufacturer());
             rifle.setModel(form.getModel() == null || form.getModel().isBlank() ? null : form.getModel().strip());
-            rifle.setCaliber(form.getCaliber());
-            rifle.setBarrelLength(LengthUnit.MILLIMETER.toSi(form.getBarrelLength()));
-            rifle.setLengthOfTwist(LengthUnit.MILLIMETER.toSi(form.getLengthOfTwist()));
+            if (!fixed) {
+                rifle.setCaliber(form.getCaliber());
+                rifle.setBarrelLength(LengthUnit.MILLIMETER.toSi(form.getBarrelLength()));
+                rifle.setLengthOfTwist(LengthUnit.MILLIMETER.toSi(form.getLengthOfTwist()));
+            }
             rifle.setWeight(form.getWeight());
             try {
                 repository.save(rifle);
@@ -148,9 +163,18 @@ public class RifleController {
         return form(form, id, model);
     }
 
+    /** Whether cartridges were loaded for the rifle, velocities measured with it or cases fired from it. */
+    private boolean used(Rifle rifle) {
+        return cartridgeBatches.countByOwnerAndRifle(rifle.getOwner(), rifle.getId()) > 0
+                || velocitySeries.countByOwnerAndRifle(rifle.getOwner(), rifle.getId()) > 0
+                || processedCases.countByOwnerAndFiredFrom(rifle.getOwner(), rifle.getId()) > 0;
+    }
+
     /** @param id null for a new rifle */
     private String form(RifleForm form, UUID id, Model model) {
         model.addAttribute("form", form);
+        model.addAttribute("measuresLocked", id != null
+                && repository.findById(id).map(this::used).orElse(false));
         model.addAttribute("manufacturers", lookup.manufacturers());
         // only the chosen caliber; the others are searched (search-select.js)
         model.addAttribute("caliberChoice", form.getCaliber() == null ? List.of()

@@ -222,6 +222,11 @@ public class CartridgeBatchController {
                     + "Lösche zuerst die Messreihen.");
             return "redirect:" + PATH + "/" + id + "/edit";
         }
+        if (processedCaseRepository.countByOwnerAndSourceBatch(user.getId(), batch.getId()) > 0) {
+            redirect.addFlashAttribute("error", "Die Hülsen der Patronencharge sind schon gesammelt, sie kann nicht "
+                    + "gelöscht werden.");
+            return "redirect:" + PATH + "/" + id + "/edit";
+        }
         repository.delete(batch);
         redirect.addFlashAttribute("success", "Die Patronencharge wurde gelöscht.");
         return "redirect:" + PATH;
@@ -229,6 +234,10 @@ public class CartridgeBatchController {
 
     private String save(CartridgeBatch batch, UUID id, Load recipe, AppUser user, CartridgeBatchForm form,
                         BindingResult result, Model model, RedirectAttributes redirect) {
+        if (id != null && used(batch)) {
+            result.reject("used", "Zu dieser Patronencharge gibt es Messreihen oder gesammelte Hülsen. Damit sich das "
+                    + "zurückverfolgen lässt, bleibt sie, wie sie ist.");
+        }
         validate(form, batch, recipe, user, result);
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
@@ -328,6 +337,12 @@ public class CartridgeBatchController {
     }
 
     /** @param id null for a new batch */
+    /** Whether velocities were measured with the cartridges of the batch or its fired cases were collected. */
+    private boolean used(CartridgeBatch batch) {
+        return velocitySeriesRepository.countByOwnerAndCartridgeBatch(batch.getOwner(), batch.getId()) > 0
+                || processedCaseRepository.countByOwnerAndSourceBatch(batch.getOwner(), batch.getId()) > 0;
+    }
+
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
         UUID owner = user.getId();
         Map<UUID, String> rifles = userData.rifles(user);
@@ -348,6 +363,7 @@ public class CartridgeBatchController {
                 });
 
         model.addAttribute("form", form);
+        model.addAttribute("locked", id != null && used(find(id, user)));
         model.addAttribute("loadName", userData.loads(user, List.of(recipe)).get(recipe.getId()));
         model.addAttribute("caseBatches", caseBatches);
         model.addAttribute("bulletLots", lots(bulletLotRepository.findByOwnerAndBullet(owner, recipe.getBullet()),

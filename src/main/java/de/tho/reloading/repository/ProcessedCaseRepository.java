@@ -49,4 +49,11 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
     List<ProcessedCase> findByOwnerAndCasingLot(UUID owner, UUID casingLot);
 
     List<ProcessedCase> findByOwnerAndFiredFrom(UUID owner, UUID firedFrom);
+
+    long countByOwnerAndCasingLot(UUID owner, UUID casingLot);
+
+    /** Case batches made of the fired cases of this cartridge batch. */
+    long countByOwnerAndSourceBatch(UUID owner, UUID sourceBatch);
+
+    long countByOwnerAndFiredFrom(UUID owner, UUID firedFrom);
 }

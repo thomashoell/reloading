@@ -6,6 +6,7 @@ import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.repository.PowderLotRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.user.CurrentUser;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -22,9 +23,13 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     private final PowderLotRepository repository;
     private final PowderRepository products;
 
-    public PowderLotController(PowderLotRepository repository, PowderRepository products, MasterDataLookup lookup,
+    private final CartridgeBatchRepository cartridgeBatches;
+
+    public PowderLotController(PowderLotRepository repository, PowderRepository products,
+                             CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
                              CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
+        this.cartridgeBatches = cartridgeBatches;
         this.repository = repository;
         this.products = products;
     }
@@ -47,6 +52,11 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     @Override
     protected String productLabel() {
         return "Pulver";
+    }
+
+    @Override
+    protected boolean inUse(PowderLot lot) {
+        return cartridgeBatches.countByOwnerAndPowderLot(lot.getOwner(), lot.getId()) > 0;
     }
 
     @Override

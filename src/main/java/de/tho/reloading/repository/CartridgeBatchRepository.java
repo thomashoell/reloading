@@ -2,6 +2,8 @@ package de.tho.reloading.repository;
 
 import de.tho.reloading.entity.CartridgeBatch;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jdbc.repository.query.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -23,6 +25,22 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
     long count();
 
     long countByOwnerAndLoad(UUID owner, UUID load);
+
+    /** Cartridge batches loaded into cases of this casing lot. */
+    @Query("""
+            SELECT count(*) FROM cartridge_batch
+              JOIN processed_case ON processed_case.id = cartridge_batch.processed_case
+             WHERE cartridge_batch.owner = :owner AND processed_case.casing_lot = :casingLot
+            """)
+    long countByOwnerAndCasingLot(@Param("owner") UUID owner, @Param("casingLot") UUID casingLot);
+
+    long countByOwnerAndBulletLot(UUID owner, UUID bulletLot);
+
+    long countByOwnerAndPowderLot(UUID owner, UUID powderLot);
+
+    long countByOwnerAndPrimerLot(UUID owner, UUID primerLot);
+
+    long countByOwnerAndRifle(UUID owner, UUID rifle);
 
     /** The batch with this short code, see ShortCode. */
     Optional<CartridgeBatch> findByCode(String code);

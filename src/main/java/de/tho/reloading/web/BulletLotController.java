@@ -11,6 +11,7 @@ import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.NumberSeries;
 import de.tho.reloading.utility.WeightUnit;
+import de.tho.reloading.repository.CartridgeBatchRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -51,10 +52,14 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     private final StatisticsRepository statistics;
     private final Access access;
 
+    private final CartridgeBatchRepository cartridgeBatches;
+
     public BulletLotController(BulletLotRepository repository, BulletRepository products,
                                BulletMeasurementService measurements, StatisticsRepository statistics,
-                               MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+                               CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
+                               CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
+        this.cartridgeBatches = cartridgeBatches;
         this.repository = repository;
         this.products = products;
         this.measurements = measurements;
@@ -208,6 +213,11 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     @Override
     protected String productLabel() {
         return "Geschoss";
+    }
+
+    @Override
+    protected boolean inUse(BulletLot lot) {
+        return cartridgeBatches.countByOwnerAndBulletLot(lot.getOwner(), lot.getId()) > 0;
     }
 
     @Override
