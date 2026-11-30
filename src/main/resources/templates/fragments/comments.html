@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- comments on a load, cartridge batch or velocity series; needs comments and commentAction, see Comments -->
+<section th:fragment="thread" class="lb-card lb-formcard mt-4" id="comments" aria-labelledby="comments-title">
+    <h2 class="lb-eyebrow d-block mb-3" id="comments-title">Kommentare</h2>
+    <p class="lb-lead mb-3" th:if="${comments.isEmpty()}">Noch keine.</p>
+    <ol class="lb-comments list-unstyled mb-3" th:unless="${comments.isEmpty()}">
+        <li class="lb-comment" th:each="comment : ${comments}">
+            <div class="small text-body-secondary mb-1">
+                <strong th:text="${comment.author}">thomas</strong> ·
+                <time th:datetime="${comment.timestamp}" th:text="${comment.when}">30.11.2026 14:05</time>
+                <form class="d-inline" method="post" th:if="${comment.deletable}"
+                      th:action="@{/comments/{id}/delete(id=${comment.id})}">
+                    <button type="submit" class="btn btn-link btn-sm p-0 ms-2 align-baseline">zurücknehmen</button>
+                </form>
+            </div>
+            <p class="lb-comment-text mb-0" th:text="${comment.text}">Leiter, Stufe 3</p>
+        </li>
+    </ol>
+    <form method="post" th:if="${canEdit}" th:action="@{${commentAction}}">
+        <div class="alert alert-danger" role="alert" th:if="${commentError}" th:text="${commentError}">Fehler</div>
+        <label for="comment-text" class="form-label">Neuer Kommentar</label>
+        <textarea id="comment-text" name="text" class="form-control" rows="3" maxlength="4000"
+                  aria-describedby="comment-help" th:text="${commentText}"></textarea>
+        <div class="form-text" id="comment-help">
+            Kommentare bleiben stehen, auch an Daten, die sich nicht mehr ändern lassen. Einen eigenen kannst du in
+            den ersten 15 Minuten zurücknehmen.
+        </div>
+        <button type="submit" class="btn btn-outline-primary mt-2">Kommentieren</button>
+    </form>
+</section>
+</body>
+</html>

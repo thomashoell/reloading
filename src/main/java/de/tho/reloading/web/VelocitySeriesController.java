@@ -6,6 +6,7 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.VelocitySeries;
 import de.tho.reloading.garmin.GarminXeroCsv;
 import de.tho.reloading.garmin.GarminXeroFormatException;
+import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.RifleRepository;
@@ -93,12 +94,14 @@ public class VelocitySeriesController {
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
     private final Access access;
+    private final Comments comments;
 
     public VelocitySeriesController(VelocitySeriesRepository repository, VelocitySeriesService service,
                                     StatisticsRepository statistics,
                                     LoadRepository loadRepository, CartridgeBatchRepository batchRepository,
                                     RifleRepository rifleRepository, UserDataLookup userData,
-                                    CurrentUser currentUser, Access access) {
+                                    CurrentUser currentUser, Access access,
+                                    Comments comments) {
         this.repository = repository;
         this.service = service;
         this.statistics = statistics;
@@ -108,6 +111,7 @@ public class VelocitySeriesController {
         this.userData = userData;
         this.currentUser = currentUser;
         this.access = access;
+        this.comments = comments;
     }
 
     /** @param load optional: only the series of this load; one of another user is ignored */
@@ -221,7 +225,6 @@ public class VelocitySeriesController {
         form.setVelocities(NumberSeries.format(service.velocities(user.getId(), id)));
         form.setTemperature(series.getTemperature() == null
                 ? null : tidy(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN)));
-        form.setNotes(series.getNotes());
         return form(form, id, user, model);
     }
 
@@ -278,7 +281,6 @@ public class VelocitySeriesController {
             series.setMeasuredOn(form.getMeasuredOn());
             series.setTemperature(form.getTemperature() == null
                     ? null : form.getTemperature().add(ZERO_CELSIUS_IN_KELVIN));
-            series.setNotes(form.getNotes() == null || form.getNotes().isBlank() ? null : form.getNotes().strip());
             try {
                 service.save(series, velocities);
                 redirect.addFlashAttribute("success",
@@ -374,6 +376,9 @@ public class VelocitySeriesController {
         model.addAttribute("summary", summary(form.getVelocities()));
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        if (id != null) {
+            comments.describe(model, CommentThread.Target.VELOCITY_SERIES, id, user);
+        }
         return "velocity-series/form";
     }
 

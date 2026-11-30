@@ -896,3 +896,15 @@ fieldset > legend.form-label {
     white-space: normal;
     cursor: pointer;
 }
+
+/* comments under a load, cartridge batch or velocity series (fragments/comments.html) */
+.lb-comment + .lb-comment {
+    border-top: 1px solid var(--lb-line);
+    padding-top: .75rem;
+    margin-top: .75rem;
+}
+
+.lb-comment-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

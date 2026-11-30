@@ -2,7 +2,6 @@ package de.tho.reloading.web;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -39,7 +38,4 @@ public class CartridgeBatchForm {
     private LocalDate loadedOn;
 
     private UUID rifle;
-
-    @Size(max = 2000, message = "Die Notiz darf höchstens 2000 Zeichen lang sein.")
-    private String notes;
 }

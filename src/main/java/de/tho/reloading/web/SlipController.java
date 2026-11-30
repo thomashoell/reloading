@@ -9,6 +9,7 @@ import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
@@ -72,6 +73,7 @@ public class SlipController {
     private final PowderLotRepository powderLotRepository;
     private final PrimerLotRepository primerLotRepository;
     private final CasingRepository casingRepository;
+    private final CommentThread commentThread;
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
@@ -85,9 +87,10 @@ public class SlipController {
                           LoadRepository loadRepository,
                           CasingLotRepository casingLotRepository, BulletLotRepository bulletLotRepository,
                           PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
-                          CasingRepository casingRepository, BulletRepository bulletRepository,
+                          CasingRepository casingRepository, CommentThread commentThread, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
                           MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access) {
+        this.commentThread = commentThread;
         this.processedCaseRepository = processedCaseRepository;
         this.processedCaseService = processedCaseService;
         this.statistics = statistics;
@@ -205,7 +208,9 @@ public class SlipController {
                         + ShortCode.Kind.CASES.format(cases.getCode())));
 
         List<Line> notes = List.of(
-                Line.of("Notiz", batch.getNotes()),
+                // what was said when it was loaded: the first comment
+                Line.of("Notiz", commentThread.of(CommentThread.Target.CARTRIDGE_BATCH, batch.getId()).stream()
+                        .findFirst().map(CommentThread.Entry::text).orElse(null)),
                 Line.of("Verschossen am", null));
 
         model.addAttribute("slip", new Slip("Patronencharge", ShortCode.Kind.CARTRIDGES.format(batch.getCode()),

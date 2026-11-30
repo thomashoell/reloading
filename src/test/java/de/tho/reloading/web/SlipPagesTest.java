@@ -1,9 +1,11 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.CartridgeBatch;
+import de.tho.reloading.entity.Comment;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.CommentRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.service.ProcessedCaseService;
 import de.tho.reloading.utility.Calibration;
@@ -22,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,6 +69,9 @@ class SlipPagesTest {
 
     @Autowired
     private CartridgeBatchRepository cartridgeBatchRepository;
+
+    @Autowired
+    private CommentRepository commentRepository;
 
     @Autowired
     private ProcessedCaseService processedCaseService;
@@ -229,8 +235,15 @@ class SlipPagesTest {
     void shouldPrintWhatIsInTheCartridgesOnTheLabel() throws Exception {
         Bench.Setup setup = bench.setup("label-user");
         CartridgeBatch batch = bench.batch(setup, bench.load(setup, "42.5"), LocalDate.of(2026, 11, 1));
-        batch.setNotes("Leiter, Stufe 3");
-        cartridgeBatchRepository.save(batch);
+        // the first comment is the note of the label
+        for (String text : List.of("Leiter, Stufe 3", "später: 300 m enger")) {
+            Comment comment = new Comment();
+            comment.setAuthor(setup.owner());
+            comment.setCreatedAt(Instant.now());
+            comment.setText(text);
+            comment.setCartridgeBatch(batch.getId());
+            commentRepository.save(comment);
+        }
         String code = "P-" + cartridges(setup, batch).getCode();
 
         String page = mvc.perform(get("/cartridge-batches/" + batch.getId() + "/label").with(user("label-user")))

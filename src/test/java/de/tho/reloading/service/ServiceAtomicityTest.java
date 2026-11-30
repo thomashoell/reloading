@@ -91,13 +91,13 @@ class ServiceAtomicityTest {
         VelocitySeries saved = velocitySeriesService.save(series(setup, load), values("850", "852"));
 
         VelocitySeries changed = velocitySeriesRepository.findByIdAndOwner(saved.getId(), setup.owner()).orElseThrow();
-        changed.setNotes("changed");
+        changed.setTemperature(new java.math.BigDecimal("300"));
         assertThatThrownBy(() -> velocitySeriesService.save(changed, values("900", "0")))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        // not the new comment, not the new figures, and the old shots are still there
+        // not the new temperature, not the new figures, and the old shots are still there
         VelocitySeries after = velocitySeriesRepository.findByIdAndOwner(saved.getId(), setup.owner()).orElseThrow();
-        assertThat(after.getNotes()).isNull();
+        assertThat(after.getTemperature()).isEqualTo(saved.getTemperature());
         assertThat(statistics.ofSeries(setup.owner(), saved.getId()).count()).isEqualTo(2);
         assertThat(statistics.ofSeries(setup.owner(), saved.getId()).mean()).isEqualByComparingTo("851");
         assertThat(velocitySeriesService.velocities(setup.owner(), saved.getId()))
