@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  the products of a recipe (load or ladder), inside a form whose th:object has caliber, casing, bullet, powder and
+  primer; needs the model of RecipeChecks.describeProducts and static/js/search-select.js and load-caliber.js
+-->
+<th:block th:fragment="products">
+            <div class="mb-3">
+                <label for="caliber" class="form-label">Kaliber</label>
+                <select id="caliber" class="form-select" th:field="*{caliber}"
+                        th:classappend="${#fields.hasErrors('caliber')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('caliber')} ? 'caliber-error' : 'caliber-help'"
+                        data-search="/search/calibers">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${caliberChoice}" th:value="${option.id}" th:text="${option.fullName()}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="caliber-error" th:if="${#fields.hasErrors('caliber')}" th:errors="*{caliber}">Fehler</div>
+                <div class="form-text" id="caliber-help">Zuerst das Kaliber: Hülsen und Geschosse darunter zeigen dann nur, was dazu passt. In allen Feldern tippen, um zu suchen.</div>
+            </div>
+            <div class="mb-3">
+                <label for="casing" class="form-label">Hülse</label>
+                <select id="casing" class="form-select" th:field="*{casing}"
+                        th:classappend="${#fields.hasErrors('casing')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('casing')} ? 'casing-error'"
+                        data-search="/search/casings" data-search-filter="caliber">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${casingChoice}" th:value="${option.id}" th:text="${option.fullName()}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="casing-error" th:if="${#fields.hasErrors('casing')}" th:errors="*{casing}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="bullet" class="form-label">Geschoss</label>
+                <select id="bullet" class="form-select" th:field="*{bullet}"
+                        th:classappend="${#fields.hasErrors('bullet')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('bullet')} ? 'bullet-error'"
+                        data-search="/search/bullets" data-search-filter="caliber">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${bulletChoice}" th:value="${option.id}" th:text="${option.fullName()}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="bullet-error" th:if="${#fields.hasErrors('bullet')}" th:errors="*{bullet}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="powder" class="form-label">Pulver</label>
+                <select id="powder" class="form-select" th:field="*{powder}"
+                        th:classappend="${#fields.hasErrors('powder')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('powder')} ? 'powder-error'"
+                        data-search="/search/powders">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${powderChoice}" th:value="${option.id}" th:text="${option.fullName()}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="powder-error" th:if="${#fields.hasErrors('powder')}" th:errors="*{powder}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="primer" class="form-label">Zündhütchen</label>
+                <select id="primer" class="form-select" th:field="*{primer}"
+                        th:classappend="${#fields.hasErrors('primer')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('primer')} ? 'primer-error'"
+                        data-search="/search/primers">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${primerChoice}" th:value="${option.id}" th:text="${option.fullName()}">Eintrag</option>
+                </select>
+                <div class="invalid-feedback" id="primer-error" th:if="${#fields.hasErrors('primer')}" th:errors="*{primer}">Fehler</div>
+            </div>
+</th:block>
+</body>
+</html>

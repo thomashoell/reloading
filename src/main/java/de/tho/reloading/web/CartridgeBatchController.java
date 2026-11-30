@@ -3,22 +3,18 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.CartridgeBatch;
-import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.PowderLot;
 import de.tho.reloading.entity.PrimerLot;
-import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
-import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderLotRepository;
 import de.tho.reloading.repository.PrimerLotRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.user.CurrentUser;
-import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.utility.ShortCode;
 import jakarta.validation.Valid;
@@ -41,13 +37,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -77,7 +70,7 @@ public class CartridgeBatchController {
     private final CartridgeBatchRepository repository;
     private final LoadRepository loadRepository;
     private final ProcessedCaseRepository processedCaseRepository;
-    private final CasingLotRepository casingLotRepository;
+    private final RecipeChecks checks;
     private final BulletLotRepository bulletLotRepository;
     private final PowderLotRepository powderLotRepository;
     private final PrimerLotRepository primerLotRepository;
@@ -90,7 +83,7 @@ public class CartridgeBatchController {
 
     public CartridgeBatchController(CartridgeBatchRepository repository, LoadRepository loadRepository,
                                     ProcessedCaseRepository processedCaseRepository,
-                                    CasingLotRepository casingLotRepository, BulletLotRepository bulletLotRepository,
+                                    RecipeChecks checks, BulletLotRepository bulletLotRepository,
                                     PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
@@ -99,7 +92,7 @@ public class CartridgeBatchController {
         this.repository = repository;
         this.loadRepository = loadRepository;
         this.processedCaseRepository = processedCaseRepository;
-        this.casingLotRepository = casingLotRepository;
+        this.checks = checks;
         this.bulletLotRepository = bulletLotRepository;
         this.powderLotRepository = powderLotRepository;
         this.primerLotRepository = primerLotRepository;
@@ -119,10 +112,12 @@ public class CartridgeBatchController {
         UUID owner = currentUser.id();
         boolean all = Access.ALL.equals(scope);
         int pageSize = PageView.sizeOf(size);
-        long total = all ? repository.count() : repository.countByOwner(owner);
+        // the batches of ladders are shown with their ladder
+        long total = all ? repository.countByLadderIsNull() : repository.countByOwnerAndLadderIsNull(owner);
         int number = PageView.numberOf(page, pageSize, total);
         PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
-        List<CartridgeBatch> batches = all ? repository.findAllBy(request) : repository.findByOwner(owner, request);
+        List<CartridgeBatch> batches = all ? repository.findAllByLadderIsNull(request)
+                : repository.findByOwnerAndLadderIsNull(owner, request);
 
         List<CartridgeBatchRow> rows = access.rows(batches, CartridgeBatch::getOwner, CartridgeBatch::getId,
                 CartridgeBatchRow::id, this::rows);
@@ -164,7 +159,9 @@ public class CartridgeBatchController {
     @GetMapping("/new")
     public String create(@RequestParam(required = false) UUID load, Model model) {
         AppUser user = currentUser.get();
-        Optional<Load> recipe = load == null ? Optional.empty() : loadRepository.findByIdAndOwner(load, user.getId());
+        // a step of a ladder has its batch already
+        Optional<Load> recipe = load == null ? Optional.empty()
+                : loadRepository.findByIdAndOwner(load, user.getId()).filter(found -> found.getLadder() == null);
         if (recipe.isEmpty()) {
             model.addAttribute("loads", userData.loads(user));
             return "cartridge-batches/choose";
@@ -180,6 +177,10 @@ public class CartridgeBatchController {
     public String edit(@PathVariable UUID id, Model model) {
         AppUser user = access.viewing(ownerOf(id), model);
         CartridgeBatch batch = find(id, user);
+        if (batch.getLadder() != null) {
+            // a step is shown and changed with its ladder
+            return "redirect:/ladders/" + batch.getLadder() + "/edit";
+        }
         CartridgeBatchForm form = new CartridgeBatchForm();
         form.setLoad(batch.getLoad());
         form.setProcessedCase(batch.getProcessedCase());
@@ -198,7 +199,8 @@ public class CartridgeBatchController {
         AppUser user = currentUser.get();
         // without a load of the user there is nothing to show a form for; a load of somebody else is
         // "not found", like everything else that belongs to another user
-        Load recipe = form.getLoad() == null ? null : loadRepository.findByIdAndOwner(form.getLoad(), user.getId()).orElse(null);
+        Load recipe = form.getLoad() == null ? null : loadRepository.findByIdAndOwner(form.getLoad(), user.getId())
+                .filter(found -> found.getLadder() == null).orElse(null);
         if (recipe == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -209,7 +211,7 @@ public class CartridgeBatchController {
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") CartridgeBatchForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id), model);
-        CartridgeBatch batch = find(id, user);
+        CartridgeBatch batch = own(find(id, user));
         // the load of a batch is fixed, whatever the request says
         form.setLoad(batch.getLoad());
         return save(batch, id, load(batch.getLoad(), user), user, form, result, model, redirect);
@@ -218,7 +220,7 @@ public class CartridgeBatchController {
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id));
-        CartridgeBatch batch = find(id, user);
+        CartridgeBatch batch = own(find(id, user));
         // the series belong to the batch; the foreign key refuses it as well
         if (velocitySeriesRepository.countByOwnerAndCartridgeBatch(user.getId(), batch.getId()) > 0) {
             redirect.addFlashAttribute("error", "Die Patronencharge hat Messreihen und kann nicht gelöscht werden. "
@@ -275,46 +277,11 @@ public class CartridgeBatchController {
     private void validate(CartridgeBatchForm form, CartridgeBatch batch, Load recipe, AppUser user,
                           BindingResult result) {
         UUID owner = user.getId();
-        ProcessedCase cases = null;
-        if (form.getProcessedCase() != null) {
-            cases = processedCaseRepository.findByIdAndOwner(form.getProcessedCase(), owner).orElse(null);
-            if (cases == null) {
-                result.rejectValue("processedCase", "unknown", "Bitte eine Hülsencharge aus der Liste wählen.");
-            } else if (!recipe.getCasing().equals(casingOf(cases, owner))) {
-                result.rejectValue("processedCase", "wrongProduct", "Diese Hülsencharge hat nicht die Hülse der Ladung.");
-            } else if (cases.getCompletedOn() == null && !cases.getId().equals(batch.getProcessedCase())) {
-                result.rejectValue("processedCase", "inProgress",
-                        "Diese Hülsencharge ist noch in Bearbeitung. Geladen werden nur fertige Chargen.");
-            }
-        }
-        if (form.getBulletLot() != null) {
-            Optional<BulletLot> lot = bulletLotRepository.findByIdAndOwner(form.getBulletLot(), owner);
-            if (lot.isEmpty()) {
-                result.rejectValue("bulletLot", "unknown", "Bitte ein Geschoss-Los aus der Liste wählen.");
-            } else if (!recipe.getBullet().equals(lot.get().getBullet())) {
-                result.rejectValue("bulletLot", "wrongProduct", "Dieses Los hat nicht das Geschoss der Ladung.");
-            }
-        }
-        if (form.getPowderLot() != null) {
-            Optional<PowderLot> lot = powderLotRepository.findByIdAndOwner(form.getPowderLot(), owner);
-            if (lot.isEmpty()) {
-                result.rejectValue("powderLot", "unknown", "Bitte ein Pulver-Los aus der Liste wählen.");
-            } else if (!recipe.getPowder().equals(lot.get().getPowder())) {
-                result.rejectValue("powderLot", "wrongProduct", "Dieses Los hat nicht das Pulver der Ladung.");
-            }
-        }
-        if (form.getPrimerLot() != null) {
-            Optional<PrimerLot> lot = primerLotRepository.findByIdAndOwner(form.getPrimerLot(), owner);
-            if (lot.isEmpty()) {
-                result.rejectValue("primerLot", "unknown", "Bitte ein Zündhütchen-Los aus der Liste wählen.");
-            } else if (!recipe.getPrimer().equals(lot.get().getPrimer())) {
-                result.rejectValue("primerLot", "wrongProduct", "Dieses Los hat nicht das Zündhütchen der Ladung.");
-            }
-        }
+        UUID fixed = checks.lots(recipe, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
+                form.getPrimerLot(), batch.getProcessedCase(), owner, result);
         if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), owner).isEmpty()) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
         }
-        UUID fixed = cases == null ? null : fixedRifle(cases);
         if (fixed != null) {
             if (form.getRifle() == null) {
                 form.setRifle(fixed);
@@ -325,19 +292,6 @@ public class CartridgeBatchController {
         }
     }
 
-    /**
-     * The rifle cases belong to because they are not sized over their full length; null if they are sized fully,
-     * not at all, or were never assigned a rifle.
-     */
-    private static UUID fixedRifle(ProcessedCase cases) {
-        Calibration method = cases.getCalibrationMethod();
-        return method == null || method == Calibration.FULL ? null : cases.getFiredFrom();
-    }
-
-    private UUID casingOf(ProcessedCase cases, UUID owner) {
-        return casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).map(CasingLot::getCasing).orElse(null);
-    }
-
     /** @param id null for a new batch */
     /** Whether velocities were measured with the cartridges of the batch or its fired cases were collected. */
     private boolean used(CartridgeBatch batch) {
@@ -346,35 +300,11 @@ public class CartridgeBatchController {
     }
 
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
-        UUID owner = user.getId();
-        Map<UUID, String> rifles = userData.rifles(user);
-        Map<UUID, CasingLot> casingLots = casingLotRepository.findByOwner(owner).stream()
-                .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
-        // completed batches of the casing of the recipe, newest first; the batch in use stays whatever it is
-        Map<UUID, String> caseBatches = new LinkedHashMap<>();
-        processedCaseRepository.findByOwner(owner).stream()
-                .filter(cases -> recipe.getCasing().equals(casingLots.get(cases.getCasingLot()).getCasing()))
-                .filter(cases -> cases.getCompletedOn() != null || cases.getId().equals(form.getProcessedCase()))
-                .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
-                .forEach(cases -> {
-                    UUID fixed = fixedRifle(cases);
-                    caseBatches.put(cases.getId(), "Los " + casingLots.get(cases.getCasingLot()).describe()
-                            + ", " + DATE.format(cases.getProcessedOn()) + ", " + cases.getQuantity() + " Stück, "
-                            + cases.getTimesFired() + "× verschossen"
-                            + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed)));
-                });
-
+        checks.describeLots(recipe, form.getProcessedCase(), user, model);
         model.addAttribute("form", form);
         model.addAttribute("locked", id != null && used(find(id, user)));
         model.addAttribute("loadName", userData.loads(user, List.of(recipe)).get(recipe.getId()));
-        model.addAttribute("caseBatches", caseBatches);
-        model.addAttribute("bulletLots", lots(bulletLotRepository.findByOwnerAndBullet(owner, recipe.getBullet()),
-                BulletLot::getId, BulletLot::describe));
-        model.addAttribute("powderLots", lots(powderLotRepository.findByOwnerAndPowder(owner, recipe.getPowder()),
-                PowderLot::getId, PowderLot::getLotNumber));
-        model.addAttribute("primerLots", lots(primerLotRepository.findByOwnerAndPrimer(owner, recipe.getPrimer()),
-                PrimerLot::getId, PrimerLot::getLotNumber));
-        model.addAttribute("rifles", rifles);
+        model.addAttribute("rifles", userData.rifles(user));
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         model.addAttribute("labelLink", id == null ? null : PATH + "/" + id + "/label");
@@ -385,18 +315,17 @@ public class CartridgeBatchController {
         return "cartridge-batches/form";
     }
 
-    /** Lots for a select box, sorted by lot number: id to lot number. */
-    private static <L> Map<UUID, String> lots(List<L> lots, Function<L, UUID> id, Function<L, String> lotNumber) {
-        Map<UUID, String> options = new LinkedHashMap<>();
-        lots.stream()
-                .sorted(Comparator.comparing(lotNumber, String.CASE_INSENSITIVE_ORDER))
-                .forEach(lot -> options.put(id.apply(lot), lotNumber.apply(lot)));
-        return options;
-    }
-
     private Load load(UUID id, AppUser user) {
         return loadRepository.findByIdAndOwner(id, user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** The batch if it is no step of a ladder; a step is changed with its ladder only, so it is "not found" here. */
+    private static CartridgeBatch own(CartridgeBatch batch) {
+        if (batch.getLadder() != null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return batch;
     }
 
     private CartridgeBatch find(UUID id, AppUser user) {

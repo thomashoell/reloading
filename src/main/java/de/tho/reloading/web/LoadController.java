@@ -9,7 +9,6 @@ import de.tho.reloading.entity.Primer;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletRepository;
-import de.tho.reloading.repository.CaliberCatalog;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.LoadRepository;
@@ -83,23 +82,22 @@ public class LoadController {
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
-    private final CaliberCatalog caliberCatalog;
-    private final ProductOptions options;
     private final StatisticsRepository statistics;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
     private final Access access;
     private final Comments comments;
+    private final RecipeChecks checks;
 
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
-                          CaliberCatalog caliberCatalog, ProductOptions options, StatisticsRepository statistics,
+                          StatisticsRepository statistics,
                           MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access,
-                          Comments comments) {
+                          Comments comments, RecipeChecks checks) {
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -108,14 +106,13 @@ public class LoadController {
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
-        this.caliberCatalog = caliberCatalog;
-        this.options = options;
         this.statistics = statistics;
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
         this.access = access;
         this.comments = comments;
+        this.checks = checks;
     }
 
     @GetMapping
@@ -132,7 +129,8 @@ public class LoadController {
         Map<UUID, Powder> powders = byId(powderRepository.findAll(), Powder::getId);
         Map<UUID, Primer> primers = byId(primerRepository.findAll(), Primer::getId);
         boolean all = Access.ALL.equals(scope);
-        List<Load> loads = all ? repository.findAll() : repository.findByOwner(user.getId());
+        // the steps of ladders are shown with their ladder
+        List<Load> loads = all ? repository.findByLadderIsNull() : repository.findByOwnerAndLadderIsNull(user.getId());
         access.describe(model, all, loads, Load::getId, Load::getOwner);
         // the rifles of everybody whose loads are shown
         Map<UUID, String> rifles = new java.util.HashMap<>();
@@ -183,7 +181,12 @@ public class LoadController {
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
         AppUser user = access.viewing(ownerOf(id), model);
-        return form(toForm(find(id, user), user), id, user, model);
+        Load load = find(id, user);
+        if (load.getLadder() != null) {
+            // a step is shown and changed with its ladder
+            return "redirect:/ladders/" + load.getLadder() + "/edit";
+        }
+        return form(toForm(load, user), id, user, model);
     }
 
     @PostMapping
@@ -196,7 +199,7 @@ public class LoadController {
     public String saveExisting(@PathVariable UUID id, @Valid @ModelAttribute("form") LoadForm form,
                                BindingResult result, Model model, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id), model);
-        Load load = find(id, user);
+        Load load = own(find(id, user));
         if (inUse(load)) {
             result.reject("inUse", "Diese Ladung ist schon geladen oder gemessen und bleibt, wie sie ist.");
         }
@@ -205,7 +208,7 @@ public class LoadController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        Load load = find(id, access.changing(ownerOf(id)));
+        Load load = own(find(id, access.changing(ownerOf(id))));
         try {
             repository.delete(load);
             redirect.addFlashAttribute("success", "Die Ladung wurde gelöscht.");
@@ -245,41 +248,9 @@ public class LoadController {
         return form(form, id, user, model);
     }
 
-    /**
-     * The products must exist, the rifle must belong to the user. Casing and bullet must fit the caliber that
-     * was chosen first; the form only offers those, see static/js/load-caliber.js.
-     */
+    /** See {@link RecipeChecks#products}. */
     private void validate(LoadForm form, AppUser user, BindingResult result) {
-        UUID caliber = form.getCaliber();
-        if (caliber != null && !lookup.caliberNames().containsKey(caliber)) {
-            result.rejectValue("caliber", "unknown", "Bitte ein Kaliber aus der Liste wählen.");
-            caliber = null;
-        }
-        if (form.getCasing() != null) {
-            Casing casing = casingRepository.findById(form.getCasing()).orElse(null);
-            if (casing == null) {
-                result.rejectValue("casing", "unknown", "Bitte eine Hülse aus der Liste wählen.");
-            } else if (caliber != null && !casing.getCaliber().equals(caliber)) {
-                result.rejectValue("casing", "wrongCaliber", "Diese Hülse hat nicht das gewählte Kaliber.");
-            }
-        }
-        if (form.getBullet() != null) {
-            Bullet bullet = bulletRepository.findById(form.getBullet()).orElse(null);
-            if (bullet == null) {
-                result.rejectValue("bullet", "unknown", "Bitte ein Geschoss aus der Liste wählen.");
-            } else if (caliber != null && !fits(bullet, caliberCatalog.bulletDiameters().get(caliber))) {
-                result.rejectValue("bullet", "wrongDiameter", "Dieses Geschoss passt nicht zum gewählten Kaliber.");
-            }
-        }
-        if (form.getPowder() != null && powderRepository.findById(form.getPowder()).isEmpty()) {
-            result.rejectValue("powder", "unknown", "Bitte ein Pulver aus der Liste wählen.");
-        }
-        if (form.getPrimer() != null && primerRepository.findById(form.getPrimer()).isEmpty()) {
-            result.rejectValue("primer", "unknown", "Bitte ein Zündhütchen aus der Liste wählen.");
-        }
-        if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), user.getId()).isEmpty()) {
-            result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
-        }
+        checks.products(form, user, result);
     }
 
     /** A caliber without a bullet diameter takes any bullet. */
@@ -306,15 +277,7 @@ public class LoadController {
     private String form(LoadForm form, UUID id, AppUser user, Model model) {
         WeightUnit unit = user.getWeightUnit();
         model.addAttribute("form", form);
-        // the select boxes only hold what is chosen; the rest is searched (SearchController, search-select.js).
-        // The caliber comes first: casings and bullets are searched among those that fit it (load-caliber.js)
-        UUID caliber = form.getCaliber();
-        model.addAttribute("caliberChoice", options.chosen(ProductOptions.Kind.CALIBERS, caliber, null, user));
-        model.addAttribute("casingChoice", options.chosen(ProductOptions.Kind.CASINGS, form.getCasing(), caliber, user));
-        model.addAttribute("bulletChoice", options.chosen(ProductOptions.Kind.BULLETS, form.getBullet(), null, user));
-        model.addAttribute("powderChoice", options.chosen(ProductOptions.Kind.POWDERS, form.getPowder(), null, user));
-        model.addAttribute("primerChoice", options.chosen(ProductOptions.Kind.PRIMERS, form.getPrimer(), null, user));
-        model.addAttribute("rifles", userData.rifles(user));
+        checks.describeProducts(form, user, model);
         model.addAttribute("weightSymbol", unit.getSymbol());
         // a load that is loaded or measured can't be changed
         model.addAttribute("locked", id != null && inUse(find(id, user)));
@@ -371,6 +334,14 @@ public class LoadController {
 
     private static <T> Map<UUID, T> byId(List<T> items, Function<T, UUID> id) {
         return items.stream().collect(Collectors.toMap(id, Function.identity()));
+    }
+
+    /** The load if it is no step of a ladder; a step is changed with its ladder only, so it is "not found" here. */
+    private static Load own(Load load) {
+        if (load.getLadder() != null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return load;
     }
 
     private Load find(UUID id, AppUser user) {

@@ -17,7 +17,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Load {
+public class Load implements Recipe {
 
     @Id
     private UUID id;
@@ -38,4 +38,7 @@ public class Load {
     private BigDecimal baseToOgive;
     // rifle the load was worked up for; optional
     private UUID rifle;
+    // the ladder this load is a step of, and the number of the step; both null for a load of its own
+    private UUID ladder;
+    private Integer ladderStep;
 }

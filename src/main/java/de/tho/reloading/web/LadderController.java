@@ -1,0 +1,456 @@
+package de.tho.reloading.web;
+
+import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.entity.CartridgeBatch;
+import de.tho.reloading.entity.Ladder;
+import de.tho.reloading.repository.CommentThread;
+import de.tho.reloading.repository.LadderRepository;
+import de.tho.reloading.repository.ProcessedCaseRepository;
+import de.tho.reloading.repository.StatisticsRepository;
+import de.tho.reloading.repository.VelocitySeriesRepository;
+import de.tho.reloading.service.LadderService;
+import de.tho.reloading.user.CurrentUser;
+import de.tho.reloading.utility.LadderVariable;
+import de.tho.reloading.utility.LengthUnit;
+import de.tho.reloading.utility.NumberSeries;
+import de.tho.reloading.utility.ShortCode;
+import de.tho.reloading.utility.WeightUnit;
+import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * User data: a ladder (Ladeleiter) is a handful of cartridges of one recipe in steps that differ in one thing only,
+ * the powder charge or the seating depth (CBTO), shot to find the step that does best. It is a special cartridge
+ * batch: each step is a load and a cartridge batch of its own (see {@link LadderService}), so its velocities are
+ * measured like any other, but they stay out of the lists of loads and cartridge batches and are shown and
+ * changed here only.
+ * <p>
+ * A ladder is made in two parts: first the recipe, which all steps share, then on its page the steps and the case
+ * batch and lots they are made of. Once a step was measured or its cases collected the ladder stays as it is,
+ * like a cartridge batch. The page shows what each step did, and a step that did well becomes a load of its own
+ * with "Als Ladung übernehmen", which starts a new load from it.
+ * <p>
+ * The database stores SI units. Powder charges come in the weight unit of the user, lengths in millimeters.
+ */
+@Slf4j
+@Controller
+@RequestMapping("/ladders")
+public class LadderController {
+
+    private static final String PATH = "/ladders";
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    private static final int MIN_STEPS = 2;
+    private static final int MAX_STEPS = 20;
+    private static final int MAX_QUANTITY = 1000;
+    // more than any rifle cartridge holds: 0.01 kg is 154 gr
+    private static final BigDecimal MAX_CHARGE = new BigDecimal("0.01");
+    private static final BigDecimal MAX_LENGTH = new BigDecimal("0.2");
+    private static final BigDecimal MILLIMETER = new BigDecimal("0.001");
+
+    private final LadderRepository repository;
+    private final LadderService service;
+    private final VelocitySeriesRepository seriesRepository;
+    private final ProcessedCaseRepository processedCaseRepository;
+    private final StatisticsRepository statistics;
+    private final RecipeChecks checks;
+    private final UserDataLookup userData;
+    private final CurrentUser currentUser;
+    private final Access access;
+    private final Comments comments;
+
+    public LadderController(LadderRepository repository, LadderService service,
+                            VelocitySeriesRepository seriesRepository, ProcessedCaseRepository processedCaseRepository,
+                            StatisticsRepository statistics, RecipeChecks checks, UserDataLookup userData,
+                            CurrentUser currentUser, Access access, Comments comments) {
+        this.repository = repository;
+        this.service = service;
+        this.seriesRepository = seriesRepository;
+        this.processedCaseRepository = processedCaseRepository;
+        this.statistics = statistics;
+        this.checks = checks;
+        this.userData = userData;
+        this.currentUser = currentUser;
+        this.access = access;
+        this.comments = comments;
+    }
+
+    @GetMapping
+    public String list(@RequestParam(required = false) String scope,
+                       @RequestParam(required = false) Integer page,
+                       @RequestParam(required = false) Integer size,
+                       Model model) {
+        boolean all = Access.ALL.equals(scope);
+        List<Ladder> ladders = (all ? repository.findAll() : repository.findByOwner(currentUser.id())).stream()
+                // newest first: the id is a UUIDv7
+                .sorted(Comparator.comparing(Ladder::getId).reversed())
+                .toList();
+        List<LadderRow> rows = access.rows(ladders, Ladder::getOwner, Ladder::getId, LadderRow::id, this::rows);
+        access.describe(model, all, ladders, Ladder::getId, Ladder::getOwner);
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        return "ladders/list";
+    }
+
+    private List<LadderRow> rows(List<Ladder> ladders, AppUser user) {
+        Map<UUID, String> names = userData.ladders(user, ladders);
+        Map<UUID, String> rifles = userData.rifles(user);
+        return ladders.stream().map(ladder -> {
+            List<LadderService.Stored> steps = service.steps(user.getId(), ladder.getId());
+            List<UUID> batches = steps.stream().map(LadderService.Stored::batch).map(CartridgeBatch::getId).toList();
+            int measured = statistics.ofBatches(user.getId(), batches).size();
+            String range = steps.isEmpty() ? "" : value(ladder, steps.getFirst(), user) + " – "
+                    + value(ladder, steps.getLast(), user) + " " + symbol(ladder, user) + ", " + steps.size() + " Stufen";
+            return new LadderRow(ladder.getId(), names.get(ladder.getId()), ladder.getVariable().getLabel(), range,
+                    steps.isEmpty() ? "" : DATE.format(steps.getFirst().batch().getLoadedOn()),
+                    ladder.getRifle() == null ? "" : rifles.get(ladder.getRifle()),
+                    steps.isEmpty() ? "" : measured + " von " + steps.size() + " gemessen");
+        }).toList();
+    }
+
+    // ---- the recipe
+
+    @GetMapping("/new")
+    public String create(Model model) {
+        return recipeForm(new LadderForm(), null, currentUser.get(), model);
+    }
+
+    @PostMapping
+    public String saveNew(@Valid @ModelAttribute("form") LadderForm form, BindingResult result, Model model,
+                          RedirectAttributes redirect) {
+        return saveRecipe(new Ladder(), null, currentUser.get(), form, result, model, redirect);
+    }
+
+    @GetMapping("/{id}/recipe")
+    public String editRecipe(@PathVariable UUID id, Model model) {
+        AppUser user = access.viewing(ownerOf(id), model);
+        Ladder ladder = find(id, user);
+        LadderForm form = new LadderForm();
+        form.setCaliber(checks.caliberOf(ladder.getCasing()));
+        form.setCasing(ladder.getCasing());
+        form.setBullet(ladder.getBullet());
+        form.setPowder(ladder.getPowder());
+        form.setPrimer(ladder.getPrimer());
+        form.setVariable(ladder.getVariable());
+        form.setPowderCharge(ladder.getPowderCharge() == null ? null : user.getWeightUnit().fromSi(ladder.getPowderCharge()));
+        form.setOverallLength(LengthUnit.MILLIMETER.fromSi(ladder.getOverallLength()));
+        form.setBaseToOgive(ladder.getBaseToOgive() == null ? null : LengthUnit.MILLIMETER.fromSi(ladder.getBaseToOgive()));
+        form.setRifle(ladder.getRifle());
+        return recipeForm(form, id, user, model);
+    }
+
+    @PostMapping("/{id}/recipe")
+    public String saveRecipe(@PathVariable UUID id, @Valid @ModelAttribute("form") LadderForm form,
+                             BindingResult result, Model model, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id), model);
+        Ladder ladder = find(id, user);
+        if (used(ladder)) {
+            result.reject("used", LOCKED);
+        }
+        return saveRecipe(ladder, id, user, form, result, model, redirect);
+    }
+
+    private String saveRecipe(Ladder ladder, UUID id, AppUser user, LadderForm form, BindingResult result,
+                              Model model, RedirectAttributes redirect) {
+        checks.products(form, user, result);
+        if (form.getVariable() == LadderVariable.BASE_TO_OGIVE) {
+            // what the steps don't change must be known
+            if (form.getPowderCharge() == null) {
+                result.rejectValue("powderCharge", "required", "Bitte die Pulverladung angeben, sie ist für alle Stufen gleich.");
+            }
+            if (form.getBaseToOgive() == null) {
+                result.rejectValue("baseToOgive", "required",
+                        "Bitte das Maß der Patronenlänge angeben: Die Stufen verschieben sie um so viel, wie ihr CBTO davon abweicht.");
+            }
+        }
+        if (!result.hasErrors()) {
+            boolean charges = form.getVariable() == LadderVariable.POWDER_CHARGE;
+            // the owner comes from the login, never from the request
+            ladder.setOwner(user.getId());
+            ladder.setVariable(form.getVariable());
+            ladder.setCasing(form.getCasing());
+            ladder.setBullet(form.getBullet());
+            ladder.setPowder(form.getPowder());
+            ladder.setPrimer(form.getPrimer());
+            // the charge of a ladder of charges comes from its steps
+            ladder.setPowderCharge(charges || form.getPowderCharge() == null ? null
+                    : user.getWeightUnit().toSi(form.getPowderCharge()));
+            ladder.setOverallLength(LengthUnit.MILLIMETER.toSi(form.getOverallLength()));
+            ladder.setBaseToOgive(LengthUnit.MILLIMETER.toSi(form.getBaseToOgive()));
+            ladder.setRifle(form.getRifle());
+            try {
+                Ladder saved = service.save(ladder);
+                redirect.addFlashAttribute("success", id == null
+                        ? "Die Ladeleiter wurde angelegt. Jetzt die Stufen eintragen." : "Das Rezept wurde gespeichert.");
+                return "redirect:" + PATH + "/" + saved.getId() + "/edit" + (id == null ? "#steps" : "");
+            } catch (DataIntegrityViolationException e) {
+                // the checks above mirror the constraints of the tables; this is the safety net
+                log.warn("Ladder of user {} was rejected by the database: {}", user.getId(), e.getMessage());
+                result.reject("invalid", "Die Ladeleiter konnte nicht gespeichert werden. Bitte die Angaben prüfen.");
+            }
+        }
+        return recipeForm(form, id, user, model);
+    }
+
+    private String recipeForm(LadderForm form, UUID id, AppUser user, Model model) {
+        model.addAttribute("form", form);
+        checks.describeProducts(form, user, model);
+        model.addAttribute("variables", LadderVariable.values());
+        model.addAttribute("weightSymbol", user.getWeightUnit().getSymbol());
+        model.addAttribute("locked", id != null && used(find(id, user)));
+        model.addAttribute("action", id == null ? PATH : PATH + "/" + id + "/recipe");
+        model.addAttribute("back", id == null ? PATH : PATH + "/" + id + "/edit");
+        return "ladders/recipe";
+    }
+
+    // ---- the page of a ladder: its steps and what they did
+
+    static final String LOCKED = "Zu dieser Ladeleiter gibt es Messreihen oder gesammelte Hülsen. Damit sich das "
+            + "zurückverfolgen lässt, bleibt sie, wie sie ist.";
+
+    @GetMapping("/{id}/edit")
+    public String edit(@PathVariable UUID id, Model model) {
+        AppUser user = access.viewing(ownerOf(id), model);
+        Ladder ladder = find(id, user);
+        List<LadderService.Stored> steps = service.steps(user.getId(), id);
+        LadderStepsForm form = new LadderStepsForm();
+        if (steps.isEmpty()) {
+            form.setLoadedOn(LocalDate.now());
+        } else {
+            CartridgeBatch first = steps.getFirst().batch();
+            form.setProcessedCase(first.getProcessedCase());
+            form.setBulletLot(first.getBulletLot());
+            form.setPowderLot(first.getPowderLot());
+            form.setPrimerLot(first.getPrimerLot());
+            form.setLoadedOn(first.getLoadedOn());
+            form.setValues(String.join("\n", steps.stream().map(step -> value(ladder, step, user)).toList()));
+            form.setQuantities(String.join("\n", steps.stream()
+                    .map(step -> String.valueOf(step.batch().getQuantity())).toList()));
+        }
+        return page(form, ladder, steps, user, model, false);
+    }
+
+    @PostMapping("/{id}/steps")
+    public String saveSteps(@PathVariable UUID id, @Valid @ModelAttribute("form") LadderStepsForm form,
+                            BindingResult result, Model model, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id), model);
+        Ladder ladder = find(id, user);
+        List<LadderService.Stored> stored = service.steps(user.getId(), id);
+        if (used(ladder)) {
+            result.reject("used", LOCKED);
+        }
+        UUID kept = stored.isEmpty() ? null : stored.getFirst().batch().getProcessedCase();
+        UUID fixed = checks.lots(ladder, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
+                form.getPrimerLot(), kept, user.getId(), result);
+        if (fixed != null && ladder.getRifle() != null && !fixed.equals(ladder.getRifle())) {
+            Map<UUID, String> rifles = userData.rifles(user);
+            result.rejectValue("processedCase", "fixed", "Diese Hülsen sind teilkalibriert für " + rifles.get(fixed)
+                    + ", die Ladeleiter ist für " + rifles.get(ladder.getRifle()) + ".");
+        }
+        List<LadderService.Step> steps = steps(ladder, form, user, result);
+        if (!result.hasErrors()) {
+            try {
+                service.saveSteps(ladder, new LadderService.Lots(form.getProcessedCase(), form.getBulletLot(),
+                        form.getPowderLot(), form.getPrimerLot(), form.getLoadedOn(),
+                        ladder.getRifle() != null ? ladder.getRifle() : fixed), steps);
+                redirect.addFlashAttribute("success", "Die Stufen wurden gespeichert.");
+                return "redirect:" + PATH + "/" + id + "/edit";
+            } catch (DataIntegrityViolationException e) {
+                log.warn("Steps of ladder {} were rejected by the database: {}", id, e.getMessage());
+                result.reject("invalid", "Die Stufen konnten nicht gespeichert werden. Bitte die Angaben prüfen.");
+            }
+        }
+        return page(form, ladder, stored, user, model, true);
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        Ladder ladder = find(id, user);
+        if (measured(ladder)) {
+            redirect.addFlashAttribute("error", "Zu der Ladeleiter gibt es Messreihen, sie kann nicht gelöscht werden. "
+                    + "Lösche zuerst die Messreihen.");
+            return "redirect:" + PATH + "/" + id + "/edit";
+        }
+        service.delete(ladder);
+        redirect.addFlashAttribute("success", "Die Ladeleiter wurde gelöscht.");
+        return "redirect:" + PATH;
+    }
+
+    /**
+     * The steps of the form in SI units, sorted by their value; rejects the fields if they are not 2 to 20
+     * different values with a number of cartridges each.
+     */
+    private List<LadderService.Step> steps(Ladder ladder, LadderStepsForm form, AppUser user, BindingResult result) {
+        boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        List<BigDecimal> values;
+        try {
+            values = NumberSeries.parse(form.getValues()).stream()
+                    .map(value -> charges ? user.getWeightUnit().toSi(value) : value.multiply(MILLIMETER))
+                    .toList();
+        } catch (IllegalArgumentException e) {
+            result.rejectValue("values", "invalid", e.getMessage().isEmpty() ? "Das sind zu viele Stufen."
+                    : "Keine Zahl: " + e.getMessage() + ".");
+            return List.of();
+        }
+        if (values.size() < MIN_STEPS || values.size() > MAX_STEPS) {
+            result.rejectValue("values", "count", "Eine Ladeleiter hat " + MIN_STEPS + " bis " + MAX_STEPS + " Stufen.");
+            return List.of();
+        }
+        BigDecimal max = charges ? MAX_CHARGE : MAX_LENGTH;
+        if (values.stream().anyMatch(value -> value.signum() <= 0 || value.compareTo(max) > 0)) {
+            result.rejectValue("values", "range", charges ? "Jede Pulverladung muss größer als 0 sein und in eine Hülse passen."
+                    : "Jedes CBTO muss größer als 0 und höchstens 200 mm sein.");
+            return List.of();
+        }
+        if (new HashSet<>(values.stream().map(BigDecimal::stripTrailingZeros).toList()).size() < values.size()) {
+            result.rejectValue("values", "duplicate", "Jede Stufe braucht einen anderen Wert.");
+            return List.of();
+        }
+        List<Integer> quantities;
+        try {
+            quantities = NumberSeries.parse(form.getQuantities()).stream().map(LadderController::count).toList();
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            result.rejectValue("quantities", "invalid", "Die Anzahl Patronen ist eine ganze Zahl von 1 bis " + MAX_QUANTITY + ".");
+            return List.of();
+        }
+        if (quantities.size() != 1 && quantities.size() != values.size()) {
+            result.rejectValue("quantities", "count", "Bitte je Stufe eine Anzahl Patronen angeben, oder eine für alle.");
+            return List.of();
+        }
+        List<LadderService.Step> steps = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            steps.add(new LadderService.Step(values.get(i), quantities.get(quantities.size() == 1 ? 0 : i)));
+        }
+        // the steps climb, whatever order they were typed in
+        steps.sort(Comparator.comparing(LadderService.Step::value));
+        return steps;
+    }
+
+    private static int count(BigDecimal value) {
+        int count = value.intValueExact();
+        if (count < 1 || count > MAX_QUANTITY) {
+            throw new ArithmeticException();
+        }
+        return count;
+    }
+
+    /** One step on the page of its ladder and what its cartridges did, as far as they were measured. */
+    public record StepView(int number, String value, int quantity, String code, UUID batch, UUID load,
+                           StatisticsRepository.VelocityFigures figures, String difference) {
+    }
+
+    /** @param failed whether the form comes back with errors: then its part is open */
+    private String page(LadderStepsForm form, Ladder ladder, List<LadderService.Stored> steps, AppUser user,
+                        Model model, boolean failed) {
+        UUID id = ladder.getId();
+        Map<UUID, StatisticsRepository.VelocityFigures> figures = statistics.ofBatches(user.getId(),
+                steps.stream().map(step -> step.batch().getId()).toList());
+        List<StepView> views = new ArrayList<>();
+        List<TemperatureChart.Sample> samples = new ArrayList<>();
+        BigDecimal previous = null;
+        for (LadderService.Stored step : steps) {
+            StatisticsRepository.VelocityFigures measured = figures.get(step.batch().getId());
+            String difference = null;
+            if (measured != null) {
+                if (previous != null) {
+                    difference = String.format(java.util.Locale.ROOT, "%+.1f", measured.mean().subtract(previous));
+                }
+                previous = measured.mean();
+                samples.add(new TemperatureChart.Sample(display(ladder, step, user), measured.mean(),
+                        "Stufe " + step.number() + ": " + value(ladder, step, user) + " " + symbol(ladder, user)
+                                + " · " + measured.mean().toPlainString() + " m/s"));
+            }
+            views.add(new StepView(step.number(), value(ladder, step, user), step.batch().getQuantity(),
+                    ShortCode.Kind.CARTRIDGES.format(step.batch().getCode()), step.batch().getId(),
+                    step.load().getId(), measured, difference));
+        }
+        boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        WeightUnit weight = user.getWeightUnit();
+        model.addAttribute("form", form);
+        model.addAttribute("ladder", ladder);
+        model.addAttribute("recipe", userData.ladders(user, List.of(ladder)).get(id));
+        model.addAttribute("variable", ladder.getVariable().getLabel());
+        model.addAttribute("fixed", charges
+                ? "COAL " + LengthUnit.formatMillimetersAndInches(ladder.getOverallLength(), 3)
+                + (ladder.getBaseToOgive() == null ? "" : ", CBTO " + LengthUnit.formatMillimetersAndInches(ladder.getBaseToOgive(), 3))
+                : weight.format(ladder.getPowderCharge()) + " " + weight.getSymbol() + ", COAL "
+                + LengthUnit.formatMillimetersAndInches(ladder.getOverallLength(), 3) + " bei CBTO "
+                + LengthUnit.formatMillimetersAndInches(ladder.getBaseToOgive(), 3));
+        model.addAttribute("rifle", ladder.getRifle() == null ? null : userData.rifles(user).get(ladder.getRifle()));
+        model.addAttribute("valueLabel", (charges ? "Pulverladung (" : "CBTO (") + symbol(ladder, user) + ")");
+        model.addAttribute("valueSymbol", symbol(ladder, user));
+        model.addAttribute("steps", views);
+        model.addAttribute("chart", TemperatureChart.of(samples, null));
+        model.addAttribute("chartAxis", (charges ? "Pulverladung in " : "CBTO in ") + symbol(ladder, user));
+        model.addAttribute("stepsOpen", steps.isEmpty() || failed);
+        model.addAttribute("locked", used(ladder));
+        checks.describeLots(ladder, form.getProcessedCase(), user, model);
+        model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
+        model.addAttribute("action", PATH + "/" + id + "/steps");
+        model.addAttribute("deleteAction", PATH + "/" + id + "/delete");
+        comments.describe(model, CommentThread.Target.LADDER, id, user);
+        return "ladders/form";
+    }
+
+    /** The value of a step in the unit of the form, as a plain number: "42.5", "54.25". */
+    private static String value(Ladder ladder, LadderService.Stored step, AppUser user) {
+        BigDecimal rounded = display(ladder, step, user).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros();
+        return (rounded.scale() < 0 ? rounded.setScale(0) : rounded).toPlainString();
+    }
+
+    private static BigDecimal display(Ladder ladder, LadderService.Stored step, AppUser user) {
+        BigDecimal si = LadderService.valueOf(ladder, step.load());
+        return ladder.getVariable() == LadderVariable.POWDER_CHARGE ? user.getWeightUnit().fromSi(si)
+                : si.divide(MILLIMETER);
+    }
+
+    private static String symbol(Ladder ladder, AppUser user) {
+        return ladder.getVariable() == LadderVariable.POWDER_CHARGE ? user.getWeightUnit().getSymbol() : "mm";
+    }
+
+    /** Whether a step was measured. */
+    private boolean measured(Ladder ladder) {
+        return service.steps(ladder.getOwner(), ladder.getId()).stream()
+                .anyMatch(step -> seriesRepository.countByOwnerAndCartridgeBatch(ladder.getOwner(), step.batch().getId()) > 0);
+    }
+
+    /** Whether a step was measured or its fired cases were collected: then the ladder stays as it is. */
+    private boolean used(Ladder ladder) {
+        return measured(ladder) || service.steps(ladder.getOwner(), ladder.getId()).stream()
+                .anyMatch(step -> processedCaseRepository.countByOwnerAndSourceBatch(ladder.getOwner(), step.batch().getId()) > 0);
+    }
+
+    private Ladder find(UUID id, AppUser user) {
+        return repository.findByIdAndOwner(id, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** Whose entry this is; 404 if there is none with this id. */
+    private UUID ownerOf(UUID id) {
+        return repository.findById(id).map(Ladder::getOwner)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+}

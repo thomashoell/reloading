@@ -915,6 +915,13 @@ fieldset > legend.form-label {
     cursor: pointer;
 }
 
+/* the title of a folded section sits in one line with its marker and figures */
+.lb-series-section > summary .lb-eyebrow,
+.lb-series > summary .lb-eyebrow {
+    display: inline;
+    margin-bottom: 0;
+}
+
 .lb-series-figures {
     margin-left: .5rem;
     color: var(--lb-muted);

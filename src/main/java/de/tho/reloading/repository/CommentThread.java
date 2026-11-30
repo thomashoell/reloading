@@ -17,7 +17,8 @@ public class CommentThread {
     public enum Target {
         LOAD("load", "loads"),
         CARTRIDGE_BATCH("cartridge_batch", "cartridge-batches"),
-        VELOCITY_SERIES("velocity_series", "velocity-series");
+        VELOCITY_SERIES("velocity_series", "velocity-series"),
+        LADDER("ladder", "ladders");
 
         private final String table;
         private final String path;
@@ -64,7 +65,7 @@ public class CommentThread {
                 .list();
     }
 
-    /** Whether there is a load, cartridge batch or velocity series with this id, whoever it belongs to. */
+    /** Whether there is a load, cartridge batch, velocity series or ladder with this id, whoever it belongs to. */
     public boolean exists(Target target, UUID id) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM %s WHERE id = :id)".formatted(target.table().toLowerCase(Locale.ROOT)))
                 .param("id", id)

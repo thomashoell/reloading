@@ -8,7 +8,8 @@
  * In the table: Enter or arrow down goes to the next row (a new one at the end), arrow up back; a pasted block
  * from a spreadsheet (lines, cells separated by tabs) fills rows and columns from the cell it is pasted into.
  * There is always an empty row at the end to type into. The foot shows how many values a column has and their
- * median; what is no number is marked.
+ * median; what is no number is marked. Whoever changes the text fields afterwards sends the container the event
+ * series-grid:load, and the table shows what they hold.
  */
 (function () {
     'use strict';
@@ -224,25 +225,31 @@
             sync();
         });
 
-        // what the text fields hold becomes the rows
-        var columns = fields.map(function (field) {
-            return values(field.value);
-        });
-        var count = Math.max.apply(null, columns.map(function (column) {
-            return column.length;
-        }));
-        for (var row = 0; row < count; row++) {
-            addRow(columns.map(function (column) {
-                return column[row] || '';
+        // what the text fields hold becomes the rows; again whenever the container gets series-grid:load
+        function load() {
+            body.innerHTML = '';
+            var columns = fields.map(function (field) {
+                return values(field.value);
+            });
+            var count = Math.max.apply(null, columns.map(function (column) {
+                return column.length;
             }));
+            for (var row = 0; row < count; row++) {
+                addRow(columns.map(function (column) {
+                    return column[row] || '';
+                }));
+            }
+            ensureEmptyRow();
+            renumber();
+            sync();
         }
-        ensureEmptyRow();
-        renumber();
+
         fields.forEach(function (field) {
             field.hidden = true;
         });
         container.appendChild(table);
-        sync();
+        container.addEventListener('series-grid:load', load);
+        load();
     }
 
     function init() {

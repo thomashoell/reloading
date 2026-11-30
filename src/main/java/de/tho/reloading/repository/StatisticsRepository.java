@@ -128,6 +128,36 @@ public class StatisticsRepository {
         return figures;
     }
 
+    /**
+     * The figures of all shots of all velocity series of each of these cartridge batches of this owner, in meters
+     * per second: what the cartridges of a batch did, however many series they were shot in.
+     *
+     * @return batch id to its figures; a batch without shots is left out
+     */
+    public Map<UUID, VelocityFigures> ofBatches(UUID owner, Collection<UUID> batches) {
+        Map<UUID, VelocityFigures> figures = new HashMap<>();
+        if (batches.isEmpty()) {
+            return figures;
+        }
+        jdbc.sql("""
+                        SELECT velocity_series.cartridge_batch AS id, count(*) AS shots,
+                               round(avg(shot.velocity), 2) AS mean, round(stddev_pop(shot.velocity), 2) AS sd,
+                               max(shot.velocity) - min(shot.velocity) AS es
+                          FROM shot JOIN velocity_series ON velocity_series.id = shot.velocity_series
+                         WHERE shot.owner = :owner AND velocity_series.cartridge_batch IN (:batches)
+                         GROUP BY velocity_series.cartridge_batch
+                        """)
+                .param("owner", owner)
+                .param("batches", batches)
+                .query((row, number) -> {
+                    figures.put(row.getObject("id", UUID.class), new VelocityFigures(row.getInt("shots"),
+                            row.getBigDecimal("mean"), row.getBigDecimal("sd"), row.getBigDecimal("es")));
+                    return number;
+                })
+                .list();
+        return figures;
+    }
+
     /** The figures of one velocity series of this owner; null if it has no shots. */
     public VelocityFigures ofSeries(UUID owner, UUID series) {
         return ofSeries(owner, List.of(series)).get(series);

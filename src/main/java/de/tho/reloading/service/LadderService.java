@@ -1,0 +1,165 @@
+package de.tho.reloading.service;
+
+import de.tho.reloading.entity.CartridgeBatch;
+import de.tho.reloading.entity.Ladder;
+import de.tho.reloading.entity.Load;
+import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.LadderRepository;
+import de.tho.reloading.repository.LoadRepository;
+import de.tho.reloading.utility.LadderVariable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Writes a ladder and its steps. Each step is a load and a cartridge batch that point to the ladder; they are
+ * changed in place, step by step, so the codes on the slips of the steps stay what they are. All or nothing.
+ */
+@Service
+public class LadderService {
+
+    /**
+     * One step: its value in SI units (kilograms of powder or meters from base to ogive, see
+     * {@link LadderVariable}) and how many cartridges it has.
+     */
+    public record Step(BigDecimal value, int quantity) {
+    }
+
+    /** What the cartridges of all steps are made of. */
+    public record Lots(UUID processedCase, UUID bulletLot, UUID powderLot, UUID primerLot, LocalDate loadedOn,
+                       UUID rifle) {
+    }
+
+    /** A stored step: its load and its cartridges. */
+    public record Stored(Load load, CartridgeBatch batch) {
+
+        public int number() {
+            return load.getLadderStep();
+        }
+    }
+
+    private final LadderRepository repository;
+    private final LoadRepository loadRepository;
+    private final CartridgeBatchRepository batchRepository;
+
+    public LadderService(LadderRepository repository, LoadRepository loadRepository,
+                         CartridgeBatchRepository batchRepository) {
+        this.repository = repository;
+        this.loadRepository = loadRepository;
+        this.batchRepository = batchRepository;
+    }
+
+    /** The steps of a ladder of this owner in their order. */
+    public List<Stored> steps(UUID owner, UUID ladder) {
+        Map<UUID, CartridgeBatch> batches = batchRepository.findByOwnerAndLadder(owner, ladder).stream()
+                .collect(Collectors.toMap(CartridgeBatch::getLoad, Function.identity()));
+        return loadRepository.findByOwnerAndLadderOrderByLadderStep(owner, ladder).stream()
+                .map(load -> new Stored(load, batches.get(load.getId())))
+                .toList();
+    }
+
+    /** The value a step differs in, in SI units. */
+    public static BigDecimal valueOf(Ladder ladder, Load step) {
+        return ladder.getVariable() == LadderVariable.POWDER_CHARGE ? step.getPowderCharge() : step.getBaseToOgive();
+    }
+
+    /**
+     * Saves the recipe and carries it over to the steps there are. If the steps now differ in something else, the
+     * old steps mean nothing any more and are deleted.
+     */
+    @Transactional
+    public Ladder save(Ladder ladder) {
+        LadderVariable before = ladder.getId() == null ? null
+                : repository.findById(ladder.getId()).map(Ladder::getVariable).orElse(null);
+        Ladder saved = repository.save(ladder);
+        List<Stored> steps = before == null ? List.of() : steps(saved.getOwner(), saved.getId());
+        if (before != null && before != saved.getVariable()) {
+            delete(steps);
+            return saved;
+        }
+        for (Stored step : steps) {
+            BigDecimal value = valueOf(saved, step.load());
+            fill(step.load(), saved, value, step.number());
+            loadRepository.save(step.load());
+            if (step.batch() != null) {
+                step.batch().setRifle(saved.getRifle() != null ? saved.getRifle() : step.batch().getRifle());
+                batchRepository.save(step.batch());
+            }
+        }
+        return saved;
+    }
+
+    /** Replaces the steps of a stored ladder with these; step n of before becomes step n of after. */
+    @Transactional
+    public void saveSteps(Ladder ladder, Lots lots, List<Step> steps) {
+        List<Stored> stored = steps(ladder.getOwner(), ladder.getId());
+        for (int i = 0; i < steps.size(); i++) {
+            Step step = steps.get(i);
+            Stored old = i < stored.size() ? stored.get(i) : null;
+            Load load = old == null ? new Load() : old.load();
+            fill(load, ladder, step.value(), i + 1);
+            load = loadRepository.save(load);
+
+            CartridgeBatch batch = old == null || old.batch() == null ? new CartridgeBatch() : old.batch();
+            batch.setOwner(ladder.getOwner());
+            batch.setLadder(ladder.getId());
+            batch.setLoad(load.getId());
+            batch.setProcessedCase(lots.processedCase());
+            batch.setBulletLot(lots.bulletLot());
+            batch.setPowderLot(lots.powderLot());
+            batch.setPrimerLot(lots.primerLot());
+            batch.setQuantity(step.quantity());
+            batch.setLoadedOn(lots.loadedOn());
+            batch.setRifle(lots.rifle());
+            batchRepository.save(batch);
+        }
+        delete(stored.subList(Math.min(steps.size(), stored.size()), stored.size()));
+    }
+
+    /** Deletes a ladder with its steps; the database refuses it if a step was measured. */
+    @Transactional
+    public void delete(Ladder ladder) {
+        // the batches and loads of the steps go with it (ON DELETE CASCADE)
+        repository.delete(ladder);
+    }
+
+    private void delete(List<Stored> steps) {
+        for (Stored step : steps) {
+            if (step.batch() != null) {
+                batchRepository.delete(step.batch());
+            }
+            loadRepository.delete(step.load());
+        }
+    }
+
+    /**
+     * The load of step number n with this value: the recipe of the ladder, and what the steps differ in from the
+     * step. A seating depth moves the overall length with it.
+     */
+    private static void fill(Load load, Ladder ladder, BigDecimal value, int number) {
+        load.setOwner(ladder.getOwner());
+        load.setLadder(ladder.getId());
+        load.setLadderStep(number);
+        load.setCasing(ladder.getCasing());
+        load.setBullet(ladder.getBullet());
+        load.setPowder(ladder.getPowder());
+        load.setPrimer(ladder.getPrimer());
+        load.setRifle(ladder.getRifle());
+        if (ladder.getVariable() == LadderVariable.POWDER_CHARGE) {
+            load.setPowderCharge(value);
+            load.setOverallLength(ladder.getOverallLength());
+            load.setBaseToOgive(ladder.getBaseToOgive());
+        } else {
+            load.setPowderCharge(ladder.getPowderCharge());
+            load.setBaseToOgive(value);
+            load.setOverallLength(ladder.getOverallLength().add(value.subtract(ladder.getBaseToOgive())));
+        }
+    }
+}

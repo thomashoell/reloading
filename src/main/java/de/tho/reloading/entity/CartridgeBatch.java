@@ -39,4 +39,6 @@ public class CartridgeBatch {
     private LocalDate loadedOn;
     // rifle the cartridges are for; fixed by the cases if they are sized for one rifle
     private UUID rifle;
+    // the ladder this batch is a step of; null for a batch of its own
+    private UUID ladder;
 }
