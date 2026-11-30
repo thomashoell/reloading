@@ -1,0 +1,15 @@
+# the maker of a die or a seating stem may be unknown ("-- ohne --"). A die without maker is still known by its
+# name; a stem without maker by its code, once per user.
+databaseChangeLog:
+  - changeSet:
+      id: 20261130-1091-die-without-manufacturer
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE die ALTER COLUMN manufacturer DROP NOT NULL;
+              ALTER TABLE seating_stem
+                ALTER COLUMN manufacturer DROP NOT NULL,
+                DROP CONSTRAINT uk_seating_stem_owner_manufacturer_code,
+                ADD CONSTRAINT uk_seating_stem_owner_manufacturer_code UNIQUE NULLS NOT DISTINCT (owner, manufacturer, code);

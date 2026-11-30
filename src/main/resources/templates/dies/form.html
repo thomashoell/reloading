@@ -31,10 +31,10 @@
             </div>
             </fieldset>
             <div class="mb-3">
-                <label for="manufacturer" class="form-label">Hersteller</label>
+                <label for="manufacturer" class="form-label">Hersteller <span class="lb-optional">„-- ohne --“, wenn unbekannt</span></label>
                 <select id="manufacturer" class="form-select" th:field="*{manufacturer}"
                         th:classappend="${#fields.hasErrors('manufacturer')} ? 'is-invalid'">
-                    <option value="">Bitte wählen</option>
+                    <option value="">-- ohne --</option>
                     <option th:each="item : ${manufacturers}" th:value="${item.id}" th:text="${item.name}">Eintrag</option>
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('manufacturer')}" th:errors="*{manufacturer}">Fehler</div>

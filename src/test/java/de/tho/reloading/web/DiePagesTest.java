@@ -114,6 +114,21 @@ class DiePagesTest {
                         .param("kind", "EXPANDER").param("manufacturer", hornady).param("model", "mandrel die"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("hast du bereits angelegt")));
+
+        // the makers of dies are master data; one may be unknown
+        assertThat(bench.manufacturer("Redding")).isNotNull();
+        assertThat(bench.manufacturer("Triebel")).isNotNull();
+        mvc.perform(post("/dies").with(user("die-user")).with(csrf())
+                        .param("kind", "CRIMP").param("manufacturer", "").param("model", "Old crimp die")
+                        .param("caliber", creedmoor))
+                .andExpect(redirectedUrl("/dies"));
+        assertThat(repository.findByOwnerAndKind(owner, DieKind.CRIMP)).singleElement()
+                .satisfies(die -> assertThat(die.getManufacturer()).isNull());
+        mvc.perform(get("/dies/new").with(user("die-user")))
+                .andExpect(content().string(containsString("<option value=\"\">-- ohne --</option>")))
+                .andExpect(content().string(containsString(">Redding<")));
+        mvc.perform(get("/dies").with(user("die-user")))
+                .andExpect(content().string(containsString("Old crimp die")));
     }
 
     @Test
