@@ -19,14 +19,13 @@
                 <label for="product" class="form-label" th:text="${productLabel}">Hülse</label>
                 <select id="product" class="form-select" th:field="*{product}"
                         th:classappend="${#fields.hasErrors('product')} ? 'is-invalid'"
-                        th:attr="aria-describedby=${#fields.hasErrors('product')} ? 'product-error' : 'product-help'">
+                        th:attr="aria-describedby=${#fields.hasErrors('product')} ? 'product-error' : 'product-help'"
+                        th:data-search="${searchPath}">
                     <option value="">Bitte wählen</option>
-                    <optgroup th:each="group : ${productGroups}" th:label="${group.key}">
-                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Produkt</option>
-                    </optgroup>
+                    <option th:each="option : ${productChoice}" th:value="${option.id}" th:text="${option.fullName()}">Produkt</option>
                 </select>
                 <div class="invalid-feedback" id="product-error" th:if="${#fields.hasErrors('product')}" th:errors="*{product}">Fehler</div>
-                <div class="form-text" id="product-help">Fehlt ein Produkt, kommt es mit einer neuen Version der Anwendung.</div>
+                <div class="form-text" id="product-help">Tippen, um zu suchen, z. B. „eld 140“. Fehlt ein Produkt, kommt es mit einer neuen Version der Anwendung.</div>
             </div>
             <fieldset class="mb-3" th:if="${lotNumberOptional}">
                 <legend class="form-label">Herkunft</legend>
@@ -81,6 +80,7 @@
     </section>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/search-select.js}" defer></script>
 <script th:src="@{/js/lot-kind.js}" defer th:if="${lotNumberOptional}"></script>
 </body>
 </html>

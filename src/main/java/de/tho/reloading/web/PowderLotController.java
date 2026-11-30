@@ -50,6 +50,11 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     }
 
     @Override
+    protected ProductOptions.Kind searchKind() {
+        return ProductOptions.Kind.POWDERS;
+    }
+
+    @Override
     protected List<ProductOption> products(AppUser user) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         return options(products.findAll(),

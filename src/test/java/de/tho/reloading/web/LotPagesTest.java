@@ -221,8 +221,9 @@ class LotPagesTest {
         mvc.perform(get("/casing-lots/new").with(user("empty-lot-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsen-Los anlegen")))
-                .andExpect(content().string(containsString("<optgroup label=\"Lapua\">")))
-                .andExpect(content().string(containsString(">Match 6.5 Creedmoor<")))
+                // products are searched, see SearchPagesTest
+                .andExpect(content().string(containsString("data-search=\"/search/casings\"")))
+                .andExpect(content().string(containsString("src=\"/js/search-select.js\"")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
     }
 
@@ -241,7 +242,7 @@ class LotPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hülsen-Los bearbeiten")))
                 .andExpect(content().string(containsString("value=\"L-2026-001\"")))
-                .andExpect(content().string(containsString("selected=\"selected\">Match 6.5 Creedmoor<")))
+                .andExpect(content().string(containsString("selected=\"selected\">Lapua Match 6.5 Creedmoor<")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         mvc.perform(post("/casing-lots/" + lot.getId()).with(user("lot-user")).with(csrf())
@@ -346,7 +347,7 @@ class LotPagesTest {
         mvc.perform(get("/bullet-lots/new").with(user("all-lots-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Geschoss-Los anlegen")))
-                .andExpect(content().string(containsString(">ELD Match, .264 in (6.71 mm), 140 gr (9.1 g)<")));
+                .andExpect(content().string(containsString("data-search=\"/search/bullets\"")));
         mvc.perform(post("/bullet-lots").with(user("all-lots-user")).with(csrf())
                         .param("product", bullet.getId().toString()).param("lotNumber", "B-1"))
                 .andExpect(status().is3xxRedirection())

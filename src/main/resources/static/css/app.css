@@ -880,3 +880,19 @@ fieldset > legend.form-label {
     margin-right: .5rem;
     font-variant-numeric: tabular-nums;
 }
+
+/* search select (search-select.js): a text input with a list of matches from the server */
+.lb-search {
+    position: relative;
+}
+
+.lb-search-list {
+    width: 100%;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.lb-search-list .dropdown-item {
+    white-space: normal;
+    cursor: pointer;
+}

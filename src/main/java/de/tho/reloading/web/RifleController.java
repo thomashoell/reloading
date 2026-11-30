@@ -152,7 +152,9 @@ public class RifleController {
     private String form(RifleForm form, UUID id, Model model) {
         model.addAttribute("form", form);
         model.addAttribute("manufacturers", lookup.manufacturers());
-        model.addAttribute("calibers", lookup.calibers());
+        // only the chosen caliber; the others are searched (search-select.js)
+        model.addAttribute("caliberChoice", form.getCaliber() == null ? List.of()
+                : lookup.calibers().stream().filter(caliber -> caliber.getId().equals(form.getCaliber())).toList());
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         return "rifles/form";
