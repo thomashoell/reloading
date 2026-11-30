@@ -241,7 +241,8 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("4 Schüsse, Mittelwert 864.75 m/s, SD 1.97 m/s, ES 5.2 m/s")))
                 .andExpect(content().string(containsString("value=\"2026-11-20\"")))
                 .andExpect(content().string(containsString("value=\"-3.5\"")))
-                .andExpect(content().string(containsString(">leichter Wind</textarea>")))
+                // remarks are comments now, below the form
+                .andExpect(content().string(containsString("action=\"/velocity-series/" + id + "/comments\"")))
                 .andExpect(content().string(containsString("Endgültig löschen")));
 
         // one shot less, no temperature, no comment
