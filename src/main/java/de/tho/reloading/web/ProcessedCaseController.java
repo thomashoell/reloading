@@ -200,7 +200,6 @@ public class ProcessedCaseController {
     public String create(@RequestParam(required = false) UUID batch, Model model) {
         AppUser user = currentUser.get();
         ProcessedCaseForm form = new ProcessedCaseForm();
-        form.setProcessedOn(LocalDate.now());
         if (batch != null) {
             // an id of another user is ignored
             batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(fired ->
@@ -228,8 +227,6 @@ public class ProcessedCaseController {
         ProcessedCaseForm form = new ProcessedCaseForm();
         form.setCasingLot(batch.getCasingLot());
         form.setQuantity(batch.getQuantity());
-        form.setProcessedOn(batch.getProcessedOn());
-        form.setCompletedOn(batch.getCompletedOn());
         form.setSourceBatch(batch.getSourceBatch());
         form.setTimesFired(batch.getTimesFired());
         form.setFiredFrom(batch.getFiredFrom());
@@ -255,6 +252,21 @@ public class ProcessedCaseController {
         return save(find(id, user), id, user, form, result, model, redirect);
     }
 
+    /** Back to work: a completed batch nobody has loaded from yet is in progress again. */
+    @PostMapping("/{id}/reopen")
+    public String reopen(@PathVariable UUID id, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        ProcessedCase batch = find(id, user);
+        if (loaded(id, user.getId())) {
+            redirect.addFlashAttribute("error", "Die Charge ist schon geladen und bleibt fertig.");
+        } else if (batch.getCompletedOn() != null) {
+            batch.setCompletedOn(null);
+            repository.save(batch);
+            redirect.addFlashAttribute("success", "Die Hülsencharge ist wieder in Bearbeitung.");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         ProcessedCase batch = find(id, access.changing(ownerOf(id)));
@@ -278,26 +290,22 @@ public class ProcessedCaseController {
         // a new batch can come with its first series of measurements; the series of an existing one are changed below it
         List<BigDecimal> capacities = id == null ? capacities(form, result) : List.of();
         validate(form, id, user, result);
-        // a batch is only ready for loading once every step that is not optional is done
-        if (form.getCompletedOn() != null) {
-            List<String> missing = new ArrayList<>();
-            for (CaseStep step : CaseStep.values()) {
-                if (!step.isOptional() && !steps.containsKey(step)) {
-                    missing.add(step.getLabel());
-                }
-            }
-            if (!missing.isEmpty()) {
-                result.rejectValue("completedOn", "stepsMissing",
-                        "Zum Fertigmelden fehlt noch das Datum für: " + String.join(", ", missing) + ".");
-            }
+        // begun on the day of the earliest step; without steps the day it was begun stays, a new batch today
+        LocalDate processedOn = steps.values().stream().min(Comparator.naturalOrder())
+                .orElse(batch.getProcessedOn() != null ? batch.getProcessedOn() : LocalDate.now());
+        // completed when it is reported so, and it stays completed until it is reopened
+        LocalDate completedOn = batch.getCompletedOn() != null ? batch.getCompletedOn()
+                : form.isComplete() ? LocalDate.now() : null;
+        if (completedOn != null) {
+            completion(form, steps, completedOn, result);
         }
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
             batch.setOwner(user.getId());
             batch.setCasingLot(form.getCasingLot());
             batch.setQuantity(form.getQuantity());
-            batch.setProcessedOn(form.getProcessedOn());
-            batch.setCompletedOn(form.getCompletedOn());
+            batch.setProcessedOn(processedOn);
+            batch.setCompletedOn(completedOn);
             if (id == null) {
                 // where the cases came from is fixed once the batch exists
                 batch.setSourceBatch(form.getSourceBatch());
@@ -313,7 +321,7 @@ public class ProcessedCaseController {
             batch.setMandrelDiameter(form.isMandrelUsed() ? LengthUnit.MILLIMETER.toSi(form.getMandrelDiameter()) : null);
             try {
                 service.save(batch, steps, capacities);
-                redirect.addFlashAttribute("success", form.getCompletedOn() == null
+                redirect.addFlashAttribute("success", completedOn == null
                         ? "Die Hülsencharge wurde gespeichert. Sie ist in Bearbeitung."
                         : "Die Hülsencharge wurde gespeichert. Sie ist fertig.");
                 return "redirect:" + PATH;
@@ -366,17 +374,29 @@ public class ProcessedCaseController {
         if (form.isMandrelUsed() && form.getMandrelDiameter() == null) {
             result.rejectValue("mandrelDiameter", "required", "Bitte den Durchmesser des Dorns angeben.");
         }
-        if (id != null && form.getCompletedOn() == null
-                && !batchRepository.findByOwnerAndProcessedCase(owner, id).isEmpty()) {
-            result.rejectValue("completedOn", "loaded", "Die Charge ist schon geladen und bleibt fertig.");
+    }
+
+    /**
+     * A batch is only ready for loading once every step that is not optional is done, before the day it was
+     * completed, and its case length is known.
+     */
+    private static void completion(ProcessedCaseForm form, Map<CaseStep, LocalDate> steps, LocalDate completedOn,
+                                   BindingResult result) {
+        List<String> missing = new ArrayList<>();
+        for (CaseStep step : CaseStep.values()) {
+            if (!step.isOptional() && !steps.containsKey(step)) {
+                missing.add(step.getLabel());
+            }
         }
-        if (form.getCompletedOn() != null) {
-            if (form.getCaseLength() == null) {
-                result.rejectValue("caseLength", "required", "Eine fertige Charge braucht die Hülsenlänge.");
-            }
-            if (form.getProcessedOn() != null && form.getCompletedOn().isBefore(form.getProcessedOn())) {
-                result.rejectValue("completedOn", "tooEarly", "Fertig kann die Charge erst ab dem Beginn sein.");
-            }
+        if (!missing.isEmpty()) {
+            result.reject("stepsMissing", "Zum Fertigmelden fehlt noch das Datum für: " + String.join(", ", missing) + ".");
+        }
+        if (steps.values().stream().anyMatch(doneOn -> doneOn.isAfter(completedOn))) {
+            result.reject("stepAfterCompletion", "Ein Arbeitsschritt liegt nach dem Tag, an dem die Charge fertig "
+                    + "gemeldet wurde (" + DATE.format(completedOn) + ").");
+        }
+        if (form.getCaseLength() == null) {
+            result.rejectValue("caseLength", "required", "Eine fertige Charge braucht die Hülsenlänge.");
         }
     }
 
@@ -560,6 +580,13 @@ public class ProcessedCaseController {
         form.setSteps(all);
 
         model.addAttribute("form", form);
+        ProcessedCase stored = id == null ? null : find(id, user);
+        // derived, see save
+        model.addAttribute("processedOn", stored == null ? null : DATE.format(stored.getProcessedOn()));
+        model.addAttribute("completedOn", stored == null || stored.getCompletedOn() == null ? null
+                : DATE.format(stored.getCompletedOn()));
+        model.addAttribute("reopenAction", stored == null || stored.getCompletedOn() == null ? null
+                : PATH + "/" + id + "/reopen");
         model.addAttribute("locked", id != null && loaded(id, user.getId()));
         model.addAttribute("lotGroups", lotGroups(user));
         // for these the form starts at "fired once", see static/js/factory-lot.js

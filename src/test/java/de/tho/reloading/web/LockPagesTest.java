@@ -125,7 +125,6 @@ class LockPagesTest {
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
         mvc.perform(post(url).with(user("lock-cases-user")).with(csrf())
                         .param("casingLot", setup.casingLot().toString()).param("quantity", "50")
-                        .param("processedOn", "2026-10-01").param("completedOn", "2026-10-02")
                         .param("timesFired", "0").param("caseLength", "48.40"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Die Charge ist schon geladen.")));

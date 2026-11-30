@@ -62,7 +62,8 @@ class ErrorHandlingTest {
 
         // letters where a number, a date or an id belongs
         mvc.perform(post("/processed-cases").with(user("mismatch-user")).with(csrf())
-                        .param("casingLot", "kein-los").param("quantity", "viele").param("processedOn", "gestern")
+                        .param("casingLot", "kein-los").param("quantity", "viele")
+                        .param("steps[1].step", "CLEAN").param("steps[1].doneOn", "gestern")
                         .param("timesFired", "0").param("caseLength", "lang"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Bitte einen Eintrag aus der Liste wählen.")))
