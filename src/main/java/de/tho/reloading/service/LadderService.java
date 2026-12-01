@@ -125,6 +125,18 @@ public class LadderService {
         delete(stored.subList(Math.min(steps.size(), stored.size()), stored.size()));
     }
 
+    /**
+     * The day all steps were loaded on. It may be corrected also once the ladder was measured: it says nothing
+     * about what the cartridges are made of.
+     */
+    @Transactional
+    public void loadedOn(Ladder ladder, LocalDate loadedOn) {
+        for (Stored step : steps(ladder.getOwner(), ladder.getId())) {
+            step.batch().setLoadedOn(loadedOn);
+            batchRepository.save(step.batch());
+        }
+    }
+
     /** Deletes a ladder with its steps; the database refuses it if a step was measured. */
     @Transactional
     public void delete(Ladder ladder) {
