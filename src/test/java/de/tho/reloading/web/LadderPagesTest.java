@@ -330,7 +330,8 @@ class LadderPagesTest {
         mvc.perform(get("/velocity-series").with(user("measured-ladder-user")))
                 .andExpect(content().string(containsString("Ladeleiter, Stufe 2: 41.5 gr")));
         mvc.perform(get("/ladders").with(user("measured-ladder-user")))
-                .andExpect(content().string(containsString("2 von 3 gemessen")));
+                .andExpect(content().string(containsString("41 – 42 gr, 3 Stufen")))
+                .andExpect(content().string(containsString("action=\"/ladders/" + ladder + "/continue\"")));
 
         // measured: the ladder stays as it is
         mvc.perform(steps(ladder, setup, "40 41", "3"))
@@ -363,5 +364,43 @@ class LadderPagesTest {
                 .andExpect(redirectedUrl("/ladders/" + ladder + "/edit#comments"));
         mvc.perform(get("/ladders/" + ladder + "/edit").with(user("measured-ladder-user")))
                 .andExpect(content().string(containsString("Druckzeichen am Zündhütchen")));
+    }
+
+    @Test
+    void shouldContinueALadderWhereItEnds() throws Exception {
+        Bench.Setup setup = bench.setup("continue-ladder-user");
+        mvc.perform(recipe("/ladders", setup)).andExpect(status().is3xxRedirection());
+        Ladder ladder = only(setup.owner());
+        mvc.perform(steps(ladder.getId(), setup, "41 41.5 42", "3 4 5")).andExpect(status().is3xxRedirection());
+
+        // as many steps with as many cartridges, the same distance, one step above the highest
+        mvc.perform(post("/ladders/" + ladder.getId() + "/continue").with(user("continue-ladder-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("von 42.5 bis 43.5 gr")));
+        Ladder next = repository.findByOwner(setup.owner()).stream()
+                .filter(found -> !found.getId().equals(ladder.getId())).findFirst().orElseThrow();
+        assertThat(next.getBulletLot()).isEqualTo(setup.bulletLot());
+        assertThat(next.getRifle()).isEqualTo(setup.rifle());
+        List<Load> loads = loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), next.getId());
+        assertThat(loads).extracting(load -> WeightUnit.GRAIN.fromSi(load.getPowderCharge()).doubleValue())
+                .containsExactly(42.5, 43.0, 43.5);
+        List<CartridgeBatch> batches = batchRepository.findByOwnerAndLadder(setup.owner(), next.getId());
+        assertThat(batches).extracting(CartridgeBatch::getQuantity).containsExactlyInAnyOrder(3, 4, 5);
+        assertThat(batches).allSatisfy(batch -> {
+            assertThat(batch.getLoadedOn()).isEqualTo(java.time.LocalDate.now());
+            assertThat(batch.getPrimerLot()).isEqualTo(setup.primerLot());
+        });
+
+        // not with lots that are used up by now, and not a ladder of somebody else
+        var lot = bulletLots.findById(setup.bulletLot()).orElseThrow();
+        lot.setUsedUp(true);
+        bulletLots.save(lot);
+        mvc.perform(post("/ladders/" + ladder.getId() + "/continue").with(user("continue-ladder-user")).with(csrf()))
+                .andExpect(redirectedUrl("/ladders"))
+                .andExpect(flash().attribute("error", containsString(RecipeChecks.USED_UP)));
+        bench.register("continue-ladder-stranger");
+        mvc.perform(post("/ladders/" + ladder.getId() + "/continue").with(user("continue-ladder-stranger")).with(csrf()))
+                .andExpect(status().isNotFound());
+        assertThat(repository.findByOwner(setup.owner())).hasSize(2);
     }
 }
