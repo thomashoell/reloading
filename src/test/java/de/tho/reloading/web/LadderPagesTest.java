@@ -428,7 +428,7 @@ class LadderPagesTest {
                 .andExpect(redirectedUrl(page));
 
         mvc.perform(get(page).with(user("single-step-user")))
-                .andExpect(content().string(containsString("Stufe hinzufügen (42.5 gr)")))
+                .andExpect(content().string(containsString("style=\"width: 8rem\" value=\"42.5\"")))
                 .andExpect(content().string(containsString("action=\"/ladders/" + ladder + "/steps/2/delete\"")))
                 .andExpect(content().string(not(containsString("action=\"/ladders/" + ladder + "/steps/1/delete\""))));
 
@@ -468,5 +468,45 @@ class LadderPagesTest {
         mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("single-step-stranger")).with(csrf()))
                 .andExpect(status().isForbidden());
         assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder)).hasSize(2);
+    }
+
+    @Test
+    void shouldAddAStepBelowTheLowestOneInItsPlace() throws Exception {
+        Bench.Setup setup = bench.setup("lower-step-user");
+        mvc.perform(recipe("/ladders", setup)).andExpect(status().is3xxRedirection());
+        UUID ladder = only(setup.owner()).getId();
+        mvc.perform(steps(ladder, setup, "41 41.5 42", "3")).andExpect(status().is3xxRedirection());
+        String page = "/ladders/" + ladder + "/edit";
+        UUID lowest = loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder).getFirst().getId();
+
+        // a typed value goes where it belongs: below the lowest, the others move up
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("lower-step-user")).with(csrf())
+                        .param("value", "40.5").param("quantity", "2"))
+                .andExpect(redirectedUrl(page))
+                .andExpect(flash().attribute("success", "Stufe 1 mit 40.5 gr wurde hinzugefügt."));
+        List<Load> loads = loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder);
+        assertThat(loads).extracting(Load::getLadderStep).containsExactly(1, 2, 3, 4);
+        assertThat(loads).extracting(load -> WeightUnit.GRAIN.fromSi(load.getPowderCharge()).doubleValue())
+                .containsExactly(40.5, 41.0, 41.5, 42.0);
+        assertThat(loads.get(1).getId()).isEqualTo(lowest);
+        assertThat(batchRepository.findByOwnerAndLadder(setup.owner(), ladder).stream()
+                .filter(batch -> batch.getLoad().equals(loads.getFirst().getId())).findFirst().orElseThrow()
+                .getQuantity()).isEqualTo(2);
+        // and in between
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("lower-step-user")).with(csrf())
+                        .param("value", "41.2").param("quantity", "3"))
+                .andExpect(flash().attribute("success", "Stufe 3 mit 41.2 gr wurde hinzugefügt."));
+
+        // not twice the same, not nothing
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("lower-step-user")).with(csrf())
+                        .param("value", "41.0").param("quantity", "3"))
+                .andExpect(flash().attribute("error", "Eine Stufe mit 41 gr gibt es schon."));
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("lower-step-user")).with(csrf())
+                        .param("value", "0").param("quantity", "3"))
+                .andExpect(flash().attribute("error", containsString("größer als 0")));
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("lower-step-user")).with(csrf())
+                        .param("value", "39").param("quantity", "0"))
+                .andExpect(flash().attribute("error", containsString("ganze Zahl von 1 bis")));
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder)).hasSize(5);
     }
 }
