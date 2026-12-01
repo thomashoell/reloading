@@ -146,17 +146,17 @@
                     <select id="sizingDie" class="form-select" th:field="*{sizingDie}"
                             th:classappend="${#fields.hasErrors('sizingDie')} ? 'is-invalid'" aria-describedby="sizingDie-help">
                         <option value="">Nicht kalibriert</option>
-                        <option th:each="item : ${sizingDies}" th:value="${item.key}" th:text="${item.value}">Redding Type S</option>
+                        <option th:each="item : ${sizingDies}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">Redding Type S</option>
                     </select>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('sizingDie')}" th:errors="*{sizingDie}">Fehler</div>
                     <div class="form-text" id="sizingDie-help">Die Methode kommt aus der Matrize. <a th:href="@{/dies/new(kind='SIZING')}">Matrize anlegen</a></div>
                 </div>
                 <div class="col-sm-4">
                     <label for="bushing" class="form-label">Bushing <span class="lb-optional">optional</span></label>
-                    <select id="bushing" class="form-select" th:field="*{bushing}"
+                    <select id="bushing" class="form-select" data-maker-of="sizingDie" th:field="*{bushing}"
                             th:classappend="${#fields.hasErrors('bushing')} ? 'is-invalid'">
                         <option value="">Kein Bushing</option>
-                        <option th:each="item : ${bushings}" th:value="${item.key}" th:text="${item.value}">Redding .289</option>
+                        <option th:each="item : ${bushings}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">Redding .289</option>
                     </select>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('bushing')}" th:errors="*{bushing}">Fehler</div>
                 </div>
@@ -166,16 +166,16 @@
                 <select id="expanderDie" class="form-select" th:field="*{expanderDie}"
                         th:classappend="${#fields.hasErrors('expanderDie')} ? 'is-invalid'">
                     <option value="">Kein Dorn</option>
-                    <option th:each="item : ${expanderDies}" th:value="${item.key}" th:text="${item.value}">21st Century</option>
+                    <option th:each="item : ${expanderDies}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">21st Century</option>
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('expanderDie')}" th:errors="*{expanderDie}">Fehler</div>
             </div>
             <div class="mb-3">
                 <label for="mandrel" class="form-label">Aufweitdorn</label>
-                <select id="mandrel" class="form-select" th:field="*{mandrel}"
+                <select id="mandrel" class="form-select" data-maker-of="expanderDie" th:field="*{mandrel}"
                         th:classappend="${#fields.hasErrors('mandrel')} ? 'is-invalid'" aria-describedby="mandrel-help">
                     <option value="">Kein Dorn</option>
-                    <option th:each="item : ${mandrels}" th:value="${item.key}" th:text="${item.value}">21st Century 6.668 mm</option>
+                    <option th:each="item : ${mandrels}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">21st Century 6.668 mm</option>
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrel')}" th:errors="*{mandrel}">Fehler</div>
                 <div class="form-text" id="mandrel-help">Pflicht mit Dornmatrize. Bushings und Dorne legst du unter <a th:href="@{/die-parts}">Bushings und Dorne</a> an.</div>
@@ -211,6 +211,7 @@
 <script th:src="@{/js/length-field.js}" defer></script>
 <script th:src="@{/js/today.js}" defer></script>
 <script th:src="@{/js/factory-lot.js}" defer></script>
+<script th:src="@{/js/die-part-maker.js}" defer></script>
 <script th:src="@{/js/series-grid.js}" defer></script>
 </body>
 </html>
