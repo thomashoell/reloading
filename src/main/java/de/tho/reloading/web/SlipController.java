@@ -127,7 +127,8 @@ public class SlipController {
         List<Line> batch = List.of(
                 Line.of("Hülse", casingName(lot.getCasing())),
                 Line.of("Los", lot.describe()),
-                Line.of("Stück", cases.getQuantity().toString()),
+                // not counted: left blank to be written in
+                Line.of("Stück", cases.getQuantity() == null ? "" : cases.getQuantity().toString()),
                 Line.of("Verschossen", cases.getTimesFired() + "×"),
                 Line.of("Waffe", rifle(user, cases.getFiredFrom())),
                 Line.of("Begonnen am", DATE.format(cases.getProcessedOn())));

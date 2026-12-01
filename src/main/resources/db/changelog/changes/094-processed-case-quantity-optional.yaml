@@ -1,0 +1,11 @@
+# the number of cases of a batch is optional: not everyone counts them. ck_processed_case_quantity (> 0) stays and
+# lets NULL through.
+databaseChangeLog:
+  - changeSet:
+      id: 20261201-1094-processed-case-quantity-optional
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE processed_case ALTER COLUMN quantity DROP NOT NULL;

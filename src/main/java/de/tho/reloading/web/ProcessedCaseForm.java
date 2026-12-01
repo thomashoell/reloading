@@ -29,7 +29,7 @@ public class ProcessedCaseForm {
     @NotNull(message = "Bitte ein Hülsen-Los wählen.")
     private UUID casingLot;
 
-    @NotNull(message = "Bitte die Anzahl angeben.")
+    /** optional, not everyone counts the cases */
     @Positive(message = "Die Anzahl muss größer als 0 sein.")
     private Integer quantity;
 
