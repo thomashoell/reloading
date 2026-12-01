@@ -302,6 +302,11 @@ h1, h2, h3, .h1, .h2, .h3 {
     white-space: nowrap;
 }
 
+/* a second line under a value (lot, rifle, last step) may break: it is text, not a measure */
+.lb-tablecard tbody td .lb-sub {
+    white-space: normal;
+}
+
 .lb-tablecard tbody tr:last-child td {
     border-bottom: 0;
 }
@@ -960,4 +965,21 @@ fieldset > legend.form-label {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
     border-top: 0;
+}
+
+/* buttons that are only an icon, with a tooltip; first column of a list */
+.lb-iconbtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: .3rem .45rem;
+    line-height: 1;
+}
+
+.lb-tablecard tbody td.lb-actions {
+    padding-right: .25rem;
+}
+
+.lb-actions .lb-iconbtn + .lb-iconbtn {
+    margin-left: .25rem;
 }

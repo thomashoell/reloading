@@ -16,6 +16,7 @@ import de.tho.reloading.repository.CaseCapacitySeriesRepository;
 import de.tho.reloading.repository.CasingLotRepository;
 import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.repository.StatisticsRepository;
@@ -97,6 +98,7 @@ public class ProcessedCaseController {
     private final CasingRepository casingRepository;
     private final RifleRepository rifleRepository;
     private final CartridgeBatchRepository batchRepository;
+    private final LoadRepository recipes;
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
     private final CurrentUser currentUser;
@@ -108,7 +110,7 @@ public class ProcessedCaseController {
                                    StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository,
                                    CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
-                                   RifleRepository rifleRepository, CartridgeBatchRepository batchRepository,
+                                   RifleRepository rifleRepository, CartridgeBatchRepository batchRepository, LoadRepository recipes,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
                                    DieRepository dieRepository, DiePartRepository diePartRepository) {
         this.dieRepository = dieRepository;
@@ -121,6 +123,7 @@ public class ProcessedCaseController {
         this.casingRepository = casingRepository;
         this.rifleRepository = rifleRepository;
         this.batchRepository = batchRepository;
+        this.recipes = recipes;
         this.lookup = lookup;
         this.userData = userData;
         this.currentUser = currentUser;
@@ -193,9 +196,6 @@ public class ProcessedCaseController {
                             batch.getQuantity(),
                             batch.getTimesFired(),
                             batch.getFiredFrom() == null ? "" : rifles.get(batch.getFiredFrom()),
-                            LengthUnit.formatMillimetersAndInches(batch.getCaseLength(), 3),
-                            steps.getOrDefault(batch.getId(), Map.of()).containsKey(CaseStep.TRIM),
-                            batch.getCalibrationMethod() == null ? "" : batch.getCalibrationMethod().getLabel(),
                             batch.getCompletedOn() != null,
                             batch.getCompletedOn() == null ? "" : DATE.format(batch.getCompletedOn()),
                             lastStep(steps.getOrDefault(batch.getId(), Map.of())));
@@ -296,6 +296,12 @@ public class ProcessedCaseController {
         // what was loaded from the batch tells of the cases as they were
         if (id != null && loaded(id, user.getId())) {
             result.reject("loaded", "Die Charge ist schon geladen. Damit sich das zurückverfolgen lässt, bleibt sie, wie sie ist.");
+        }
+        // loads and ladders made of the batch take their casing from its lot
+        if (id != null && form.getCasingLot() != null && !form.getCasingLot().equals(batch.getCasingLot())
+                && recipes.countRecipesMadeOf(user.getId(), id) > 0) {
+            result.rejectValue("casingLot", "inRecipe", "Aus dieser Hülsencharge sind Ladungen oder Ladeleitern gemacht. "
+                    + "Das Hülsen-Los bleibt deshalb, wie es ist.");
         }
         Map<CaseStep, LocalDate> steps = steps(form);
         // a new batch can come with its first series of measurements; the series of an existing one are changed below it

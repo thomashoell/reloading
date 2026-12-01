@@ -70,6 +70,9 @@ class LadderPagesTest {
     @Autowired
     private CartridgeBatchRepository batchRepository;
 
+    @Autowired
+    private de.tho.reloading.repository.BulletLotRepository bulletLots;
+
     private MockMvc mvc;
 
     @BeforeEach
@@ -88,28 +91,26 @@ class LadderPagesTest {
         return request;
     }
 
-    /** The recipe of the bench: N555, 140 gr ELD Match, Lapua, BR-4, 71.12 mm, for the rifle of the setup. */
+    /**
+     * The recipe of the bench: N555, 140 gr ELD Match, Lapua, BR-4, 71.12 mm, made of the case batch and lots of
+     * the setup, for its rifle.
+     */
     private MockHttpServletRequestBuilder recipe(String url, Bench.Setup setup, String... changes) {
         Map<String, String> defaults = new LinkedHashMap<>();
         defaults.put("variable", "POWDER_CHARGE");
-        defaults.put("caliber", bench.creedmoor().toString());
-        defaults.put("casing", bench.casing().toString());
-        defaults.put("bullet", bench.bullet().toString());
-        defaults.put("powder", bench.powder().toString());
-        defaults.put("primer", bench.primer().toString());
+        defaults.put("processedCase", setup.caseBatch().toString());
+        defaults.put("bulletLot", setup.bulletLot().toString());
+        defaults.put("powderLot", setup.powderLot().toString());
+        defaults.put("primerLot", setup.primerLot().toString());
         defaults.put("overallLength", "71.12");
         defaults.put("baseToOgive", "54.3");
         defaults.put("rifle", setup.rifle().toString());
         return send(url, setup.subject(), defaults, changes);
     }
 
-    /** Steps made of the case batch and the lots of the setup. */
+    /** Steps loaded on 30.11.2026; they are made of the lots of the recipe. */
     private MockHttpServletRequestBuilder steps(UUID ladder, Bench.Setup setup, String values, String quantities) {
         Map<String, String> defaults = new LinkedHashMap<>();
-        defaults.put("processedCase", setup.caseBatch().toString());
-        defaults.put("bulletLot", setup.bulletLot().toString());
-        defaults.put("powderLot", setup.powderLot().toString());
-        defaults.put("primerLot", setup.primerLot().toString());
         defaults.put("loadedOn", "2026-11-30");
         defaults.put("values", values);
         defaults.put("quantities", quantities);
@@ -129,6 +130,11 @@ class LadderPagesTest {
         Ladder ladder = only(setup.owner());
         assertThat(ladder.getVariable()).isEqualTo(LadderVariable.POWDER_CHARGE);
         assertThat(ladder.getPowderCharge()).isNull();
+        // made of the lots, the products come from them
+        assertThat(ladder.getProcessedCase()).isEqualTo(setup.caseBatch());
+        assertThat(ladder.getBulletLot()).isEqualTo(setup.bulletLot());
+        assertThat(ladder.getBullet()).isEqualTo(bench.bullet());
+        assertThat(ladder.getCasing()).isEqualTo(bench.casing());
         String page = "/ladders/" + ladder.getId() + "/edit";
 
         // typed in any order, one number of cartridges for all
@@ -142,12 +148,29 @@ class LadderPagesTest {
         assertThat(loads).allSatisfy(load -> {
             assertThat(load.getOverallLength()).isEqualByComparingTo("0.07112");
             assertThat(load.getRifle()).isEqualTo(setup.rifle());
+            assertThat(load.getPowderLot()).isEqualTo(setup.powderLot());
         });
         List<CartridgeBatch> batches = batchRepository.findByOwnerAndLadder(setup.owner(), ladder.getId());
         assertThat(batches).hasSize(3).allSatisfy(batch -> {
             assertThat(batch.getQuantity()).isEqualTo(3);
             assertThat(batch.getProcessedCase()).isEqualTo(setup.caseBatch());
+            assertThat(batch.getBulletLot()).isEqualTo(setup.bulletLot());
+            assertThat(batch.getPowderLot()).isEqualTo(setup.powderLot());
+            assertThat(batch.getPrimerLot()).isEqualTo(setup.primerLot());
         });
+        mvc.perform(get(page).with(user("ladder-user")))
+                .andExpect(content().string(containsString("Geladen aus")))
+                .andExpect(content().string(containsString("Pulver: Vihtavuori N555, Los P-ladder-user")))
+                .andExpect(content().string(not(containsString("<select id=\"bulletLot\""))));
+
+        // other lots in the recipe reach the cartridges of the steps
+        UUID otherLot = bench.bulletLot(setup.owner(), bench.bullet(), "B2-ladder-user");
+        mvc.perform(recipe("/ladders/" + ladder.getId() + "/recipe", setup, "bulletLot", otherLot.toString()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(batchRepository.findByOwnerAndLadder(setup.owner(), ladder.getId()))
+                .allSatisfy(batch -> assertThat(batch.getBulletLot()).isEqualTo(otherLot));
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder.getId()))
+                .allSatisfy(load -> assertThat(load.getBulletLot()).isEqualTo(otherLot));
 
         // not among the loads and batches, but with the ladder
         mvc.perform(get("/loads").with(user("ladder-user")))
@@ -236,13 +259,17 @@ class LadderPagesTest {
                 .andExpect(content().string(containsString("ganze Zahl")));
         assertThat(loadRepository.findByOwner(setup.owner())).isEmpty();
 
-        // lots of another product
+        // a bullet that does not fit the cases
         UUID otherLot = bench.bulletLot(setup.owner(), bench.bullet("73"), "B73-strict-ladder-user");
-        mvc.perform(send("/ladders/" + ladder + "/steps", setup.subject(), Map.of(
-                        "processedCase", setup.caseBatch().toString(), "bulletLot", otherLot.toString(),
-                        "powderLot", setup.powderLot().toString(), "primerLot", setup.primerLot().toString(),
-                        "loadedOn", "2026-11-30", "values", "41 41.5", "quantities", "3")))
-                .andExpect(content().string(containsString("Dieses Los hat nicht das Geschoss der Ladung.")));
+        mvc.perform(recipe("/ladders/" + ladder + "/recipe", setup, "bulletLot", otherLot.toString()))
+                .andExpect(content().string(containsString("Dieses Geschoss passt nicht zum Kaliber.")));
+        // a lot used up since the recipe was saved makes no steps
+        var lot = bulletLots.findById(setup.bulletLot()).orElseThrow();
+        lot.setUsedUp(true);
+        bulletLots.save(lot);
+        mvc.perform(steps(ladder, setup, "41 41.5", "3"))
+                .andExpect(content().string(containsString(RecipeChecks.USED_UP)));
+        assertThat(loadRepository.findByOwner(setup.owner())).isEmpty();
 
         // somebody else's ladder is no business of a stranger
         bench.register("ladder-stranger");

@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * The steps of a ladder and what their cartridges are made of. The steps come as two columns of text, one line
+ * The steps of a ladder and how their cartridges were made; what they are made of is the recipe of the ladder. The steps come as two columns of text, one line
  * per step (see static/js/series-grid.js): the value of the step in the unit of the form (the weight unit of the
  * user for powder charges, millimeters for seating depths) and the number of cartridges. A single number of
  * cartridges stands for all steps.
@@ -18,14 +18,6 @@ import java.util.UUID;
 @Setter
 public class LadderStepsForm {
 
-    @NotNull(message = "Bitte eine Hülsencharge wählen.")
-    private UUID processedCase;
-    @NotNull(message = "Bitte ein Geschoss-Los wählen.")
-    private UUID bulletLot;
-    @NotNull(message = "Bitte ein Pulver-Los wählen.")
-    private UUID powderLot;
-    @NotNull(message = "Bitte ein Zündhütchen-Los wählen.")
-    private UUID primerLot;
     @NotNull(message = "Bitte das Datum angeben.")
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate loadedOn;

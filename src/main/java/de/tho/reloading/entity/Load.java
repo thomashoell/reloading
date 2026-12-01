@@ -9,9 +9,10 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * A load is a recipe: which components go into a cartridge and how. It names products, not lots; the cartridges
- * actually loaded with it are {@link CartridgeBatch}es, what it does is measured in {@link VelocitySeries}.
- * A user has every recipe once.
+ * A load is a recipe: which components go into a cartridge and how. It is made of a case batch and lots of
+ * bullet, powder and primer, and names their products as well; loads from before name products only. The
+ * cartridges actually loaded with it are {@link CartridgeBatch}es, made of its lots; what it does is measured in
+ * {@link VelocitySeries}. A user has every recipe once.
  * Measures are stored in SI base units (m, kg, s, K); conversion to grains, inches etc. is a concern of the UI.
  */
 @Getter
@@ -30,6 +31,11 @@ public class Load implements Recipe {
     private UUID bullet;
     private UUID powder;
     private UUID primer;
+    // user data: what it is made of; all null for a load from before, which only names products
+    private UUID processedCase;
+    private UUID bulletLot;
+    private UUID powderLot;
+    private UUID primerLot;
     // kilograms
     private BigDecimal powderCharge;
     // cartridge overall length (COAL), meters

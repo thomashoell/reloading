@@ -14,24 +14,23 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-public class LoadForm implements RecipeChecks.Products {
+public class LoadForm implements RecipeChecks.Lots {
 
-    // not stored: the caliber of a load is the one of its casing. It is chosen first and decides which casings
-    // and bullets fit
-    @NotNull(message = "Bitte ein Kaliber wählen.")
+    // not stored: the caliber of a load is the one of its cases. Optional: chosen first it narrows the case
+    // batches and bullet lots down to those that fit, otherwise it follows from the case batch
     private UUID caliber;
 
-    @NotNull(message = "Bitte eine Hülse wählen.")
-    private UUID casing;
+    @NotNull(message = "Bitte eine Hülsencharge wählen.")
+    private UUID processedCase;
 
-    @NotNull(message = "Bitte ein Geschoss wählen.")
-    private UUID bullet;
+    @NotNull(message = "Bitte ein Geschoss-Los wählen.")
+    private UUID bulletLot;
 
-    @NotNull(message = "Bitte ein Pulver wählen.")
-    private UUID powder;
+    @NotNull(message = "Bitte ein Pulver-Los wählen.")
+    private UUID powderLot;
 
-    @NotNull(message = "Bitte ein Zündhütchen wählen.")
-    private UUID primer;
+    @NotNull(message = "Bitte ein Zündhütchen-Los wählen.")
+    private UUID primerLot;
 
     @NotNull(message = "Bitte die Pulverladung angeben.")
     @Positive(message = "Die Pulverladung muss größer als 0 sein.")

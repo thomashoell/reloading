@@ -228,9 +228,10 @@ class ProcessedCasePagesTest {
         mvc.perform(get("/processed-cases").with(user("batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(today())))
-                .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
-                .andExpect(content().string(containsString("<td>B-LOT-1</td>")))
-                .andExpect(content().string(containsString("48.51 mm (1.91 in)")))
+                .andExpect(content().string(containsString("<span>Lapua Match 6.5 Creedmoor</span>")))
+                .andExpect(content().string(containsString(">Los B-LOT-1</div>")))
+                // length, trimming and sizing are on the batch, not in the list
+                .andExpect(content().string(not(containsString("48.51 mm (1.91 in)"))))
                 .andExpect(content().string(not(containsString("getrimmt"))))
                 .andExpect(content().string(containsString(">in Bearbeitung</span>")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
@@ -248,7 +249,7 @@ class ProcessedCasePagesTest {
 
         mvc.perform(get("/processed-cases").with(user("uncounted-batch-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>UNCOUNTED-1</td>")));
+                .andExpect(content().string(containsString(">Los UNCOUNTED-1</div>")));
         mvc.perform(get("/processed-cases/{id}/edit", batch.getId()).with(user("uncounted-batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"quantity\" value=\"\"")));
@@ -309,10 +310,10 @@ class ProcessedCasePagesTest {
         mvc.perform(get("/processed-cases").with(user("sized-batch-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("15.11.2026")))
-                .andExpect(content().string(containsString("<td>TRG (6.5 Creedmoor)</td>")))
-                .andExpect(content().string(containsString("getrimmt")))
+                // the rifle under the times fired
+                .andExpect(content().string(containsString(">TRG (6.5 Creedmoor)</div>")))
                 .andExpect(content().string(containsString(">fertig " + today() + "</span>")))
-                .andExpect(content().string(containsString("<td>Schulter und Hals</td>")));
+                .andExpect(content().string(not(containsString("Schulter und Hals"))));
 
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("sized-batch-user")))
                 .andExpect(status().isOk())
@@ -615,8 +616,7 @@ class ProcessedCasePagesTest {
         assertThat(service.steps(owner, id)).containsOnlyKeys(CaseStep.DEPRIME, CaseStep.SIZE, CaseStep.TRIM, CaseStep.PRIME);
         mvc.perform(get("/processed-cases").with(user("step-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString(">fertig " + today() + "</span>")))
-                .andExpect(content().string(containsString("getrimmt")));
+                .andExpect(content().string(containsString(">fertig " + today() + "</span>")));
     }
 
     @Test

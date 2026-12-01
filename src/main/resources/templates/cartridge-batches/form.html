@@ -16,7 +16,7 @@
     <p th:replace="~{fragments/layout :: ownernote}"></p>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div class="alert alert-info" role="status"
-         th:if="${caseBatches.isEmpty() or bulletLots.isEmpty() or powderLots.isEmpty() or primerLots.isEmpty()}">
+         th:if="${fixedLots.isEmpty() and (caseBatches.isEmpty() or bulletLots.isEmpty() or powderLots.isEmpty() or primerLots.isEmpty())}">
         Zu dieser Ladung fehlt noch:
         <a class="alert-link" th:if="${caseBatches.isEmpty()}" th:href="@{/processed-cases}">fertige Hülsencharge dieser Hülse</a>
         <a class="alert-link" th:if="${bulletLots.isEmpty()}" th:href="@{/bullet-lots/new}">Los dieses Geschosses</a>
@@ -36,6 +36,14 @@
             <input type="hidden" th:field="*{load}">
 
             <h2 class="lb-eyebrow d-block mb-3">Komponenten</h2>
+            <!-- a load made of lots: its cartridges are made of them -->
+            <div class="mb-3" th:unless="${fixedLots.isEmpty()}">
+                <span class="form-label d-block">Aus der Ladung</span>
+                <ul class="list-unstyled mb-0">
+                    <li th:each="line : ${fixedLots}" th:text="${line}">Hülsen: H-7K3QF, Lapua Match 6.5 Creedmoor, Los C-1</li>
+                </ul>
+            </div>
+            <th:block th:if="${fixedLots.isEmpty()}">
             <div class="mb-3">
                 <label for="processedCase" class="form-label">Hülsencharge</label>
                 <select id="processedCase" class="form-select" th:field="*{processedCase}"
@@ -76,6 +84,8 @@
                 </select>
                 <div class="invalid-feedback" id="primerLot-error" th:if="${#fields.hasErrors('primerLot')}" th:errors="*{primerLot}">Fehler</div>
             </div>
+
+            </th:block>
 
             <div class="row g-3 mb-3">
                 <div class="col-sm-6">

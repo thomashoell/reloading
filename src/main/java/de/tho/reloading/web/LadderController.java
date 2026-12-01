@@ -49,8 +49,8 @@ import java.util.UUID;
  * measured like any other, but they stay out of the lists of loads and cartridge batches and are shown and
  * changed here only.
  * <p>
- * A ladder is made in two parts: first the recipe, which all steps share, then on its page the steps and the case
- * batch and lots they are made of. Once a step was measured or its cases collected the ladder stays as it is,
+ * A ladder is made in two parts: first the recipe, which all steps share, with the case batch and lots they are
+ * made of (see {@link RecipeChecks#recipe}), then on its page the steps. Once a step was measured or its cases collected the ladder stays as it is,
  * like a cartridge batch. The page shows what each step did, and a step that did well becomes a load of its own
  * with "Als Ladung übernehmen", which starts a new load from it.
  * <p>
@@ -149,10 +149,11 @@ public class LadderController {
         Ladder ladder = find(id, user);
         LadderForm form = new LadderForm();
         form.setCaliber(checks.caliberOf(ladder.getCasing()));
-        form.setCasing(ladder.getCasing());
-        form.setBullet(ladder.getBullet());
-        form.setPowder(ladder.getPowder());
-        form.setPrimer(ladder.getPrimer());
+        // a ladder from before has none of them: they are chosen anew
+        form.setProcessedCase(ladder.getProcessedCase());
+        form.setBulletLot(ladder.getBulletLot());
+        form.setPowderLot(ladder.getPowderLot());
+        form.setPrimerLot(ladder.getPrimerLot());
         form.setVariable(ladder.getVariable());
         form.setPowderCharge(ladder.getPowderCharge() == null ? null : user.getWeightUnit().fromSi(ladder.getPowderCharge()));
         form.setOverallLength(LengthUnit.MILLIMETER.fromSi(ladder.getOverallLength()));
@@ -174,7 +175,7 @@ public class LadderController {
 
     private String saveRecipe(Ladder ladder, UUID id, AppUser user, LadderForm form, BindingResult result,
                               Model model, RedirectAttributes redirect) {
-        checks.products(form, user, result);
+        RecipeChecks.Products products = checks.recipe(form, id == null ? null : ladder, user, result);
         if (form.getVariable() == LadderVariable.BASE_TO_OGIVE) {
             // what the steps don't change must be known
             if (form.getPowderCharge() == null) {
@@ -185,15 +186,19 @@ public class LadderController {
                         "Bitte das Maß der Patronenlänge angeben: Die Stufen verschieben sie um so viel, wie ihr CBTO davon abweicht.");
             }
         }
-        if (!result.hasErrors()) {
+        if (!result.hasErrors() && products != null) {
             boolean charges = form.getVariable() == LadderVariable.POWDER_CHARGE;
             // the owner comes from the login, never from the request
             ladder.setOwner(user.getId());
             ladder.setVariable(form.getVariable());
-            ladder.setCasing(form.getCasing());
-            ladder.setBullet(form.getBullet());
-            ladder.setPowder(form.getPowder());
-            ladder.setPrimer(form.getPrimer());
+            ladder.setCasing(products.casing());
+            ladder.setBullet(products.bullet());
+            ladder.setPowder(products.powder());
+            ladder.setPrimer(products.primer());
+            ladder.setProcessedCase(form.getProcessedCase());
+            ladder.setBulletLot(form.getBulletLot());
+            ladder.setPowderLot(form.getPowderLot());
+            ladder.setPrimerLot(form.getPrimerLot());
             // the charge of a ladder of charges comes from its steps
             ladder.setPowderCharge(charges || form.getPowderCharge() == null ? null
                     : user.getWeightUnit().toSi(form.getPowderCharge()));
@@ -215,8 +220,11 @@ public class LadderController {
     }
 
     private String recipeForm(LadderForm form, UUID id, AppUser user, Model model) {
+        Ladder stored = id == null ? null : find(id, user);
         model.addAttribute("form", form);
-        checks.describeProducts(form, user, model);
+        checks.describeRecipe(form, stored, user, model);
+        // a ladder from before names products only
+        model.addAttribute("legacy", checks.legacyProducts(stored, user));
         model.addAttribute("variables", LadderVariable.values());
         model.addAttribute("weightSymbol", user.getWeightUnit().getSymbol());
         model.addAttribute("locked", id != null && used(find(id, user)));
@@ -240,10 +248,6 @@ public class LadderController {
             form.setLoadedOn(LocalDate.now());
         } else {
             CartridgeBatch first = steps.getFirst().batch();
-            form.setProcessedCase(first.getProcessedCase());
-            form.setBulletLot(first.getBulletLot());
-            form.setPowderLot(first.getPowderLot());
-            form.setPrimerLot(first.getPrimerLot());
             form.setLoadedOn(first.getLoadedOn());
             form.setSeatingDie(first.getSeatingDie());
             form.setCrimpDie(first.getCrimpDie());
@@ -264,21 +268,25 @@ public class LadderController {
         if (used(ladder)) {
             result.reject("used", LOCKED);
         }
-        UUID kept = stored.isEmpty() ? null : stored.getFirst().batch().getProcessedCase();
-        UUID fixed = checks.lots(ladder, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
-                form.getPrimerLot(), kept, stored.isEmpty() ? java.util.Set.of() : lotsOf(stored.getFirst().batch()),
-                user.getId(), result);
-        checks.dies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user.getId(), result);
-        if (fixed != null && ladder.getRifle() != null && !fixed.equals(ladder.getRifle())) {
-            Map<UUID, String> rifles = userData.rifles(user);
-            result.rejectValue("processedCase", "fixed", "Diese Hülsen sind teilkalibriert für " + rifles.get(fixed)
-                    + ", die Ladeleiter ist für " + rifles.get(ladder.getRifle()) + ".");
+        UUID fixed = null;
+        if (!ladder.hasLots()) {
+            result.reject("noLots", "Im Rezept fehlen noch die Hülsencharge und die Lose, aus denen die Stufen geladen werden.");
+        } else {
+            // made of the lots of the recipe: they are checked as well, a lot may be used up since. The page does not
+            // show them as fields
+            UUID kept = stored.isEmpty() ? null : stored.getFirst().batch().getProcessedCase();
+            org.springframework.validation.Errors lots =
+                    new org.springframework.validation.MapBindingResult(new java.util.HashMap<>(), "lots");
+            fixed = checks.lots(ladder, ladder.getProcessedCase(), ladder.getBulletLot(), ladder.getPowderLot(),
+                    ladder.getPrimerLot(), kept, stored.isEmpty() ? java.util.Set.of() : lotsOf(stored.getFirst().batch()),
+                    user.getId(), lots);
+            RecipeChecks.asGlobal(lots, result);
         }
+        checks.dies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user.getId(), result);
         List<LadderService.Step> steps = steps(ladder, form, user, result);
         if (!result.hasErrors()) {
             try {
-                service.saveSteps(ladder, new LadderService.Lots(form.getProcessedCase(), form.getBulletLot(),
-                        form.getPowderLot(), form.getPrimerLot(), form.getLoadedOn(),
+                service.saveSteps(ladder, new LadderService.Making(form.getLoadedOn(),
                         ladder.getRifle() != null ? ladder.getRifle() : fixed, form.getSeatingDie(),
                         form.getCrimpDie(), form.getSeatingStem()), steps);
                 String hint = checks.stemHint(ladder, form.getSeatingStem(), user.getId());
@@ -414,9 +422,9 @@ public class LadderController {
         model.addAttribute("chartAxis", (charges ? "Pulverladung in " : "CBTO in ") + symbol(ladder, user));
         model.addAttribute("stepsOpen", steps.isEmpty() || failed);
         model.addAttribute("locked", used(ladder));
-        checks.describeLots(ladder, form.getProcessedCase(), java.util.stream.Stream.of(form.getBulletLot(),
-                        form.getPowderLot(), form.getPrimerLot()).filter(java.util.Objects::nonNull)
-                .collect(java.util.stream.Collectors.toSet()), user, model);
+        // what the steps are made of: the case batch and lots of the recipe
+        model.addAttribute("lots", checks.describeLotsOf(ladder, user));
+        model.addAttribute("noLots", !ladder.hasLots());
         checks.describeDies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
         model.addAttribute("action", PATH + "/" + id + "/steps");

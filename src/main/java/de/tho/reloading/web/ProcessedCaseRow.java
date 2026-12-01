@@ -11,6 +11,5 @@ import java.util.UUID;
  * @param progress what was done last, e.g. "Glühen am 12.11.2026"; empty if no step is done
  */
 public record ProcessedCaseRow(UUID id, String code, String processedOn, String casing, String lotNumber, Integer quantity,
-                               int timesFired, String rifle, String caseLength, boolean trimmed, String calibration,
-                               boolean finished, String completedOn, String progress) {
+                               int timesFired, String rifle, boolean finished, String completedOn, String progress) {
 }

@@ -269,6 +269,16 @@ public class Bench {
         return loadRepository.save(load);
     }
 
+    /** Like {@link #load(Setup, String)}, but made of the case batch and the lots of the setup. */
+    public Load loadOfLots(Setup setup, String grains) {
+        Load load = load(setup, grains);
+        load.setProcessedCase(setup.caseBatch());
+        load.setBulletLot(setup.bulletLot());
+        load.setPowderLot(setup.powderLot());
+        load.setPrimerLot(setup.primerLot());
+        return loadRepository.save(load);
+    }
+
     /** 20 cartridges of the load, made of the case batch and the lots of the setup, for its rifle. */
     public CartridgeBatch batch(Setup setup, Load load, LocalDate loadedOn) {
         CartridgeBatch batch = new CartridgeBatch();
