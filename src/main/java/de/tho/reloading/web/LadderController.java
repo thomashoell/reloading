@@ -300,11 +300,17 @@ public class LadderController {
     }
 
     /**
-     * One more step on top: the distance of the two highest steps above the highest one, with as many cartridges
-     * as that has. The steps there are stay as they are, so this works also once they were measured.
+     * One more step with this value and as many cartridges, where it belongs among the others, also below the
+     * lowest one. Without a value it goes on top, the distance of the two highest steps above the highest one, with
+     * as many cartridges as that has. The steps there are keep their values, so this works also once they were
+     * measured.
+     *
+     * @param value    in the unit of the form: the weight unit of the user for charges, millimeters for depths
+     * @param quantity how many cartridges; without it, as many as the highest step has
      */
     @PostMapping("/{id}/steps/add")
-    public String addStep(@PathVariable UUID id, RedirectAttributes redirect) {
+    public String addStep(@PathVariable UUID id, @RequestParam(required = false) BigDecimal value,
+                          @RequestParam(required = false) Integer quantity, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id));
         Ladder ladder = find(id, user);
         List<LadderService.Stored> steps = service.steps(user.getId(), id);
@@ -314,10 +320,20 @@ public class LadderController {
             return back;
         }
         boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
-        BigDecimal value = nextStep(ladder, steps);
-        if (value.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0) {
-            redirect.addFlashAttribute("error", charges ? "So viel Pulver passt in keine Hülse mehr."
-                    : "Ein CBTO über 200 mm gibt es nicht.");
+        BigDecimal si = value == null ? nextStep(ladder, steps)
+                : charges ? user.getWeightUnit().toSi(value) : value.multiply(MILLIMETER);
+        if (si.signum() <= 0 || si.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0) {
+            redirect.addFlashAttribute("error", charges ? "Die Pulverladung muss größer als 0 sein und in eine Hülse passen."
+                    : "Das CBTO muss größer als 0 und höchstens 200 mm sein.");
+            return back;
+        }
+        if (steps.stream().anyMatch(step -> LadderService.valueOf(ladder, step.load()).compareTo(si) == 0)) {
+            redirect.addFlashAttribute("error", "Eine Stufe mit " + plain(display(ladder, si, user)) + " "
+                    + symbol(ladder, user) + " gibt es schon.");
+            return back;
+        }
+        if (quantity != null && (quantity < 1 || quantity > MAX_QUANTITY)) {
+            redirect.addFlashAttribute("error", "Die Anzahl Patronen ist eine ganze Zahl von 1 bis " + MAX_QUANTITY + ".");
             return back;
         }
         // made of what the other steps are made of: the lots must still be there, a lot may be used up since
@@ -331,9 +347,9 @@ public class LadderController {
                     lots.getAllErrors().stream().map(error -> error.getDefaultMessage()).toList()));
             return back;
         }
-        service.addStep(ladder, value, last.getQuantity());
-        redirect.addFlashAttribute("success", "Stufe " + (steps.size() + 1) + " mit "
-                + plain(display(ladder, value, user)) + " " + symbol(ladder, user) + " wurde hinzugefügt.");
+        int number = service.addStep(ladder, si, quantity != null ? quantity : last.getQuantity());
+        redirect.addFlashAttribute("success", "Stufe " + number + " mit "
+                + plain(display(ladder, si, user)) + " " + symbol(ladder, user) + " wurde hinzugefügt.");
         return back;
     }
 
@@ -597,8 +613,10 @@ public class LadderController {
         model.addAttribute("stepsOpen", steps.isEmpty() || failed);
         // one step more on top, see addStep; null if there can't be one
         BigDecimal next = steps.size() < MIN_STEPS || steps.size() >= MAX_STEPS ? null : nextStep(ladder, steps);
-        model.addAttribute("nextStep", next == null || next.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0 ? null
-                : plain(display(ladder, next, user)) + " " + symbol(ladder, user));
+        // proposed in the form: one step on top; any other value may be typed, also one below the lowest step
+        model.addAttribute("nextStep", next == null || next.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0
+                ? (steps.size() >= MIN_STEPS && steps.size() < MAX_STEPS ? "" : null) : plain(display(ladder, next, user)));
+        model.addAttribute("nextQuantity", steps.isEmpty() ? null : steps.getLast().batch().getQuantity());
         model.addAttribute("addStepAction", PATH + "/" + id + "/steps/add");
         model.addAttribute("canRemoveSteps", steps.size() > MIN_STEPS);
         model.addAttribute("locked", used(ladder));

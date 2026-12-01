@@ -125,14 +125,25 @@
                 </tbody>
             </table>
         </div>
-        <!-- one step more on top, without saving the whole ladder again -->
+        <!-- one step more, without saving the whole ladder again: proposed on top, any other value goes where it belongs -->
         <div class="lb-tablefoot" th:if="${canEdit and !readOnly and nextStep != null}">
-            <form method="post" th:action="@{${addStepAction}}">
+            <form method="post" class="d-flex flex-wrap align-items-end gap-2" th:action="@{${addStepAction}}">
+                <div>
+                    <label for="add-step-value" class="form-label small mb-1" th:text="${valueLabel}">Pulverladung (gr)</label>
+                    <input type="number" step="any" min="0" inputmode="decimal" id="add-step-value" name="value"
+                           class="form-control form-control-sm" style="width: 8rem" th:value="${nextStep}" required>
+                </div>
+                <div>
+                    <label for="add-step-quantity" class="form-label small mb-1">Patronen</label>
+                    <input type="number" step="1" min="1" max="1000" inputmode="numeric" id="add-step-quantity" name="quantity"
+                           class="form-control form-control-sm" style="width: 6rem" th:value="${nextQuantity}" required>
+                </div>
                 <button type="submit" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1">
                     <svg th:replace="~{fragments/icons :: add}"></svg>
-                    <span th:text="|Stufe hinzufügen (${nextStep})|">Stufe hinzufügen (43.5 gr)</span>
+                    <span>Stufe hinzufügen</span>
                 </button>
             </form>
+            <div class="form-text">Die Stufe kommt an ihren Platz: Die Stufen bleiben nach ihrem Wert sortiert, auch unter der schwächsten.</div>
         </div>
     </section>
 

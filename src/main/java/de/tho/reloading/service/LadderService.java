@@ -99,15 +99,23 @@ public class LadderService {
     }
 
     /**
-     * One more step on top of the stored ones, with this value; its cartridges are made of what the highest step is
-     * made of and were loaded like them.
+     * One more step with this value, where it belongs: the steps stay in the order of their values, so the ones
+     * above it move up by one. Its cartridges are made of what the highest step is made of and were loaded like them.
+     *
+     * @return the number of the new step
      */
     @Transactional
-    public void addStep(Ladder ladder, BigDecimal value, int quantity) {
+    public int addStep(Ladder ladder, BigDecimal value, int quantity) {
         List<Stored> stored = steps(ladder.getOwner(), ladder.getId());
         CartridgeBatch like = stored.getLast().batch();
+        int below = (int) stored.stream().filter(step -> valueOf(ladder, step.load()).compareTo(value) < 0).count();
+        // downwards, so the number a step moves to is free already
+        for (Stored step : stored.subList(below, stored.size()).reversed()) {
+            step.load().setLadderStep(step.number() + 1);
+            loadRepository.save(step.load());
+        }
         Load load = new Load();
-        fill(load, ladder, value, stored.size() + 1);
+        fill(load, ladder, value, below + 1);
         load = loadRepository.save(load);
         CartridgeBatch batch = new CartridgeBatch();
         batch.setOwner(ladder.getOwner());
@@ -124,6 +132,7 @@ public class LadderService {
         batch.setCrimpDie(like.getCrimpDie());
         batch.setSeatingStem(like.getSeatingStem());
         batchRepository.save(batch);
+        return below + 1;
     }
 
     /** Removes step number n; the steps above it move down by one, so the numbers have no gaps. */
