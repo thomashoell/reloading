@@ -683,6 +683,8 @@ public class ProcessedCaseController {
         model.addAttribute("mandrels", userData.dieParts(user, DiePartKind.MANDREL));
         // only the parts of the maker of the chosen die are offered, see static/js/die-part-maker.js
         model.addAttribute("makers", userData.dieMakers(user));
+        // the bushing is asked for only with a die that takes one, see static/js/die-part-maker.js
+        model.addAttribute("bushingDies", userData.bushingDies(user));
         model.addAttribute("legacyCalibration", stored != null && stored.getSizingDie() == null
                 && stored.getCalibrationMethod() != null ? stored.getCalibrationMethod().getLabel() : null);
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));

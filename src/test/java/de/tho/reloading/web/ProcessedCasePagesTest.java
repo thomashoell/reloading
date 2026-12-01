@@ -237,6 +237,27 @@ class ProcessedCasePagesTest {
     }
 
     @Test
+    void shouldTakeABatchWithoutCount() throws Exception {
+        UUID owner = register("uncounted-batch-user");
+        UUID lot = casingLot(owner, "UNCOUNTED-1");
+
+        mvc.perform(form("/processed-cases", "uncounted-batch-user", lot, "quantity", ""))
+                .andExpect(redirectedUrl("/processed-cases"));
+        ProcessedCase batch = only(owner);
+        assertThat(batch.getQuantity()).isNull();
+
+        mvc.perform(get("/processed-cases").with(user("uncounted-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<td>UNCOUNTED-1</td>")));
+        mvc.perform(get("/processed-cases/{id}/edit", batch.getId()).with(user("uncounted-batch-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"quantity\" value=\"\"")));
+        // left blank on the slip, to be written in
+        mvc.perform(get("/processed-cases/{id}/slip", batch.getId()).with(user("uncounted-batch-user")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void shouldEditAndDeleteFiredAndSizedCases() throws Exception {
         UUID owner = register("sized-batch-user");
         UUID lot = casingLot(owner, "S-LOT-1");
@@ -298,6 +319,10 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("Hülsencharge bearbeiten")))
                 .andExpect(content().string(containsString("value=\"2026-11-15\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">Hornady SIZING SHOULDER_AND_NECK Bushing, 6.5 Creedmoor (Schulter und Hals, Bushing)<")))
+                // the bushing is asked for with a die that takes one, the mandrel with an expander die
+                .andExpect(content().string(containsString("data-takes=\"bushing\"")))
+                .andExpect(content().string(containsString("data-part-field=\"sizingDie\" data-part-takes=\"bushing\"")))
+                .andExpect(content().string(containsString("data-part-field=\"expanderDie\"")))
                 .andExpect(content().string(containsString("Noch keine Messreihe")))
                 .andExpect(content().string(containsString("selected=\"selected\">S-LOT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG (6.5 Creedmoor)<")))

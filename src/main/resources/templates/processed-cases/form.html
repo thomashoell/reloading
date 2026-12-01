@@ -52,7 +52,7 @@
                 <div class="invalid-feedback" id="casingLot-error" th:if="${#fields.hasErrors('casingLot')}" th:errors="*{casingLot}">Fehler</div>
             </div>
             <div class="mb-3">
-                <label for="quantity" class="form-label">Anzahl Hülsen</label>
+                <label for="quantity" class="form-label">Anzahl Hülsen <span class="lb-optional">optional</span></label>
                 <input type="number" step="1" min="1" inputmode="numeric" id="quantity" class="form-control" th:field="*{quantity}"
                        th:classappend="${#fields.hasErrors('quantity')} ? 'is-invalid'"
                        th:attr="aria-describedby=${#fields.hasErrors('quantity')} ? 'quantity-error'">
@@ -146,12 +146,13 @@
                     <select id="sizingDie" class="form-select" th:field="*{sizingDie}"
                             th:classappend="${#fields.hasErrors('sizingDie')} ? 'is-invalid'" aria-describedby="sizingDie-help">
                         <option value="">Nicht kalibriert</option>
-                        <option th:each="item : ${sizingDies}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">Redding Type S</option>
+                        <option th:each="item : ${sizingDies}" th:value="${item.key}" th:text="${item.value}"
+                                th:attr="data-maker=${makers[item.key]},data-takes=${bushingDies.contains(item.key)} ? 'bushing'">Redding Type S</option>
                     </select>
                     <div class="invalid-feedback" th:if="${#fields.hasErrors('sizingDie')}" th:errors="*{sizingDie}">Fehler</div>
                     <div class="form-text" id="sizingDie-help">Die Methode kommt aus der Matrize. <a th:href="@{/dies/new(kind='SIZING')}">Matrize anlegen</a></div>
                 </div>
-                <div class="col-sm-4">
+                <div class="col-sm-4" data-part-field="sizingDie" data-part-takes="bushing">
                     <label for="bushing" class="form-label">Bushing <span class="lb-optional">optional</span></label>
                     <select id="bushing" class="form-select" data-maker-of="sizingDie" th:field="*{bushing}"
                             th:classappend="${#fields.hasErrors('bushing')} ? 'is-invalid'">
@@ -170,7 +171,7 @@
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('expanderDie')}" th:errors="*{expanderDie}">Fehler</div>
             </div>
-            <div class="mb-3">
+            <div class="mb-3" data-part-field="expanderDie">
                 <label for="mandrel" class="form-label">Aufweitdorn</label>
                 <select id="mandrel" class="form-select" data-maker-of="expanderDie" th:field="*{mandrel}"
                         th:classappend="${#fields.hasErrors('mandrel')} ? 'is-invalid'" aria-describedby="mandrel-help">
@@ -178,8 +179,10 @@
                     <option th:each="item : ${mandrels}" th:value="${item.key}" th:text="${item.value}" th:attr="data-maker=${makers[item.key]}">21st Century 6.668 mm</option>
                 </select>
                 <div class="invalid-feedback" th:if="${#fields.hasErrors('mandrel')}" th:errors="*{mandrel}">Fehler</div>
-                <div class="form-text" id="mandrel-help">Pflicht mit Dornmatrize. Bushings und Dorne legst du unter <a th:href="@{/die-parts}">Bushings und Dorne</a> an.</div>
+                <div class="form-text" id="mandrel-help">Pflicht mit Dornmatrize.</div>
             </div>
+            <p class="form-text">Bushings und Aufweitdorne legst du unter <a th:href="@{/die-parts}">Bushings und Dorne</a>
+                an; gefragt wird nach ihnen erst mit einer passenden Matrize.</p>
 
             <div class="d-flex gap-2 mt-4">
                 <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Speichern</button>

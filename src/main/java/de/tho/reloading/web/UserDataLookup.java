@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -129,6 +130,12 @@ public class UserDataLookup {
         diePartRepository.findByOwner(user.getId()).stream().filter(part -> part.getManufacturer() != null)
                 .forEach(part -> makers.put(part.getId(), part.getManufacturer()));
         return makers;
+    }
+
+    /** The sizing dies of the user that take a bushing; the bushing field is shown only with one of them. */
+    public Set<UUID> bushingDies(AppUser user) {
+        return dieRepository.findByOwnerAndKind(user.getId(), DieKind.SIZING).stream()
+                .filter(Die::isBushing).map(Die::getId).collect(Collectors.toSet());
     }
 
     /** What a bushing or mandrel is called: "Redding 7.341 mm (0.289 in), Titannitrid"; empty for null. */

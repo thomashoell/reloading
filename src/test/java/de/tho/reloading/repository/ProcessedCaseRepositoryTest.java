@@ -112,6 +112,15 @@ public class ProcessedCaseRepositoryTest {
     }
 
     @Test
+    void shouldKeepABatchThatWasNotCounted() {
+        ProcessedCase processedCase = data.newProcessedCase();
+        processedCase.setQuantity(null);
+
+        assertThat(sut.findById(sut.save(processedCase).getId())).get()
+                .satisfies(stored -> assertThat(stored.getQuantity()).isNull());
+    }
+
+    @Test
     void shouldRejectEmptyBatch() {
         ProcessedCase processedCase = data.newProcessedCase();
         processedCase.setQuantity(0);

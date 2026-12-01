@@ -319,7 +319,8 @@ public class RecipeChecks {
                 .forEach(cases -> {
                     UUID fixed = fixedRifle(cases);
                     caseBatches.put(cases.getId(), "Los " + casingLots.get(cases.getCasingLot()).describe()
-                            + ", " + DATE.format(cases.getProcessedOn()) + ", " + cases.getQuantity() + " Stück, "
+                            + ", " + DATE.format(cases.getProcessedOn())
+                            + (cases.getQuantity() == null ? "" : ", " + cases.getQuantity() + " Stück") + ", "
                             + cases.getTimesFired() + "× verschossen"
                             + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed)));
                 });
