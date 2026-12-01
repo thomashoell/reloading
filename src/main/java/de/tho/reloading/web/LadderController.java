@@ -119,14 +119,12 @@ public class LadderController {
         Map<UUID, String> rifles = userData.rifles(user);
         return ladders.stream().map(ladder -> {
             List<LadderService.Stored> steps = service.steps(user.getId(), ladder.getId());
-            List<UUID> batches = steps.stream().map(LadderService.Stored::batch).map(CartridgeBatch::getId).toList();
-            int measured = statistics.ofBatches(user.getId(), batches).size();
             String range = steps.isEmpty() ? "" : value(ladder, steps.getFirst(), user) + " – "
                     + value(ladder, steps.getLast(), user) + " " + symbol(ladder, user) + ", " + steps.size() + " Stufen";
             return new LadderRow(ladder.getId(), names.get(ladder.getId()), ladder.getVariable().getLabel(), range,
                     steps.isEmpty() ? "" : DATE.format(steps.getFirst().batch().getLoadedOn()),
                     ladder.getRifle() == null ? "" : rifles.get(ladder.getRifle()),
-                    steps.isEmpty() ? "" : measured + " von " + steps.size() + " gemessen");
+                    steps.size() >= MIN_STEPS);
         }).toList();
     }
 
@@ -320,6 +318,79 @@ public class LadderController {
         return "redirect:" + PATH + "/" + id + "/edit";
     }
 
+    /**
+     * A new ladder that goes on where this one ends: the same recipe and lots, as many steps with as many
+     * cartridges each, the same distance between the steps, starting one step above the highest one. Loaded today,
+     * with the dies of this one. Only of a ladder of the user's own: its lots are theirs.
+     */
+    @PostMapping("/{id}/continue")
+    public String continueLadder(@PathVariable UUID id, RedirectAttributes redirect) {
+        AppUser user = currentUser.get();
+        Ladder ladder = find(id, user);
+        List<LadderService.Stored> steps = service.steps(user.getId(), id);
+        if (steps.size() < MIN_STEPS) {
+            redirect.addFlashAttribute("error", "Fortsetzen lässt sich nur eine Ladeleiter mit Stufen.");
+            return "redirect:" + PATH;
+        }
+        if (!ladder.hasLots()) {
+            redirect.addFlashAttribute("error", "Im Rezept dieser Ladeleiter fehlen noch die Hülsencharge und die Lose.");
+            return "redirect:" + PATH + "/" + id + "/recipe";
+        }
+        // the steps climb: the last one is the highest
+        BigDecimal last = LadderService.valueOf(ladder, steps.getLast().load());
+        BigDecimal distance = last.subtract(LadderService.valueOf(ladder, steps.get(steps.size() - 2).load()));
+        List<LadderService.Step> next = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            next.add(new LadderService.Step(last.add(distance.multiply(BigDecimal.valueOf(i + 1L))),
+                    steps.get(i).batch().getQuantity()));
+        }
+        boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        if (next.getLast().value().compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0) {
+            redirect.addFlashAttribute("error", charges ? "So viel Pulver passt in keine Hülse mehr."
+                    : "Ein CBTO über 200 mm gibt es nicht.");
+            return "redirect:" + PATH;
+        }
+        // the lots must still be there to be loaded from: completed, not used up
+        LadderForm form = new LadderForm();
+        form.setProcessedCase(ladder.getProcessedCase());
+        form.setBulletLot(ladder.getBulletLot());
+        form.setPowderLot(ladder.getPowderLot());
+        form.setPrimerLot(ladder.getPrimerLot());
+        form.setRifle(ladder.getRifle());
+        org.springframework.validation.BindingResult checked =
+                new org.springframework.validation.BeanPropertyBindingResult(form, "form");
+        checks.recipe(form, null, user, checked);
+        if (checked.hasErrors()) {
+            redirect.addFlashAttribute("error", "Die Ladeleiter lässt sich so nicht fortsetzen: " + String.join(" ",
+                    checked.getAllErrors().stream().map(error -> error.getDefaultMessage()).toList()));
+            return "redirect:" + PATH;
+        }
+
+        Ladder copy = new Ladder();
+        copy.setOwner(user.getId());
+        copy.setVariable(ladder.getVariable());
+        copy.setCasing(ladder.getCasing());
+        copy.setBullet(ladder.getBullet());
+        copy.setPowder(ladder.getPowder());
+        copy.setPrimer(ladder.getPrimer());
+        copy.setProcessedCase(ladder.getProcessedCase());
+        copy.setBulletLot(ladder.getBulletLot());
+        copy.setPowderLot(ladder.getPowderLot());
+        copy.setPrimerLot(ladder.getPrimerLot());
+        copy.setPowderCharge(ladder.getPowderCharge());
+        copy.setOverallLength(ladder.getOverallLength());
+        copy.setBaseToOgive(ladder.getBaseToOgive());
+        copy.setRifle(ladder.getRifle());
+        CartridgeBatch first = steps.getFirst().batch();
+        Ladder saved = service.create(copy, new LadderService.Making(LocalDate.now(),
+                ladder.getRifle() != null ? ladder.getRifle() : first.getRifle(), first.getSeatingDie(),
+                first.getCrimpDie(), first.getSeatingStem()), next);
+        redirect.addFlashAttribute("success", "Die neue Ladeleiter geht von " + plain(display(ladder, next.getFirst().value(), user))
+                + " bis " + plain(display(ladder, next.getLast().value(), user)) + " " + symbol(ladder, user)
+                + ", geladen heute. Bitte Datum und Stufen prüfen.");
+        return "redirect:" + PATH + "/" + saved.getId() + "/edit";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id));
@@ -466,12 +537,20 @@ public class LadderController {
 
     /** The value of a step in the unit of the form, as a plain number: "42.5", "54.25". */
     private static String value(Ladder ladder, LadderService.Stored step, AppUser user) {
-        BigDecimal rounded = display(ladder, step, user).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros();
+        return plain(display(ladder, step, user));
+    }
+
+    private static String plain(BigDecimal value) {
+        BigDecimal rounded = value.setScale(3, RoundingMode.HALF_UP).stripTrailingZeros();
         return (rounded.scale() < 0 ? rounded.setScale(0) : rounded).toPlainString();
     }
 
     private static BigDecimal display(Ladder ladder, LadderService.Stored step, AppUser user) {
-        BigDecimal si = LadderService.valueOf(ladder, step.load());
+        return display(ladder, LadderService.valueOf(ladder, step.load()), user);
+    }
+
+    /** A value of a step in SI units in the unit of the form. */
+    private static BigDecimal display(Ladder ladder, BigDecimal si, AppUser user) {
         return ladder.getVariable() == LadderVariable.POWDER_CHARGE ? user.getWeightUnit().fromSi(si)
                 : si.divide(MILLIMETER);
     }

@@ -98,6 +98,14 @@ public class LadderService {
         return saved;
     }
 
+    /** A new ladder with its steps, all or nothing. */
+    @Transactional
+    public Ladder create(Ladder ladder, Making making, List<Step> steps) {
+        Ladder saved = save(ladder);
+        saveSteps(saved, making, steps);
+        return saved;
+    }
+
     /** Replaces the steps of a stored ladder with these; step n of before becomes step n of after. */
     @Transactional
     public void saveSteps(Ladder ladder, Making making, List<Step> steps) {
