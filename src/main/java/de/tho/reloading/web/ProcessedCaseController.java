@@ -681,6 +681,8 @@ public class ProcessedCaseController {
         model.addAttribute("expanderDies", userData.dies(user, DieKind.EXPANDER, caliber, form.getExpanderDie()));
         model.addAttribute("bushings", userData.dieParts(user, DiePartKind.BUSHING));
         model.addAttribute("mandrels", userData.dieParts(user, DiePartKind.MANDREL));
+        // only the parts of the maker of the chosen die are offered, see static/js/die-part-maker.js
+        model.addAttribute("makers", userData.dieMakers(user));
         model.addAttribute("legacyCalibration", stored != null && stored.getSizingDie() == null
                 && stored.getCalibrationMethod() != null ? stored.getCalibrationMethod().getLabel() : null);
         model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));

@@ -118,6 +118,19 @@ public class UserDataLookup {
         return names;
     }
 
+    /**
+     * Who made the dies and the bushings and mandrels of the user: id to manufacturer, only where it is known.
+     * For the form of a processed case, which offers only the parts that fit the chosen die.
+     */
+    public Map<UUID, UUID> dieMakers(AppUser user) {
+        Map<UUID, UUID> makers = new HashMap<>();
+        dieRepository.findByOwner(user.getId()).stream().filter(die -> die.getManufacturer() != null)
+                .forEach(die -> makers.put(die.getId(), die.getManufacturer()));
+        diePartRepository.findByOwner(user.getId()).stream().filter(part -> part.getManufacturer() != null)
+                .forEach(part -> makers.put(part.getId(), part.getManufacturer()));
+        return makers;
+    }
+
     /** What a bushing or mandrel is called: "Redding 7.341 mm (0.289 in), Titannitrid"; empty for null. */
     public String diePart(AppUser user, UUID id) {
         return id == null ? "" : diePartRepository.findByIdAndOwner(id, user.getId())
