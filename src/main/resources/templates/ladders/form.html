@@ -59,6 +59,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead>
                 <tr>
+                    <th scope="col"><span class="visually-hidden">Aktionen</span></th>
                     <th scope="col">Stufe</th>
                     <th scope="col" class="text-end" th:text="${valueLabel}">Pulverladung (gr)</th>
                     <th scope="col" class="text-end">Patronen</th>
@@ -68,11 +69,29 @@
                     <th scope="col" class="text-end"><abbr title="Standardabweichung der Geschwindigkeit in m/s">SD</abbr></th>
                     <th scope="col" class="text-end"><abbr title="Extreme Spread: Spanne zwischen langsamstem und schnellstem Schuss in m/s">ES</abbr></th>
                     <th scope="col" class="text-end"><abbr title="Unterschied des Mittelwerts zur vorigen gemessenen Stufe in m/s">Δ</abbr></th>
-                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                    <th scope="col">Messreihen</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="step : ${steps}">
+                    <td class="text-nowrap lb-actions">
+                        <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:if="${canEdit and !readOnly}"
+                           th:href="@{/velocity-series/new(batch=${step.batch})}" data-bs-toggle="tooltip" title="V0 erfassen"
+                           th:attr="aria-label=|V0 der Stufe ${step.number} erfassen|">
+                            <svg th:replace="~{fragments/icons :: add}"></svg>
+                        </a>
+                        <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}"
+                           data-bs-toggle="tooltip" title="Etikett drucken"
+                           th:attr="aria-label=|Etikett der Stufe ${step.number} drucken|">
+                            <svg th:replace="~{fragments/icons :: print}"></svg>
+                        </a>
+                        <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:if="${canEdit and !readOnly}"
+                           th:href="@{/loads/new(copy=${step.load})}" data-bs-toggle="tooltip"
+                           title="Als Ladung übernehmen: eine neue Ladung mit dieser Stufe anlegen"
+                           th:attr="aria-label=|Stufe ${step.number} als Ladung übernehmen|">
+                            <svg th:replace="~{fragments/icons :: copy}"></svg>
+                        </a>
+                    </td>
                     <td th:text="${step.number}">1</td>
                     <td class="text-end" th:text="${step.value}">42.5</td>
                     <td class="text-end" th:text="${step.quantity}">5</td>
@@ -85,13 +104,14 @@
                         <td class="text-end" th:text="${step.difference}">+12.3</td>
                     </th:block>
                     <td colspan="5" class="text-body-secondary" th:if="${step.figures == null}">noch nicht gemessen</td>
-                    <td class="text-end text-nowrap">
-                        <a class="btn btn-outline-secondary btn-sm" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}"
-                           th:attr="aria-label=|Etikett der Stufe ${step.number} drucken|">Etikett</a>
-                        <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !readOnly}" th:href="@{/velocity-series/new(batch=${step.batch})}"
-                           th:attr="aria-label=|V0 der Stufe ${step.number} erfassen|">V0 erfassen</a>
-                        <a class="btn btn-outline-primary btn-sm" th:if="${canEdit and !readOnly}" th:href="@{/loads/new(copy=${step.load})}"
-                           th:attr="aria-label=|Stufe ${step.number} als Ladung übernehmen|" title="Als Ladung übernehmen: eine neue Ladung mit dieser Stufe anlegen">Übernehmen</a>
+                    <td class="text-nowrap">
+                        <!-- the series of the step, to correct them; changing one leads back here -->
+                        <a class="btn btn-outline-primary btn-sm lb-iconbtn me-1" th:each="series : ${step.series}"
+                           th:href="@{/velocity-series/{id}/edit(id=${series.id})}" data-bs-toggle="tooltip"
+                           th:attr="aria-label=|V0-Messreihe der Stufe ${step.number} vom ${series.measuredOn} ${canEdit and !readOnly ? 'bearbeiten' : 'ansehen'}|,title=|Messreihe vom ${series.measuredOn} ${canEdit and !readOnly ? 'bearbeiten' : 'ansehen'}|">
+                            <th:block th:if="${canEdit and !readOnly}"><svg th:replace="~{fragments/icons :: edit}"></svg></th:block>
+                            <th:block th:unless="${canEdit and !readOnly}"><svg th:replace="~{fragments/icons :: view}"></svg></th:block>
+                        </a>
                     </td>
                 </tr>
                 </tbody>

@@ -72,6 +72,9 @@ class LadderPagesTest {
     private CartridgeBatchRepository batchRepository;
 
     @Autowired
+    private de.tho.reloading.repository.VelocitySeriesRepository seriesRepository;
+
+    @Autowired
     private de.tho.reloading.repository.BulletLotRepository bulletLots;
 
     private MockMvc mvc;
@@ -307,8 +310,23 @@ class LadderPagesTest {
                 .andExpect(content().string(containsString("849.33 m/s")))
                 .andExpect(content().string(containsString("+13.3")))
                 .andExpect(content().string(containsString("noch nicht gemessen")))
+                // the series of a step can be opened from it
+                .andExpect(content().string(containsString("title=\"Messreihe vom 30.11.2026 bearbeiten\"")))
                 .andExpect(content().string(containsString("<polyline")))
                 .andExpect(content().string(not(containsString("Endgültig löschen"))));
+        UUID series = seriesRepository.findByOwnerAndCartridgeBatchOrderByMeasuredOnAscIdAsc(setup.owner(),
+                batches.get(loads.getFirst().getId())).getFirst().getId();
+        mvc.perform(get("/ladders/" + ladder + "/edit").with(user("measured-ladder-user")))
+                .andExpect(content().string(containsString("href=\"/velocity-series/" + series + "/edit\"")));
+        // changed there, it leads back to the ladder
+        mvc.perform(get("/velocity-series/" + series + "/edit").with(user("measured-ladder-user")))
+                .andExpect(content().string(containsString("href=\"/ladders/" + ladder + "/edit\">Abbrechen<")));
+        mvc.perform(multipart("/velocity-series/" + series).with(user("measured-ladder-user")).with(csrf())
+                        .param("cartridgeBatch", batches.get(loads.getFirst().getId()).toString())
+                        .param("rifle", setup.rifle().toString())
+                        .param("measuredOn", "2026-11-30")
+                        .param("velocities", "835 837 836 838"))
+                .andExpect(redirectedUrl("/ladders/" + ladder + "/edit"));
         mvc.perform(get("/velocity-series").with(user("measured-ladder-user")))
                 .andExpect(content().string(containsString("Ladeleiter, Stufe 2: 41.5 gr")));
         mvc.perform(get("/ladders").with(user("measured-ladder-user")))

@@ -394,7 +394,11 @@ public class LadderController {
 
     /** One step on the page of its ladder and what its cartridges did, as far as they were measured. */
     public record StepView(int number, String value, int quantity, String code, UUID batch, UUID load,
-                           StatisticsRepository.VelocityFigures figures, String difference) {
+                           StatisticsRepository.VelocityFigures figures, String difference, List<SeriesLink> series) {
+    }
+
+    /** A series of measurements of a step, to open it: its id and the day it was measured, "01.12.2026". */
+    public record SeriesLink(UUID id, String measuredOn) {
     }
 
     /** @param failed whether the form comes back with errors: then its part is open */
@@ -418,9 +422,13 @@ public class LadderController {
                         "Stufe " + step.number() + ": " + value(ladder, step, user) + " " + symbol(ladder, user)
                                 + " · " + measured.mean().toPlainString() + " m/s"));
             }
+            List<SeriesLink> series = seriesRepository
+                    .findByOwnerAndCartridgeBatchOrderByMeasuredOnAscIdAsc(user.getId(), step.batch().getId()).stream()
+                    .map(found -> new SeriesLink(found.getId(), DATE.format(found.getMeasuredOn())))
+                    .toList();
             views.add(new StepView(step.number(), value(ladder, step, user), step.batch().getQuantity(),
                     ShortCode.Kind.CARTRIDGES.format(step.batch().getCode()), step.batch().getId(),
-                    step.load().getId(), measured, difference));
+                    step.load().getId(), measured, difference, series));
         }
         boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
         WeightUnit weight = user.getWeightUnit();
