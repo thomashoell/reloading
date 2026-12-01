@@ -196,9 +196,6 @@ public class ProcessedCaseController {
                             batch.getQuantity(),
                             batch.getTimesFired(),
                             batch.getFiredFrom() == null ? "" : rifles.get(batch.getFiredFrom()),
-                            LengthUnit.formatMillimetersAndInches(batch.getCaseLength(), 3),
-                            steps.getOrDefault(batch.getId(), Map.of()).containsKey(CaseStep.TRIM),
-                            batch.getCalibrationMethod() == null ? "" : batch.getCalibrationMethod().getLabel(),
                             batch.getCompletedOn() != null,
                             batch.getCompletedOn() == null ? "" : DATE.format(batch.getCompletedOn()),
                             lastStep(steps.getOrDefault(batch.getId(), Map.of())));

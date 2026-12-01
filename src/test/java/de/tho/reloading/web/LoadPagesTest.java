@@ -160,8 +160,8 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("<optgroup label=\"Hornady ELD Match 140 gr")))
                 .andExpect(content().string(containsString(">Hornady ELD Match 140 gr (9.1 g) · B-offer-load-user<")))
                 .andExpect(content().string(not(containsString("B-used-offer-load-user"))))
-                // a .224 bullet fits no caliber there are cases of
-                .andExpect(content().string(containsString("value=\"" + smallBullets + "\" data-calibers=\"\"")))
+                // a .224 bullet fits no caliber there are cases of: it carries none, so a chosen caliber hides it
+                .andExpect(content().string(containsString("value=\"" + smallBullets + "\">Hornady ELD Match 73 gr")))
                 .andExpect(content().string(containsString("<optgroup label=\"Vihtavuori N555\">")))
                 .andExpect(content().string(containsString(">Vihtavuori N555 · P-offer-load-user<")))
                 .andExpect(content().string(containsString("<optgroup label=\"CCI BR-4\">")))
