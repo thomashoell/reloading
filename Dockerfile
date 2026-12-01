@@ -2,7 +2,7 @@
 
 # The jar is platform independent: build it once on the build platform, so multi-arch images don't need QEMU.
 # Pin the images to their digests with .github/scripts/pin-images.py; Dependabot keeps tags and digests up to date.
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-26@sha256:b2c1ad85954592f9928e84327c65201f308ad9b5d8ed7d5b823717c97bf23fbb AS builder
+FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS builder
 
 # set by the release workflow (semantic-release)
 ARG VERSION=0.0.0-SNAPSHOT
