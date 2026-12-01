@@ -4,6 +4,7 @@ import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Rifle;
 import org.junit.jupiter.api.Test;
+import de.tho.reloading.entity.Bullet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jdbc.test.autoconfigure.DataJdbcTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -36,6 +37,9 @@ public class LoadRepositoryTest {
 
     @Autowired
     private LoadRepository sut;
+
+    @Autowired
+    private BulletRepository bullets;
 
     @Test
     void shouldSaveAndFindRecipe() {
@@ -116,5 +120,44 @@ public class LoadRepositoryTest {
         assertThatThrownBy(() -> sut.save(load))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_load_rifle");
+    }
+
+    @Test
+    void shouldBeMadeOfLotsOfItsProducts() {
+        Load load = data.newLoad();
+        load.setProcessedCase(data.processedCase().getId());
+        load.setBulletLot(data.bulletLot().getId());
+        load.setPowderLot(data.powderLot().getId());
+        load.setPrimerLot(data.primerLot().getId());
+        Load saved = sut.save(load);
+        assertThat(sut.findById(saved.getId())).get().satisfies(actual -> {
+            assertThat(actual.hasLots()).isTrue();
+            assertThat(actual.getBulletLot()).isEqualTo(load.getBulletLot());
+        });
+        assertThat(sut.countRecipesMadeOf(load.getOwner(), load.getPowderLot())).isEqualTo(1);
+        assertThat(sut.countRecipesMadeOf(load.getOwner(), load.getProcessedCase())).isEqualTo(1);
+
+        // a lot of another bullet than the one of the load. Last in this test: the violation aborts the transaction
+        Load other = data.newLoad();
+        other.setPowderCharge(TestData.POWDER_CHARGE.add(new BigDecimal("0.00001")));
+        other.setBullet(bullets.findAll().stream().map(Bullet::getId)
+                .filter(id -> !id.equals(load.getBullet())).findFirst().orElseThrow());
+        other.setProcessedCase(load.getProcessedCase());
+        other.setBulletLot(load.getBulletLot());
+        other.setPowderLot(load.getPowderLot());
+        other.setPrimerLot(load.getPrimerLot());
+        assertThatThrownBy(() -> sut.save(other))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_load_bullet_lot");
+    }
+
+    @Test
+    void shouldHaveAllLotsOrNone() {
+        Load load = data.newLoad();
+        load.setBulletLot(data.bulletLot().getId());
+
+        assertThatThrownBy(() -> sut.save(load))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_load_lots");
     }
 }

@@ -37,6 +37,11 @@ public class Ladder implements Recipe {
     private UUID bullet;
     private UUID powder;
     private UUID primer;
+    // user data: what all steps are made of; all null for a ladder from before, which only names products
+    private UUID processedCase;
+    private UUID bulletLot;
+    private UUID powderLot;
+    private UUID primerLot;
     // kilograms; null for a ladder of powder charges
     private BigDecimal powderCharge;
     // meters

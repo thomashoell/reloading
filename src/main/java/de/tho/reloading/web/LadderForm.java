@@ -16,19 +16,18 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-public class LadderForm implements RecipeChecks.Products {
+public class LadderForm implements RecipeChecks.Lots {
 
     // not stored, see LoadForm
-    @NotNull(message = "Bitte ein Kaliber wählen.")
     private UUID caliber;
-    @NotNull(message = "Bitte eine Hülse wählen.")
-    private UUID casing;
-    @NotNull(message = "Bitte ein Geschoss wählen.")
-    private UUID bullet;
-    @NotNull(message = "Bitte ein Pulver wählen.")
-    private UUID powder;
-    @NotNull(message = "Bitte ein Zündhütchen wählen.")
-    private UUID primer;
+    @NotNull(message = "Bitte eine Hülsencharge wählen.")
+    private UUID processedCase;
+    @NotNull(message = "Bitte ein Geschoss-Los wählen.")
+    private UUID bulletLot;
+    @NotNull(message = "Bitte ein Pulver-Los wählen.")
+    private UUID powderLot;
+    @NotNull(message = "Bitte ein Zündhütchen-Los wählen.")
+    private UUID primerLot;
     @NotNull(message = "Bitte wählen, worin sich die Stufen unterscheiden.")
     private LadderVariable variable = LadderVariable.POWDER_CHARGE;
     @Positive(message = "Die Pulverladung muss größer als 0 sein.")

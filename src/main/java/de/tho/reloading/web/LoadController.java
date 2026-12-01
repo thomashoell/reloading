@@ -47,7 +47,9 @@ import java.util.stream.Collectors;
 
 /**
  * User data: a load is a recipe, i.e. casing, bullet, powder with its charge, primer and the lengths of the
- * cartridge, optionally worked up for one rifle. It names products of the master data, not lots.
+ * cartridge, optionally worked up for one rifle. It is made of the case batches and lots of the user, and only
+ * those are chosen: the products come from them. The caliber may be chosen first to narrow down case batches and
+ * bullet lots, or follows from the case batch. Loads from before only name products; they stay as they are.
  * A user only sees and changes their own loads.
  * <p>
  * The cartridges loaded with a recipe are cartridge batches, its velocities are velocity series. Once a load has
@@ -221,14 +223,18 @@ public class LoadController {
 
     private String save(Load load, UUID id, AppUser user, LoadForm form, BindingResult result, Model model,
                         RedirectAttributes redirect) {
-        validate(form, user, result);
-        if (!result.hasErrors()) {
+        RecipeChecks.Products products = checks.recipe(form, id == null ? null : load, user, result);
+        if (!result.hasErrors() && products != null) {
             // the owner comes from the login, never from the request
             load.setOwner(user.getId());
-            load.setCasing(form.getCasing());
-            load.setBullet(form.getBullet());
-            load.setPowder(form.getPowder());
-            load.setPrimer(form.getPrimer());
+            load.setCasing(products.casing());
+            load.setBullet(products.bullet());
+            load.setPowder(products.powder());
+            load.setPrimer(products.primer());
+            load.setProcessedCase(form.getProcessedCase());
+            load.setBulletLot(form.getBulletLot());
+            load.setPowderLot(form.getPowderLot());
+            load.setPrimerLot(form.getPrimerLot());
             load.setPowderCharge(user.getWeightUnit().toSi(form.getPowderCharge()));
             load.setOverallLength(LengthUnit.MILLIMETER.toSi(form.getOverallLength()));
             load.setBaseToOgive(LengthUnit.MILLIMETER.toSi(form.getBaseToOgive()));
@@ -248,11 +254,6 @@ public class LoadController {
         return form(form, id, user, model);
     }
 
-    /** See {@link RecipeChecks#products}. */
-    private void validate(LoadForm form, AppUser user, BindingResult result) {
-        checks.products(form, user, result);
-    }
-
     /** A caliber without a bullet diameter takes any bullet. */
     static boolean fits(Bullet bullet, BigDecimal caliberDiameter) {
         return caliberDiameter == null
@@ -262,10 +263,11 @@ public class LoadController {
     private LoadForm toForm(Load load, AppUser user) {
         LoadForm form = new LoadForm();
         form.setCaliber(casingRepository.findById(load.getCasing()).map(Casing::getCaliber).orElse(null));
-        form.setCasing(load.getCasing());
-        form.setBullet(load.getBullet());
-        form.setPowder(load.getPowder());
-        form.setPrimer(load.getPrimer());
+        // a load from before has none of them: they are chosen anew
+        form.setProcessedCase(load.getProcessedCase());
+        form.setBulletLot(load.getBulletLot());
+        form.setPowderLot(load.getPowderLot());
+        form.setPrimerLot(load.getPrimerLot());
         form.setPowderCharge(user.getWeightUnit().fromSi(load.getPowderCharge()));
         form.setOverallLength(LengthUnit.MILLIMETER.fromSi(load.getOverallLength()));
         form.setBaseToOgive(LengthUnit.MILLIMETER.fromSi(load.getBaseToOgive()));
@@ -276,8 +278,11 @@ public class LoadController {
     /** @param id null for a new load */
     private String form(LoadForm form, UUID id, AppUser user, Model model) {
         WeightUnit unit = user.getWeightUnit();
+        Load stored = id == null ? null : find(id, user);
         model.addAttribute("form", form);
-        checks.describeProducts(form, user, model);
+        checks.describeRecipe(form, stored, user, model);
+        // a load from before names products only
+        model.addAttribute("legacy", checks.legacyProducts(stored, user));
         model.addAttribute("weightSymbol", unit.getSymbol());
         // a load that is loaded or measured can't be changed
         model.addAttribute("locked", id != null && inUse(find(id, user)));

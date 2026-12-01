@@ -26,10 +26,13 @@ import de.tho.reloading.repository.SeatingStemRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.DieKind;
+import de.tho.reloading.utility.ShortCode;
+import de.tho.reloading.utility.WeightUnit;
 import org.springframework.stereotype.Component;
 import org.springframework.ui.Model;
 import org.springframework.validation.Errors;
 
+import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -51,20 +54,36 @@ import java.util.stream.Collectors;
 @Component
 public class RecipeChecks {
 
-    /** The products of a recipe as a form sends them; the caliber is not stored but decides what fits. */
-    public interface Products {
+    /**
+     * What a recipe is made of as a form sends it: the case batch and the lots. The caliber is not stored; chosen
+     * first it narrows down what fits, otherwise it follows from the case batch.
+     */
+    public interface Lots {
 
         UUID getCaliber();
 
-        UUID getCasing();
+        UUID getProcessedCase();
 
-        UUID getBullet();
+        UUID getBulletLot();
 
-        UUID getPowder();
+        UUID getPowderLot();
 
-        UUID getPrimer();
+        UUID getPrimerLot();
 
         UUID getRifle();
+    }
+
+    /** The products of the lots of a recipe. */
+    public record Products(UUID casing, UUID bullet, UUID powder, UUID primer) {
+    }
+
+    /**
+     * A choice in a select box of a recipe.
+     *
+     * @param calibers the ids of the calibers it fits, separated by blanks, for static/js/load-caliber.js; empty
+     *                 if it fits none of those offered
+     */
+    public record Choice(UUID id, String label, String calibers) {
     }
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
@@ -81,7 +100,6 @@ public class RecipeChecks {
     private final BulletLotRepository bulletLotRepository;
     private final PowderLotRepository powderLotRepository;
     private final PrimerLotRepository primerLotRepository;
-    private final ProductOptions options;
     private final UserDataLookup userData;
     private final DieRepository dieRepository;
     private final SeatingStemRepository stemRepository;
@@ -91,7 +109,7 @@ public class RecipeChecks {
                         PrimerRepository primerRepository, RifleRepository rifleRepository,
                         ProcessedCaseRepository processedCaseRepository, CasingLotRepository casingLotRepository,
                         BulletLotRepository bulletLotRepository, PowderLotRepository powderLotRepository,
-                        PrimerLotRepository primerLotRepository, ProductOptions options, UserDataLookup userData,
+                        PrimerLotRepository primerLotRepository, UserDataLookup userData,
                         DieRepository dieRepository, SeatingStemRepository stemRepository) {
         this.dieRepository = dieRepository;
         this.stemRepository = stemRepository;
@@ -107,60 +125,268 @@ public class RecipeChecks {
         this.bulletLotRepository = bulletLotRepository;
         this.powderLotRepository = powderLotRepository;
         this.primerLotRepository = primerLotRepository;
-        this.options = options;
         this.userData = userData;
     }
 
     /**
-     * The products must exist, the rifle must belong to the user. Casing and bullet must fit the caliber that
-     * was chosen first; the form only offers those, see static/js/load-caliber.js.
+     * The case batch and the lots must belong to the user, the case batch must be completed and the lots not used
+     * up, unless the stored recipe is made of them already. The case batch must have the caliber chosen first, the
+     * bullet must fit the caliber of the cases. Cases that are sized for one rifle only don't go with a recipe for
+     * another one. The rifle must belong to the user.
+     *
+     * @param stored the recipe as it is stored; null for a new one
+     * @return the products of the lots; null if one of them is missing
      */
-    public void products(Products form, AppUser user, Errors result) {
+    public Products recipe(Lots form, Recipe stored, AppUser user, Errors result) {
+        UUID owner = user.getId();
         UUID caliber = form.getCaliber();
         if (caliber != null && !lookup.caliberNames().containsKey(caliber)) {
             result.rejectValue("caliber", "unknown", "Bitte ein Kaliber aus der Liste wählen.");
             caliber = null;
         }
-        if (form.getCasing() != null) {
-            Casing casing = casingRepository.findById(form.getCasing()).orElse(null);
-            if (casing == null) {
-                result.rejectValue("casing", "unknown", "Bitte eine Hülse aus der Liste wählen.");
-            } else if (caliber != null && !casing.getCaliber().equals(caliber)) {
-                result.rejectValue("casing", "wrongCaliber", "Diese Hülse hat nicht das gewählte Kaliber.");
-            }
-        }
-        if (form.getBullet() != null) {
-            Bullet bullet = bulletRepository.findById(form.getBullet()).orElse(null);
-            if (bullet == null) {
-                result.rejectValue("bullet", "unknown", "Bitte ein Geschoss aus der Liste wählen.");
-            } else if (caliber != null && !LoadController.fits(bullet, caliberCatalog.bulletDiameters().get(caliber))) {
-                result.rejectValue("bullet", "wrongDiameter", "Dieses Geschoss passt nicht zum gewählten Kaliber.");
-            }
-        }
-        if (form.getPowder() != null && powderRepository.findById(form.getPowder()).isEmpty()) {
-            result.rejectValue("powder", "unknown", "Bitte ein Pulver aus der Liste wählen.");
-        }
-        if (form.getPrimer() != null && primerRepository.findById(form.getPrimer()).isEmpty()) {
-            result.rejectValue("primer", "unknown", "Bitte ein Zündhütchen aus der Liste wählen.");
-        }
-        if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), user.getId()).isEmpty()) {
+        boolean rifleKnown = form.getRifle() == null
+                || rifleRepository.findByIdAndOwner(form.getRifle(), owner).isPresent();
+        if (!rifleKnown) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
         }
+        UUID casing = null;
+        if (form.getProcessedCase() != null) {
+            ProcessedCase cases = processedCaseRepository.findByIdAndOwner(form.getProcessedCase(), owner).orElse(null);
+            casing = cases == null ? null : casingOf(cases, owner);
+            UUID casesCaliber = casing == null ? null : caliberOf(casing);
+            UUID fixed = cases == null ? null : fixedRifle(cases);
+            if (cases == null || casing == null) {
+                result.rejectValue("processedCase", "unknown", "Bitte eine Hülsencharge aus der Liste wählen.");
+                casing = null;
+            } else if (cases.getCompletedOn() == null && (stored == null || !cases.getId().equals(stored.getProcessedCase()))) {
+                result.rejectValue("processedCase", "inProgress",
+                        "Diese Hülsencharge ist noch in Bearbeitung. Geladen werden nur fertige Chargen.");
+            } else if (caliber != null && !caliber.equals(casesCaliber)) {
+                result.rejectValue("processedCase", "wrongCaliber", "Diese Hülsencharge hat nicht das gewählte Kaliber.");
+            } else if (fixed != null && form.getRifle() != null && rifleKnown && !fixed.equals(form.getRifle())) {
+                Map<UUID, String> rifles = userData.rifles(user);
+                result.rejectValue("processedCase", "fixed", "Diese Hülsen sind teilkalibriert für " + rifles.get(fixed)
+                        + ", die Waffe ist " + rifles.get(form.getRifle()) + ".");
+            }
+            if (caliber == null) {
+                caliber = casesCaliber;
+            }
+        }
+        Set<UUID> kept = stored == null || !stored.hasLots() ? Set.of()
+                : Set.of(stored.getBulletLot(), stored.getPowderLot(), stored.getPrimerLot());
+        UUID bullet = null;
+        if (form.getBulletLot() != null) {
+            BulletLot lot = bulletLotRepository.findByIdAndOwner(form.getBulletLot(), owner).orElse(null);
+            if (lot == null) {
+                result.rejectValue("bulletLot", "unknown", "Bitte ein Geschoss-Los aus der Liste wählen.");
+            } else {
+                bullet = lot.getBullet();
+                if (lot.isUsedUp() && !kept.contains(lot.getId())) {
+                    result.rejectValue("bulletLot", "usedUp", USED_UP);
+                } else if (caliber != null && !LoadController.fits(bulletRepository.findById(bullet).orElseThrow(),
+                        caliberCatalog.bulletDiameters().get(caliber))) {
+                    result.rejectValue("bulletLot", "wrongDiameter", "Dieses Geschoss passt nicht zum Kaliber.");
+                }
+            }
+        }
+        UUID powder = null;
+        if (form.getPowderLot() != null) {
+            PowderLot lot = powderLotRepository.findByIdAndOwner(form.getPowderLot(), owner).orElse(null);
+            if (lot == null) {
+                result.rejectValue("powderLot", "unknown", "Bitte ein Pulver-Los aus der Liste wählen.");
+            } else {
+                powder = lot.getPowder();
+                if (lot.isUsedUp() && !kept.contains(lot.getId())) {
+                    result.rejectValue("powderLot", "usedUp", USED_UP);
+                }
+            }
+        }
+        UUID primer = null;
+        if (form.getPrimerLot() != null) {
+            PrimerLot lot = primerLotRepository.findByIdAndOwner(form.getPrimerLot(), owner).orElse(null);
+            if (lot == null) {
+                result.rejectValue("primerLot", "unknown", "Bitte ein Zündhütchen-Los aus der Liste wählen.");
+            } else {
+                primer = lot.getPrimer();
+                if (lot.isUsedUp() && !kept.contains(lot.getId())) {
+                    result.rejectValue("primerLot", "usedUp", USED_UP);
+                }
+            }
+        }
+        return casing == null || bullet == null || powder == null || primer == null ? null
+                : new Products(casing, bullet, powder, primer);
     }
 
     /**
-     * Model attributes caliberChoice, casingChoice, bulletChoice, powderChoice, primerChoice and rifles. The
-     * select boxes only hold what is chosen; the rest is searched (SearchController, search-select.js). The caliber
-     * comes first: casings and bullets are searched among those that fit it (load-caliber.js).
+     * Model attributes for the form of a recipe, see fragments/recipe.html: calibers, the calibers of the case
+     * batches there are; caseBatches, bulletLots, powderLots and primerLots, choices grouped by their product;
+     * rifles. Case batches are the completed ones, lots those that are not used up; what the form holds or the
+     * recipe is made of stays whatever it is. Case batches and bullet lots carry the calibers they fit, so the
+     * page can narrow them down (static/js/load-caliber.js).
+     *
+     * @param stored the recipe as it is stored; null for a new one
      */
-    public void describeProducts(Products form, AppUser user, Model model) {
-        UUID caliber = form.getCaliber();
-        model.addAttribute("caliberChoice", options.chosen(ProductOptions.Kind.CALIBERS, caliber, null, user));
-        model.addAttribute("casingChoice", options.chosen(ProductOptions.Kind.CASINGS, form.getCasing(), caliber, user));
-        model.addAttribute("bulletChoice", options.chosen(ProductOptions.Kind.BULLETS, form.getBullet(), null, user));
-        model.addAttribute("powderChoice", options.chosen(ProductOptions.Kind.POWDERS, form.getPowder(), null, user));
-        model.addAttribute("primerChoice", options.chosen(ProductOptions.Kind.PRIMERS, form.getPrimer(), null, user));
-        model.addAttribute("rifles", userData.rifles(user));
+    public void describeRecipe(Lots form, Recipe stored, AppUser user, Model model) {
+        UUID owner = user.getId();
+        WeightUnit unit = user.getWeightUnit();
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Map<UUID, String> caliberNames = lookup.caliberNames();
+        Map<UUID, String> rifles = userData.rifles(user);
+        Set<UUID> chosen = new java.util.HashSet<>();
+        java.util.stream.Stream.of(form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(), form.getPrimerLot())
+                .filter(java.util.Objects::nonNull).forEach(chosen::add);
+        if (stored != null && stored.hasLots()) {
+            chosen.addAll(List.of(stored.getProcessedCase(), stored.getBulletLot(), stored.getPowderLot(), stored.getPrimerLot()));
+        }
+
+        Map<UUID, CasingLot> casingLots = casingLotRepository.findByOwner(owner).stream()
+                .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
+        Map<UUID, Casing> casings = new java.util.HashMap<>();
+        casingLots.values().stream().map(CasingLot::getCasing).distinct()
+                .forEach(id -> casingRepository.findById(id).ifPresent(casing -> casings.put(id, casing)));
+        List<ProcessedCase> batches = processedCaseRepository.findByOwner(owner).stream()
+                .filter(cases -> cases.getCompletedOn() != null || chosen.contains(cases.getId()))
+                .filter(cases -> casings.containsKey(casingLots.get(cases.getCasingLot()).getCasing()))
+                .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
+                .toList();
+
+        // the calibers there are cases of, and the one chosen
+        Map<UUID, String> calibers = new LinkedHashMap<>();
+        java.util.stream.Stream.concat(
+                        batches.stream().map(cases -> casings.get(casingLots.get(cases.getCasingLot()).getCasing()).getCaliber()),
+                        java.util.stream.Stream.ofNullable(form.getCaliber()))
+                .filter(caliberNames::containsKey).distinct()
+                .sorted(Comparator.comparing(caliberNames::get, String.CASE_INSENSITIVE_ORDER))
+                .forEach(id -> calibers.put(id, caliberNames.get(id)));
+        model.addAttribute("calibers", calibers);
+
+        Map<String, List<Choice>> caseBatches = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (ProcessedCase cases : batches) {
+            CasingLot lot = casingLots.get(cases.getCasingLot());
+            Casing casing = casings.get(lot.getCasing());
+            UUID fixed = fixedRifle(cases);
+            String label = ShortCode.Kind.CASES.format(cases.getCode()) + " · Los " + lot.describe()
+                    + ", " + DATE.format(cases.getProcessedOn())
+                    + (cases.getQuantity() == null ? "" : ", " + cases.getQuantity() + " Stück")
+                    + ", " + cases.getTimesFired() + "× verschossen"
+                    + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed))
+                    + (cases.getCompletedOn() == null ? " (in Bearbeitung)" : "");
+            caseBatches.computeIfAbsent(casing.describe(manufacturers.get(casing.getManufacturer()),
+                            caliberNames.get(casing.getCaliber())), key -> new java.util.ArrayList<>())
+                    .add(new Choice(cases.getId(), label, casing.getCaliber().toString()));
+        }
+        model.addAttribute("caseBatches", caseBatches);
+
+        Map<UUID, BigDecimal> diameters = caliberCatalog.bulletDiameters();
+        Map<String, List<Choice>> bulletLots = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (BulletLot lot : inStock(bulletLotRepository.findByOwner(owner), BulletLot::getId, chosen)) {
+            Bullet bullet = bulletRepository.findById(lot.getBullet()).orElse(null);
+            if (bullet == null) {
+                continue;
+            }
+            String fits = calibers.keySet().stream()
+                    .filter(caliber -> LoadController.fits(bullet, diameters.get(caliber)))
+                    .map(UUID::toString).collect(Collectors.joining(" "));
+            // the product with the lot: the closed select box shows only the option
+            String product = manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
+                    + unit.formatBullet(bullet.getWeight());
+            bulletLots.computeIfAbsent(product, key -> new java.util.ArrayList<>())
+                    .add(new Choice(lot.getId(), product + " · " + lot.describe() + used(lot), fits));
+        }
+        model.addAttribute("bulletLots", sorted(bulletLots));
+
+        Map<String, List<Choice>> powderLots = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (PowderLot lot : inStock(powderLotRepository.findByOwner(owner), PowderLot::getId, chosen)) {
+            powderRepository.findById(lot.getPowder()).ifPresent(powder -> {
+                String product = manufacturers.get(powder.getManufacturer()) + " " + powder.getName();
+                powderLots.computeIfAbsent(product, key -> new java.util.ArrayList<>())
+                        .add(new Choice(lot.getId(), product + " · " + lotNumber(lot.getLotNumber()) + used(lot), ""));
+            });
+        }
+        model.addAttribute("powderLots", sorted(powderLots));
+
+        Map<String, List<Choice>> primerLots = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (PrimerLot lot : inStock(primerLotRepository.findByOwner(owner), PrimerLot::getId, chosen)) {
+            primerRepository.findById(lot.getPrimer()).ifPresent(primer -> {
+                String product = manufacturers.get(primer.getManufacturer()) + " " + primer.getName();
+                primerLots.computeIfAbsent(product, key -> new java.util.ArrayList<>())
+                        .add(new Choice(lot.getId(), product + " · " + lotNumber(lot.getLotNumber()) + used(lot), ""));
+            });
+        }
+        model.addAttribute("primerLots", sorted(primerLots));
+        model.addAttribute("rifles", rifles);
+    }
+
+    /**
+     * What a recipe from before is made of, for its page: "Lapua Match 6.5 Creedmoor, Hornady ELD Match 140 gr,
+     * Vihtavuori N555, CCI BR-4"; null for a recipe made of lots.
+     */
+    public String legacyProducts(Recipe recipe, AppUser user) {
+        if (recipe == null || recipe.hasLots()) {
+            return null;
+        }
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Casing casing = casingRepository.findById(recipe.getCasing()).orElseThrow();
+        Bullet bullet = bulletRepository.findById(recipe.getBullet()).orElseThrow();
+        return casing.describe(manufacturers.get(casing.getManufacturer()), lookup.caliberNames().get(casing.getCaliber()))
+                + ", " + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
+                + user.getWeightUnit().formatBullet(bullet.getWeight())
+                + ", " + powderRepository.findById(recipe.getPowder())
+                .map(powder -> manufacturers.get(powder.getManufacturer()) + " " + powder.getName()).orElse("")
+                + ", " + primerRepository.findById(recipe.getPrimer())
+                .map(primer -> manufacturers.get(primer.getManufacturer()) + " " + primer.getName()).orElse("");
+    }
+
+    /**
+     * The case batch and lots of a recipe made of lots, to show them: "H-7K3QF (Lapua Match ...)", ...; empty for
+     * a recipe from before.
+     */
+    public List<String> describeLotsOf(Recipe recipe, AppUser user) {
+        if (recipe == null || !recipe.hasLots()) {
+            return List.of();
+        }
+        UUID owner = user.getId();
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        List<String> lines = new java.util.ArrayList<>();
+        processedCaseRepository.findByIdAndOwner(recipe.getProcessedCase(), owner).ifPresent(cases -> {
+            CasingLot lot = casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).orElseThrow();
+            Casing casing = casingRepository.findById(lot.getCasing()).orElseThrow();
+            lines.add("Hülsen: " + ShortCode.Kind.CASES.format(cases.getCode()) + ", "
+                    + casing.describe(manufacturers.get(casing.getManufacturer()), lookup.caliberNames().get(casing.getCaliber()))
+                    + ", Los " + lot.describe());
+        });
+        bulletLotRepository.findByIdAndOwner(recipe.getBulletLot(), owner).ifPresent(lot -> {
+            Bullet bullet = bulletRepository.findById(lot.getBullet()).orElseThrow();
+            lines.add("Geschoss: " + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
+                    + user.getWeightUnit().formatBullet(bullet.getWeight()) + ", Los " + lot.describe() + used(lot));
+        });
+        powderLotRepository.findByIdAndOwner(recipe.getPowderLot(), owner).ifPresent(lot -> lines.add("Pulver: "
+                + powderRepository.findById(lot.getPowder()).map(powder -> manufacturers.get(powder.getManufacturer())
+                + " " + powder.getName()).orElse("") + ", Los " + lotNumber(lot.getLotNumber()) + used(lot)));
+        primerLotRepository.findByIdAndOwner(recipe.getPrimerLot(), owner).ifPresent(lot -> lines.add("Zündhütchen: "
+                + primerRepository.findById(lot.getPrimer()).map(primer -> manufacturers.get(primer.getManufacturer())
+                + " " + primer.getName()).orElse("") + ", Los " + lotNumber(lot.getLotNumber()) + used(lot)));
+        return lines;
+    }
+
+    /** Errors of fields that a page does not show, as errors of the whole form, with their messages. */
+    static void asGlobal(Errors from, Errors to) {
+        from.getAllErrors().forEach(error -> to.reject(error.getCode() == null ? "invalid" : error.getCode(),
+                error.getDefaultMessage()));
+    }
+
+    private static String lotNumber(String number) {
+        return number == null ? "ohne Losnummer" : number;
+    }
+
+    private static String used(Lot lot) {
+        return lot.isUsedUp() ? " (verladen)" : "";
+    }
+
+    /** The choices of each group sorted by what they are called. */
+    private static Map<String, List<Choice>> sorted(Map<String, List<Choice>> groups) {
+        groups.values().forEach(choices -> choices.sort(Comparator.comparing(Choice::label, String.CASE_INSENSITIVE_ORDER)));
+        return groups;
     }
 
     /** The caliber of a casing, for a form that shows a stored recipe; null if there is no such casing. */

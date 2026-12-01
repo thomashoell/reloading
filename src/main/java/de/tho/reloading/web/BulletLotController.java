@@ -14,6 +14,7 @@ import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.NumberSeries;
 import de.tho.reloading.utility.WeightUnit;
 import de.tho.reloading.repository.CartridgeBatchRepository;
+import de.tho.reloading.repository.LoadRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -60,15 +61,17 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     private final Access access;
 
     private final CartridgeBatchRepository cartridgeBatches;
+    private final LoadRepository recipes;
 
     public BulletLotController(BulletLotRepository repository, BulletRepository products,
                                BulletMeasurementService measurements, StatisticsRepository statistics,
                                BulletMeasurementSeriesRepository seriesRepository,
-                               CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup,
+                               CartridgeBatchRepository cartridgeBatches, LoadRepository recipes, MasterDataLookup lookup,
                                CurrentUser currentUser, Access access) {
         super(lookup, currentUser, access);
         this.seriesRepository = seriesRepository;
         this.cartridgeBatches = cartridgeBatches;
+        this.recipes = recipes;
         this.repository = repository;
         this.products = products;
         this.measurements = measurements;
@@ -313,7 +316,8 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
 
     @Override
     protected boolean inUse(BulletLot lot) {
-        return cartridgeBatches.countByOwnerAndBulletLot(lot.getOwner(), lot.getId()) > 0;
+        return cartridgeBatches.countByOwnerAndBulletLot(lot.getOwner(), lot.getId()) > 0
+                || recipes.countRecipesMadeOf(lot.getOwner(), lot.getId()) > 0;
     }
 
     @Override

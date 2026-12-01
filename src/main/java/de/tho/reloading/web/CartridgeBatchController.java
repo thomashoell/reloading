@@ -168,6 +168,7 @@ public class CartridgeBatchController {
         }
         CartridgeBatchForm form = new CartridgeBatchForm();
         form.setLoad(recipe.get().getId());
+        fixLots(form, recipe.get());
         form.setLoadedOn(LocalDate.now());
         form.setRifle(recipe.get().getRifle());
         return form(form, null, recipe.get(), user, model);
@@ -242,6 +243,19 @@ public class CartridgeBatchController {
 
     private String save(CartridgeBatch batch, UUID id, Load recipe, AppUser user, CartridgeBatchForm form,
                         BindingResult result, Model model, RedirectAttributes redirect) {
+        if (recipe.hasLots()) {
+            // made of the lots of the load, whatever the request says; the page does not ask for them
+            fixLots(form, recipe);
+            BindingResult sent = result;
+            result = new org.springframework.validation.BeanPropertyBindingResult(form, "form");
+            for (org.springframework.validation.FieldError error : sent.getFieldErrors()) {
+                if (!LOT_FIELDS.contains(error.getField())) {
+                    result.addError(error);
+                }
+            }
+            sent.getGlobalErrors().forEach(result::addError);
+            model.addAttribute(BindingResult.MODEL_KEY_PREFIX + "form", result);
+        }
         if (id != null && used(batch)) {
             result.reject("used", "Zu dieser Patronencharge gibt es Messreihen oder gesammelte Hülsen. Damit sich das "
                     + "zurückverfolgen lässt, bleibt sie, wie sie ist.");
@@ -284,8 +298,15 @@ public class CartridgeBatchController {
     private void validate(CartridgeBatchForm form, CartridgeBatch batch, Load recipe, AppUser user,
                           BindingResult result) {
         UUID owner = user.getId();
+        // the lots of a load made of lots are not fields of the page: what is wrong with them is said for all of it,
+        // e.g. that one of them is used up by now
+        org.springframework.validation.Errors lots = recipe.hasLots()
+                ? new org.springframework.validation.MapBindingResult(new java.util.HashMap<>(), "lots") : result;
         UUID fixed = checks.lots(recipe, form.getProcessedCase(), form.getBulletLot(), form.getPowderLot(),
-                form.getPrimerLot(), batch.getProcessedCase(), lotsOf(batch), owner, result);
+                form.getPrimerLot(), batch.getProcessedCase(), lotsOf(batch), owner, lots);
+        if (lots != result) {
+            RecipeChecks.asGlobal(lots, result);
+        }
         checks.dies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), owner, result);
         if (form.getRifle() != null && rifleRepository.findByIdAndOwner(form.getRifle(), owner).isEmpty()) {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
@@ -309,6 +330,8 @@ public class CartridgeBatchController {
 
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
         checks.describeLots(recipe, form.getProcessedCase(), lotsOf(form), user, model);
+        // a load made of lots fixes them; empty for a load from before, whose batches choose them
+        model.addAttribute("fixedLots", checks.describeLotsOf(recipe, user));
         checks.describeDies(recipe, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("form", form);
         model.addAttribute("locked", id != null && used(find(id, user)));
@@ -322,6 +345,18 @@ public class CartridgeBatchController {
             comments.describe(model, CommentThread.Target.CARTRIDGE_BATCH, id, user);
         }
         return "cartridge-batches/form";
+    }
+
+    private static final java.util.Set<String> LOT_FIELDS = java.util.Set.of("processedCase", "bulletLot", "powderLot", "primerLot");
+
+    /** The cartridges of a load made of lots are made of them; a load from before leaves them to the form. */
+    private static void fixLots(CartridgeBatchForm form, Load recipe) {
+        if (recipe.hasLots()) {
+            form.setProcessedCase(recipe.getProcessedCase());
+            form.setBulletLot(recipe.getBulletLot());
+            form.setPowderLot(recipe.getPowderLot());
+            form.setPrimerLot(recipe.getPrimerLot());
+        }
     }
 
     private Load load(UUID id, AppUser user) {

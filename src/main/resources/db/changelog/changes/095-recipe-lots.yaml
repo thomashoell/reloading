@@ -1,0 +1,90 @@
+# loads and ladders are made of lots: the case batch and the lots of bullet, powder and primer. The products stay
+# as well: they are what the lots are of, and the database holds them to that (a lot only fits with its product).
+# The lots are all there or all missing: loads and ladders from before only name products. Those that were
+# loaded from one case batch and one lot of each take them over.
+databaseChangeLog:
+  - changeSet:
+      id: 20261201-1095-recipe-lots
+      author: tho
+
+      changes:
+        - sql:
+            comment: "a lot together with its product, for the foreign keys below"
+            sql: |
+              ALTER TABLE bullet_lot ADD CONSTRAINT uk_bullet_lot_id_bullet_owner UNIQUE (id, bullet, owner);
+              ALTER TABLE powder_lot ADD CONSTRAINT uk_powder_lot_id_powder_owner UNIQUE (id, powder, owner);
+              ALTER TABLE primer_lot ADD CONSTRAINT uk_primer_lot_id_primer_owner UNIQUE (id, primer, owner);
+        - sql:
+            sql: |
+              ALTER TABLE load
+                ADD COLUMN processed_case uuid,
+                ADD COLUMN bullet_lot uuid,
+                ADD COLUMN powder_lot uuid,
+                ADD COLUMN primer_lot uuid,
+                ADD CONSTRAINT fk_load_processed_case FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner),
+                ADD CONSTRAINT fk_load_bullet_lot FOREIGN KEY (bullet_lot, bullet, owner) REFERENCES bullet_lot (id, bullet, owner),
+                ADD CONSTRAINT fk_load_powder_lot FOREIGN KEY (powder_lot, powder, owner) REFERENCES powder_lot (id, powder, owner),
+                ADD CONSTRAINT fk_load_primer_lot FOREIGN KEY (primer_lot, primer, owner) REFERENCES primer_lot (id, primer, owner),
+                ADD CONSTRAINT ck_load_lots CHECK (num_nulls(processed_case, bullet_lot, powder_lot, primer_lot) IN (0, 4));
+              CREATE INDEX ix_load_processed_case ON load (processed_case);
+              CREATE INDEX ix_load_bullet_lot ON load (bullet_lot);
+              CREATE INDEX ix_load_powder_lot ON load (powder_lot);
+              CREATE INDEX ix_load_primer_lot ON load (primer_lot);
+              ALTER TABLE ladder
+                ADD COLUMN processed_case uuid,
+                ADD COLUMN bullet_lot uuid,
+                ADD COLUMN powder_lot uuid,
+                ADD COLUMN primer_lot uuid,
+                ADD CONSTRAINT fk_ladder_processed_case FOREIGN KEY (processed_case, owner) REFERENCES processed_case (id, owner),
+                ADD CONSTRAINT fk_ladder_bullet_lot FOREIGN KEY (bullet_lot, bullet, owner) REFERENCES bullet_lot (id, bullet, owner),
+                ADD CONSTRAINT fk_ladder_powder_lot FOREIGN KEY (powder_lot, powder, owner) REFERENCES powder_lot (id, powder, owner),
+                ADD CONSTRAINT fk_ladder_primer_lot FOREIGN KEY (primer_lot, primer, owner) REFERENCES primer_lot (id, primer, owner),
+                ADD CONSTRAINT ck_ladder_lots CHECK (num_nulls(processed_case, bullet_lot, powder_lot, primer_lot) IN (0, 4));
+              CREATE INDEX ix_ladder_processed_case ON ladder (processed_case);
+              CREATE INDEX ix_ladder_bullet_lot ON ladder (bullet_lot);
+              CREATE INDEX ix_ladder_powder_lot ON ladder (powder_lot);
+              CREATE INDEX ix_ladder_primer_lot ON ladder (primer_lot);
+        - sql:
+            comment: "a recipe is the same only with the same lots"
+            sql: |
+              DROP INDEX uk_load_recipe;
+              CREATE UNIQUE INDEX uk_load_recipe ON load
+                (owner, casing, bullet, powder, primer, processed_case, bullet_lot, powder_lot, primer_lot,
+                 powder_charge, overall_length, base_to_ogive, rifle)
+                NULLS NOT DISTINCT WHERE ladder IS NULL;
+        - sql:
+            comment: "what was loaded from one case batch and one lot of each is made of them"
+            sql: |
+              UPDATE load l
+                 SET processed_case = b.processed_case, bullet_lot = b.bullet_lot,
+                     powder_lot = b.powder_lot, primer_lot = b.primer_lot
+                FROM (SELECT load,
+                             (array_agg(processed_case))[1] AS processed_case,
+                             (array_agg(bullet_lot))[1] AS bullet_lot,
+                             (array_agg(powder_lot))[1] AS powder_lot,
+                             (array_agg(primer_lot))[1] AS primer_lot
+                        FROM cartridge_batch
+                       GROUP BY load
+                      HAVING count(DISTINCT (processed_case, bullet_lot, powder_lot, primer_lot)) = 1) b
+               WHERE b.load = l.id
+                 -- the database holds a lot to its product; a lot of another product would not be taken
+                 AND EXISTS (SELECT 1 FROM bullet_lot x WHERE x.id = b.bullet_lot AND x.bullet = l.bullet)
+                 AND EXISTS (SELECT 1 FROM powder_lot x WHERE x.id = b.powder_lot AND x.powder = l.powder)
+                 AND EXISTS (SELECT 1 FROM primer_lot x WHERE x.id = b.primer_lot AND x.primer = l.primer);
+              UPDATE ladder d
+                 SET processed_case = b.processed_case, bullet_lot = b.bullet_lot,
+                     powder_lot = b.powder_lot, primer_lot = b.primer_lot
+                FROM (SELECT ladder,
+                             (array_agg(processed_case))[1] AS processed_case,
+                             (array_agg(bullet_lot))[1] AS bullet_lot,
+                             (array_agg(powder_lot))[1] AS powder_lot,
+                             (array_agg(primer_lot))[1] AS primer_lot
+                        FROM cartridge_batch
+                       WHERE ladder IS NOT NULL
+                       GROUP BY ladder
+                      HAVING count(DISTINCT (processed_case, bullet_lot, powder_lot, primer_lot)) = 1) b
+               WHERE b.ladder = d.id
+                 -- the database holds a lot to its product; a lot of another product would not be taken
+                 AND EXISTS (SELECT 1 FROM bullet_lot x WHERE x.id = b.bullet_lot AND x.bullet = d.bullet)
+                 AND EXISTS (SELECT 1 FROM powder_lot x WHERE x.id = b.powder_lot AND x.powder = d.powder)
+                 AND EXISTS (SELECT 1 FROM primer_lot x WHERE x.id = b.primer_lot AND x.primer = d.primer);

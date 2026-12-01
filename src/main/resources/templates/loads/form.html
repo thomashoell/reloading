@@ -20,7 +20,7 @@
             </div>
             <fieldset th:disabled="${locked or readOnly}">
             <h2 class="lb-eyebrow d-block mb-3">Komponenten</h2>
-            <th:block th:replace="~{fragments/recipe :: products}"></th:block>
+            <th:block th:replace="~{fragments/recipe :: lots}"></th:block>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Ladedaten</h2>
             <div class="mb-3">
@@ -133,7 +133,6 @@
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/length-field.js}" defer></script>
 <script th:src="@{/js/tooltips.js}" defer></script>
-<script th:src="@{/js/search-select.js}" defer></script>
 <script th:src="@{/js/load-caliber.js}" defer></script>
 </body>
 </html>

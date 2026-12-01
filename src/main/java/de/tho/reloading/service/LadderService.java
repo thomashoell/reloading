@@ -32,9 +32,8 @@ public class LadderService {
     public record Step(BigDecimal value, int quantity) {
     }
 
-    /** What the cartridges of all steps are made of. */
-    public record Lots(UUID processedCase, UUID bulletLot, UUID powderLot, UUID primerLot, LocalDate loadedOn,
-                       UUID rifle, UUID seatingDie, UUID crimpDie, UUID seatingStem) {
+    /** How the cartridges of all steps were made; what they are made of comes from the recipe of the ladder. */
+    public record Making(LocalDate loadedOn, UUID rifle, UUID seatingDie, UUID crimpDie, UUID seatingStem) {
     }
 
     /** A stored step: its load and its cartridges. */
@@ -90,6 +89,9 @@ public class LadderService {
             loadRepository.save(step.load());
             if (step.batch() != null) {
                 step.batch().setRifle(saved.getRifle() != null ? saved.getRifle() : step.batch().getRifle());
+                if (saved.hasLots()) {
+                    lots(step.batch(), saved);
+                }
                 batchRepository.save(step.batch());
             }
         }
@@ -98,7 +100,7 @@ public class LadderService {
 
     /** Replaces the steps of a stored ladder with these; step n of before becomes step n of after. */
     @Transactional
-    public void saveSteps(Ladder ladder, Lots lots, List<Step> steps) {
+    public void saveSteps(Ladder ladder, Making making, List<Step> steps) {
         List<Stored> stored = steps(ladder.getOwner(), ladder.getId());
         for (int i = 0; i < steps.size(); i++) {
             Step step = steps.get(i);
@@ -111,16 +113,13 @@ public class LadderService {
             batch.setOwner(ladder.getOwner());
             batch.setLadder(ladder.getId());
             batch.setLoad(load.getId());
-            batch.setProcessedCase(lots.processedCase());
-            batch.setBulletLot(lots.bulletLot());
-            batch.setPowderLot(lots.powderLot());
-            batch.setPrimerLot(lots.primerLot());
+            lots(batch, ladder);
             batch.setQuantity(step.quantity());
-            batch.setLoadedOn(lots.loadedOn());
-            batch.setRifle(lots.rifle());
-            batch.setSeatingDie(lots.seatingDie());
-            batch.setCrimpDie(lots.crimpDie());
-            batch.setSeatingStem(lots.seatingStem());
+            batch.setLoadedOn(making.loadedOn());
+            batch.setRifle(making.rifle());
+            batch.setSeatingDie(making.seatingDie());
+            batch.setCrimpDie(making.crimpDie());
+            batch.setSeatingStem(making.seatingStem());
             batchRepository.save(batch);
         }
         delete(stored.subList(Math.min(steps.size(), stored.size()), stored.size()));
@@ -142,6 +141,14 @@ public class LadderService {
         }
     }
 
+    /** The cartridges of a step are made of the case batch and lots of the ladder. */
+    private static void lots(CartridgeBatch batch, Ladder ladder) {
+        batch.setProcessedCase(ladder.getProcessedCase());
+        batch.setBulletLot(ladder.getBulletLot());
+        batch.setPowderLot(ladder.getPowderLot());
+        batch.setPrimerLot(ladder.getPrimerLot());
+    }
+
     /**
      * The load of step number n with this value: the recipe of the ladder, and what the steps differ in from the
      * step. A seating depth moves the overall length with it.
@@ -154,6 +161,10 @@ public class LadderService {
         load.setBullet(ladder.getBullet());
         load.setPowder(ladder.getPowder());
         load.setPrimer(ladder.getPrimer());
+        load.setProcessedCase(ladder.getProcessedCase());
+        load.setBulletLot(ladder.getBulletLot());
+        load.setPowderLot(ladder.getPowderLot());
+        load.setPrimerLot(ladder.getPrimerLot());
         load.setRifle(ladder.getRifle());
         if (ladder.getVariable() == LadderVariable.POWDER_CHARGE) {
             load.setPowderCharge(value);
