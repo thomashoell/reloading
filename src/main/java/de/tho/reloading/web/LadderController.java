@@ -250,9 +250,6 @@ public class LadderController {
             form.setSeatingDie(first.getSeatingDie());
             form.setCrimpDie(first.getCrimpDie());
             form.setSeatingStem(first.getSeatingStem());
-            form.setValues(String.join("\n", steps.stream().map(step -> value(ladder, step, user)).toList()));
-            form.setQuantities(String.join("\n", steps.stream()
-                    .map(step -> String.valueOf(step.batch().getQuantity())).toList()));
         }
         return page(form, ladder, steps, user, model, false);
     }
@@ -281,7 +278,11 @@ public class LadderController {
             RecipeChecks.asGlobal(lots, result);
         }
         checks.dies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user.getId(), result);
-        List<LadderService.Step> steps = steps(ladder, form, user, result);
+        // the steps are typed in once; afterwards they are added and removed one by one (addStep, removeStep), and
+        // this form only changes how they were loaded
+        List<LadderService.Step> steps = stored.isEmpty() ? steps(ladder, form, user, result)
+                : stored.stream().map(step -> new LadderService.Step(LadderService.valueOf(ladder, step.load()),
+                step.batch().getQuantity())).toList();
         if (!result.hasErrors()) {
             try {
                 service.saveSteps(ladder, new LadderService.Making(form.getLoadedOn(),
@@ -296,6 +297,74 @@ public class LadderController {
             }
         }
         return page(form, ladder, stored, user, model, true);
+    }
+
+    /**
+     * One more step on top: the distance of the two highest steps above the highest one, with as many cartridges
+     * as that has. The steps there are stay as they are, so this works also once they were measured.
+     */
+    @PostMapping("/{id}/steps/add")
+    public String addStep(@PathVariable UUID id, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        Ladder ladder = find(id, user);
+        List<LadderService.Stored> steps = service.steps(user.getId(), id);
+        String back = "redirect:" + PATH + "/" + id + "/edit";
+        if (steps.size() < MIN_STEPS || steps.size() >= MAX_STEPS) {
+            redirect.addFlashAttribute("error", "Eine Ladeleiter hat " + MIN_STEPS + " bis " + MAX_STEPS + " Stufen.");
+            return back;
+        }
+        boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        BigDecimal value = nextStep(ladder, steps);
+        if (value.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0) {
+            redirect.addFlashAttribute("error", charges ? "So viel Pulver passt in keine Hülse mehr."
+                    : "Ein CBTO über 200 mm gibt es nicht.");
+            return back;
+        }
+        // made of what the other steps are made of: the lots must still be there, a lot may be used up since
+        CartridgeBatch last = steps.getLast().batch();
+        org.springframework.validation.Errors lots =
+                new org.springframework.validation.MapBindingResult(new java.util.HashMap<>(), "lots");
+        checks.lots(ladder, last.getProcessedCase(), last.getBulletLot(), last.getPowderLot(), last.getPrimerLot(),
+                last.getProcessedCase(), java.util.Set.of(), user.getId(), lots);
+        if (lots.hasErrors()) {
+            redirect.addFlashAttribute("error", "Keine Stufe mehr möglich: " + String.join(" ",
+                    lots.getAllErrors().stream().map(error -> error.getDefaultMessage()).toList()));
+            return back;
+        }
+        service.addStep(ladder, value, last.getQuantity());
+        redirect.addFlashAttribute("success", "Stufe " + (steps.size() + 1) + " mit "
+                + plain(display(ladder, value, user)) + " " + symbol(ladder, user) + " wurde hinzugefügt.");
+        return back;
+    }
+
+    /** Removes a step that was neither measured nor its cases collected; the steps above it move down. */
+    @PostMapping("/{id}/steps/{number}/delete")
+    public String removeStep(@PathVariable UUID id, @PathVariable int number, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        Ladder ladder = find(id, user);
+        List<LadderService.Stored> steps = service.steps(user.getId(), id);
+        String back = "redirect:" + PATH + "/" + id + "/edit";
+        if (number < 1 || number > steps.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        UUID batch = steps.get(number - 1).batch().getId();
+        if (steps.size() <= MIN_STEPS) {
+            redirect.addFlashAttribute("error", "Eine Ladeleiter hat mindestens " + MIN_STEPS + " Stufen.");
+        } else if (seriesRepository.countByOwnerAndCartridgeBatch(user.getId(), batch) > 0
+                || processedCaseRepository.countByOwnerAndSourceBatch(user.getId(), batch) > 0) {
+            redirect.addFlashAttribute("error", "Mit Stufe " + number + " wurde schon gemessen oder ihre Hülsen sind "
+                    + "gesammelt. Damit sich das zurückverfolgen lässt, bleibt sie.");
+        } else {
+            service.removeStep(ladder, number);
+            redirect.addFlashAttribute("success", "Stufe " + number + " wurde entfernt.");
+        }
+        return back;
+    }
+
+    /** The value one step above the highest: as far above it as it is above the one below. */
+    private static BigDecimal nextStep(Ladder ladder, List<LadderService.Stored> steps) {
+        BigDecimal last = LadderService.valueOf(ladder, steps.getLast().load());
+        return last.add(last.subtract(LadderService.valueOf(ladder, steps.get(steps.size() - 2).load())));
     }
 
     /** Corrects the day the steps were loaded on; also for a ladder that stays as it is otherwise. */
@@ -463,9 +532,14 @@ public class LadderController {
         return count;
     }
 
-    /** One step on the page of its ladder and what its cartridges did, as far as they were measured. */
+    /**
+     * One step on the page of its ladder and what its cartridges did, as far as they were measured.
+     *
+     * @param removable whether it can go on its own: nothing was measured with it or collected from it
+     */
     public record StepView(int number, String value, int quantity, String code, UUID batch, UUID load,
-                           StatisticsRepository.VelocityFigures figures, String difference, List<SeriesLink> series) {
+                           StatisticsRepository.VelocityFigures figures, String difference, List<SeriesLink> series,
+                           boolean removable) {
     }
 
     /** A series of measurements of a step, to open it: its id and the day it was measured, "01.12.2026". */
@@ -499,7 +573,8 @@ public class LadderController {
                     .toList();
             views.add(new StepView(step.number(), value(ladder, step, user), step.batch().getQuantity(),
                     ShortCode.Kind.CARTRIDGES.format(step.batch().getCode()), step.batch().getId(),
-                    step.load().getId(), measured, difference, series));
+                    step.load().getId(), measured, difference, series,
+                    series.isEmpty() && processedCaseRepository.countByOwnerAndSourceBatch(user.getId(), step.batch().getId()) == 0));
         }
         boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
         WeightUnit weight = user.getWeightUnit();
@@ -520,6 +595,12 @@ public class LadderController {
         model.addAttribute("chart", TemperatureChart.of(samples, null));
         model.addAttribute("chartAxis", (charges ? "Pulverladung in " : "CBTO in ") + symbol(ladder, user));
         model.addAttribute("stepsOpen", steps.isEmpty() || failed);
+        // one step more on top, see addStep; null if there can't be one
+        BigDecimal next = steps.size() < MIN_STEPS || steps.size() >= MAX_STEPS ? null : nextStep(ladder, steps);
+        model.addAttribute("nextStep", next == null || next.compareTo(charges ? MAX_CHARGE : MAX_LENGTH) > 0 ? null
+                : plain(display(ladder, next, user)) + " " + symbol(ladder, user));
+        model.addAttribute("addStepAction", PATH + "/" + id + "/steps/add");
+        model.addAttribute("canRemoveSteps", steps.size() > MIN_STEPS);
         model.addAttribute("locked", used(ladder));
         // what the steps are made of: the case batch and lots of the recipe
         model.addAttribute("lots", checks.describeLotsOf(ladder, user));

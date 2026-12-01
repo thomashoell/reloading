@@ -196,14 +196,21 @@ class LadderPagesTest {
         mvc.perform(get("/loads/new").param("copy", loads.get(1).getId().toString()).with(user("ladder-user")))
                 .andExpect(content().string(containsString("value=\"41.5\"")));
 
-        // fewer steps: the first ones keep their codes
+        // once there are steps, the form does not take others: they come and go one by one; it changes the date
+        mvc.perform(get(page).with(user("ladder-user")))
+                .andExpect(content().string(not(containsString("name=\"values\""))))
+                .andExpect(content().string(containsString(">Speichern<")));
         List<String> codes = batchRepository.findByOwnerAndLadder(setup.owner(), ladder.getId()).stream()
                 .map(CartridgeBatch::getCode).sorted().toList();
-        mvc.perform(steps(ladder.getId(), setup, "41.2 41.6", "2 4")).andExpect(status().is3xxRedirection());
-        List<CartridgeBatch> fewer = batchRepository.findByOwnerAndLadder(setup.owner(), ladder.getId());
-        assertThat(fewer).hasSize(2);
-        assertThat(codes).containsAll(fewer.stream().map(CartridgeBatch::getCode).toList());
-        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder.getId())).hasSize(2);
+        mvc.perform(send("/ladders/" + ladder.getId() + "/steps", setup.subject(), Map.of(
+                        "loadedOn", "2026-11-29", "values", "41.2 41.6", "quantities", "2 4")))
+                .andExpect(status().is3xxRedirection());
+        List<CartridgeBatch> same = batchRepository.findByOwnerAndLadder(setup.owner(), ladder.getId());
+        assertThat(same).extracting(CartridgeBatch::getCode).containsExactlyInAnyOrderElementsOf(codes);
+        assertThat(same).allSatisfy(batch -> assertThat(batch.getLoadedOn()).isEqualTo(java.time.LocalDate.of(2026, 11, 29)));
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder.getId()))
+                .extracting(load -> WeightUnit.GRAIN.fromSi(load.getPowderCharge()).doubleValue())
+                .containsExactly(41.0, 41.5, 42.0);
 
         mvc.perform(post("/ladders/" + ladder.getId() + "/delete").with(user("ladder-user")).with(csrf()))
                 .andExpect(redirectedUrl("/ladders"));
@@ -402,5 +409,64 @@ class LadderPagesTest {
         mvc.perform(post("/ladders/" + ladder.getId() + "/continue").with(user("continue-ladder-stranger")).with(csrf()))
                 .andExpect(status().isNotFound());
         assertThat(repository.findByOwner(setup.owner())).hasSize(2);
+    }
+
+    @Test
+    void shouldAddAndRemoveSingleStepsAlsoOnceTheLadderWasMeasured() throws Exception {
+        Bench.Setup setup = bench.setup("single-step-user");
+        mvc.perform(recipe("/ladders", setup)).andExpect(status().is3xxRedirection());
+        UUID ladder = only(setup.owner()).getId();
+        mvc.perform(steps(ladder, setup, "41 41.5 42", "3 3 4")).andExpect(status().is3xxRedirection());
+        String page = "/ladders/" + ladder + "/edit";
+        // the first step was measured: the ladder stays as it is, single steps still come and go
+        UUID first = batchRepository.findByOwnerAndLadder(setup.owner(), ladder).stream()
+                .filter(batch -> loadRepository.findById(batch.getLoad()).orElseThrow().getLadderStep() == 1)
+                .findFirst().orElseThrow().getId();
+        mvc.perform(multipart("/velocity-series").with(user("single-step-user")).with(csrf())
+                        .param("cartridgeBatch", first.toString()).param("rifle", setup.rifle().toString())
+                        .param("measuredOn", "2026-11-30").param("velocities", "835 837"))
+                .andExpect(redirectedUrl(page));
+
+        mvc.perform(get(page).with(user("single-step-user")))
+                .andExpect(content().string(containsString("Stufe hinzufügen (42.5 gr)")))
+                .andExpect(content().string(containsString("action=\"/ladders/" + ladder + "/steps/2/delete\"")))
+                .andExpect(content().string(not(containsString("action=\"/ladders/" + ladder + "/steps/1/delete\""))));
+
+        // on top: the distance of the two highest steps, as many cartridges as the highest
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("single-step-user")).with(csrf()))
+                .andExpect(redirectedUrl(page))
+                .andExpect(flash().attribute("success", "Stufe 4 mit 42.5 gr wurde hinzugefügt."));
+        List<Load> loads = loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder);
+        assertThat(loads).extracting(load -> WeightUnit.GRAIN.fromSi(load.getPowderCharge()).doubleValue())
+                .containsExactly(41.0, 41.5, 42.0, 42.5);
+        CartridgeBatch added = batchRepository.findByOwnerAndLadder(setup.owner(), ladder).stream()
+                .filter(batch -> batch.getLoad().equals(loads.getLast().getId())).findFirst().orElseThrow();
+        assertThat(added.getQuantity()).isEqualTo(4);
+        assertThat(added.getBulletLot()).isEqualTo(setup.bulletLot());
+        assertThat(added.getLoadedOn()).isEqualTo(java.time.LocalDate.of(2026, 11, 30));
+
+        // a step in between goes, the ones above move down; a measured one stays
+        mvc.perform(post("/ladders/" + ladder + "/steps/2/delete").with(user("single-step-user")).with(csrf()))
+                .andExpect(redirectedUrl(page))
+                .andExpect(flash().attribute("success", "Stufe 2 wurde entfernt."));
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder))
+                .extracting(Load::getLadderStep).containsExactly(1, 2, 3);
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder))
+                .extracting(load -> WeightUnit.GRAIN.fromSi(load.getPowderCharge()).doubleValue())
+                .containsExactly(41.0, 42.0, 42.5);
+        mvc.perform(post("/ladders/" + ladder + "/steps/1/delete").with(user("single-step-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("schon gemessen")));
+        // no fewer than two
+        mvc.perform(post("/ladders/" + ladder + "/steps/3/delete").with(user("single-step-user")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/ladders/" + ladder + "/steps/2/delete").with(user("single-step-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("mindestens 2 Stufen")));
+        mvc.perform(post("/ladders/" + ladder + "/steps/9/delete").with(user("single-step-user")).with(csrf()))
+                .andExpect(status().isNotFound());
+
+        bench.register("single-step-stranger");
+        mvc.perform(post("/ladders/" + ladder + "/steps/add").with(user("single-step-stranger")).with(csrf()))
+                .andExpect(status().isForbidden());
+        assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder)).hasSize(2);
     }
 }

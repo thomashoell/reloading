@@ -98,6 +98,46 @@ public class LadderService {
         return saved;
     }
 
+    /**
+     * One more step on top of the stored ones, with this value; its cartridges are made of what the highest step is
+     * made of and were loaded like them.
+     */
+    @Transactional
+    public void addStep(Ladder ladder, BigDecimal value, int quantity) {
+        List<Stored> stored = steps(ladder.getOwner(), ladder.getId());
+        CartridgeBatch like = stored.getLast().batch();
+        Load load = new Load();
+        fill(load, ladder, value, stored.size() + 1);
+        load = loadRepository.save(load);
+        CartridgeBatch batch = new CartridgeBatch();
+        batch.setOwner(ladder.getOwner());
+        batch.setLadder(ladder.getId());
+        batch.setLoad(load.getId());
+        batch.setProcessedCase(like.getProcessedCase());
+        batch.setBulletLot(like.getBulletLot());
+        batch.setPowderLot(like.getPowderLot());
+        batch.setPrimerLot(like.getPrimerLot());
+        batch.setQuantity(quantity);
+        batch.setLoadedOn(like.getLoadedOn());
+        batch.setRifle(like.getRifle());
+        batch.setSeatingDie(like.getSeatingDie());
+        batch.setCrimpDie(like.getCrimpDie());
+        batch.setSeatingStem(like.getSeatingStem());
+        batchRepository.save(batch);
+    }
+
+    /** Removes step number n; the steps above it move down by one, so the numbers have no gaps. */
+    @Transactional
+    public void removeStep(Ladder ladder, int number) {
+        List<Stored> stored = steps(ladder.getOwner(), ladder.getId());
+        delete(stored.subList(number - 1, number));
+        // upwards, so the number a step moves to is free already
+        for (Stored step : stored.subList(number, stored.size())) {
+            step.load().setLadderStep(step.number() - 1);
+            loadRepository.save(step.load());
+        }
+    }
+
     /** A new ladder with its steps, all or nothing. */
     @Transactional
     public Ladder create(Ladder ladder, Making making, List<Step> steps) {
