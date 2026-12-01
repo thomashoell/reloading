@@ -31,6 +31,9 @@ public interface VelocitySeriesRepository extends OwnedRepository<VelocitySeries
     /** A cartridge batch with series can't be deleted. */
     long countByOwnerAndCartridgeBatch(UUID owner, UUID cartridgeBatch);
 
+    /** The series shot with the cartridges of a batch, oldest first. */
+    List<VelocitySeries> findByOwnerAndCartridgeBatchOrderByMeasuredOnAscIdAsc(UUID owner, UUID cartridgeBatch);
+
     long countByOwnerAndRifle(UUID owner, UUID rifle);
 
     /** All series of one load, for the chart over the whole load. */
