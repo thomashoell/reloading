@@ -78,7 +78,7 @@
                         <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:if="${canEdit and !readOnly}"
                            th:href="@{/velocity-series/new(batch=${step.batch})}" data-bs-toggle="tooltip" title="V0 erfassen"
                            th:attr="aria-label=|V0 der Stufe ${step.number} erfassen|">
-                            <svg th:replace="~{fragments/icons :: add}"></svg>
+                            <svg th:replace="~{fragments/icons :: measure}"></svg>
                         </a>
                         <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}"
                            data-bs-toggle="tooltip" title="Etikett drucken"
@@ -91,6 +91,14 @@
                            th:attr="aria-label=|Stufe ${step.number} als Ladung übernehmen|">
                             <svg th:replace="~{fragments/icons :: copy}"></svg>
                         </a>
+                        <!-- a step nothing was measured with goes on its own; the steps above move down -->
+                        <form method="post" class="d-inline" th:if="${canEdit and !readOnly and canRemoveSteps and step.removable}"
+                              th:action="@{|/ladders/${ladder.id}/steps/${step.number}/delete|}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm lb-iconbtn" data-bs-toggle="tooltip"
+                                    title="Stufe entfernen" th:attr="aria-label=|Stufe ${step.number} entfernen|">
+                                <svg th:replace="~{fragments/icons :: remove}"></svg>
+                            </button>
+                        </form>
                     </td>
                     <td th:text="${step.number}">1</td>
                     <td class="text-end" th:text="${step.value}">42.5</td>
@@ -117,11 +125,20 @@
                 </tbody>
             </table>
         </div>
+        <!-- one step more on top, without saving the whole ladder again -->
+        <div class="lb-tablefoot" th:if="${canEdit and !readOnly and nextStep != null}">
+            <form method="post" th:action="@{${addStepAction}}">
+                <button type="submit" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1">
+                    <svg th:replace="~{fragments/icons :: add}"></svg>
+                    <span th:text="|Stufe hinzufügen (${nextStep})|">Stufe hinzufügen (43.5 gr)</span>
+                </button>
+            </form>
+        </div>
     </section>
 
     <details class="lb-card lb-formcard lb-series-section" id="steps" th:open="${stepsOpen}">
         <summary class="lb-series-summary">
-            <span class="lb-eyebrow">Stufen und Lose</span>
+            <span class="lb-eyebrow" th:text="${steps.isEmpty()} ? 'Stufen und Lose' : 'Geladen am und Matrizen'">Stufen und Lose</span>
             <span class="lb-series-figures" th:text="${steps.isEmpty()} ? 'Noch keine Stufen' : |${steps.size()} Stufen|">5 Stufen</span>
         </summary>
         <div class="alert alert-secondary mt-3" role="status" th:if="${locked}">
@@ -186,6 +203,9 @@
                 <div class="form-text text-warning-emphasis" th:if="${stemHint != null}" th:text="${stemHint}">Hinweis</div>
             </div>
 
+            <!-- the steps are typed in once, when the ladder is made; later they come and go one by one in the table
+                 above, so the steps there are keep their values and codes -->
+            <th:block th:if="${steps.isEmpty()}">
             <h3 class="lb-eyebrow d-block mt-4 mb-2">Stufen</h3>
             <!-- fills the table below, see static/js/ladder.js; without JavaScript the steps are typed in -->
             <div class="row g-2 align-items-end mb-3" data-ladder-generator hidden>
@@ -217,9 +237,12 @@
             </div>
             <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('values')}" th:errors="*{values}">Fehler</div>
             <div class="invalid-feedback d-block" th:if="${#fields.hasErrors('quantities')}" th:errors="*{quantities}">Fehler</div>
-            <div class="form-text">Eine Zeile je Stufe: der Wert und die Anzahl Patronen. Eine einzelne Anzahl gilt für alle Stufen. Die Stufen werden nach ihrem Wert sortiert. Ihre Codes bleiben beim Ändern, was sie sind.</div>
+            <div class="form-text">Eine Zeile je Stufe: der Wert und die Anzahl Patronen. Eine einzelne Anzahl gilt für alle Stufen. Die Stufen werden nach ihrem Wert sortiert.</div>
+            </th:block>
+            <p class="form-text mt-3" th:unless="${steps.isEmpty()}">Stufen kommen und gehen einzeln oben in der Tabelle: „Stufe hinzufügen“ und der Mülleimer an einer Stufe.</p>
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}">Stufen speichern</button>
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly or locked}"
+                        th:text="${steps.isEmpty()} ? 'Stufen anlegen' : 'Speichern'">Stufen anlegen</button>
                 <a class="btn btn-link" th:href="@{/ladders}">Zurück</a>
             </div>
         </fieldset>
