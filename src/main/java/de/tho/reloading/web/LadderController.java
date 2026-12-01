@@ -300,6 +300,26 @@ public class LadderController {
         return page(form, ladder, stored, user, model, true);
     }
 
+    /** Corrects the day the steps were loaded on; also for a ladder that stays as it is otherwise. */
+    @PostMapping("/{id}/loaded-on")
+    public String loadedOn(@PathVariable UUID id,
+                           @RequestParam(required = false)
+                           @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                           LocalDate loadedOn,
+                           RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        Ladder ladder = find(id, user);
+        if (loadedOn == null) {
+            redirect.addFlashAttribute("error", "Bitte das Datum angeben, an dem die Ladeleiter geladen wurde.");
+        } else if (service.steps(user.getId(), id).isEmpty()) {
+            redirect.addFlashAttribute("error", "Die Ladeleiter hat noch keine Stufen. Das Datum kommt mit den Stufen.");
+        } else {
+            service.loadedOn(ladder, loadedOn);
+            redirect.addFlashAttribute("success", "Das Ladedatum wurde geändert.");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id));
@@ -427,6 +447,9 @@ public class LadderController {
         model.addAttribute("noLots", !ladder.hasLots());
         checks.describeDies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
+        // the day the steps were loaded on; it can be corrected on its own, see loadedOn
+        model.addAttribute("loadedOn", steps.isEmpty() ? null : steps.getFirst().batch().getLoadedOn());
+        model.addAttribute("loadedOnAction", PATH + "/" + id + "/loaded-on");
         model.addAttribute("action", PATH + "/" + id + "/steps");
         model.addAttribute("deleteAction", PATH + "/" + id + "/delete");
         comments.describe(model, CommentThread.Target.LADDER, id, user);

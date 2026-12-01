@@ -46,7 +46,7 @@
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/cartridge-batches/{id}/label(id=${row.id})}"
                            th:attr="aria-label=|Etikett ${row.code} drucken|">Etikett</a>
                         <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/velocity-series/new(batch=${row.id})}"
-                           th:attr="aria-label=|V0 messen für Patronencharge vom ${row.loadedOn}, ${row.load}|">V0 messen</a>
+                           th:attr="aria-label=|V0 erfassen für Patronencharge vom ${row.loadedOn}, ${row.load}|">V0 erfassen</a>
                         <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/processed-cases/new(batch=${row.id})}"
                            th:attr="aria-label=|Abgefeuerte Hülsen der Patronencharge vom ${row.loadedOn}, ${row.load} sammeln|">Hülsen sammeln</a>
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/cartridge-batches/{id}/edit(id=${row.id})}"

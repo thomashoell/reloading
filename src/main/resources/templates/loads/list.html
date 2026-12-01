@@ -50,7 +50,7 @@
                         <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/cartridge-batches/new(load=${row.id})}"
                            th:attr="aria-label=|Patronen laden mit ${row.powderCharge} ${row.powder}, ${row.bullet}|">Laden</a>
                         <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !foreignRows.contains(row.id)}" th:href="@{/velocity-series/new(load=${row.id})}"
-                           th:attr="aria-label=|V0 messen für ${row.powderCharge} ${row.powder}, ${row.bullet}|">V0 messen</a>
+                           th:attr="aria-label=|V0 erfassen für ${row.powderCharge} ${row.powder}, ${row.bullet}|">V0 erfassen</a>
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/velocity-series(load=${row.id})}"
                            th:attr="aria-label=|Messreihen zu ${row.powderCharge} ${row.powder}, ${row.bullet}|">Messreihen</a>
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/loads/{id}/edit(id=${row.id})}"

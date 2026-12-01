@@ -246,9 +246,11 @@ public class VelocitySeriesController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
-        repository.delete(find(id, access.changing(ownerOf(id))));
+        VelocitySeries series = find(id, access.changing(ownerOf(id)));
+        String back = back(series.getCartridgeBatch(), series.getOwner());
+        repository.delete(series);
         redirect.addFlashAttribute("success", "Die Messreihe wurde gelöscht.");
-        return "redirect:" + PATH;
+        return "redirect:" + back;
     }
 
     private String save(VelocitySeries series, UUID id, AppUser user, VelocitySeriesForm form, MultipartFile file,
@@ -285,7 +287,7 @@ public class VelocitySeriesController {
                 service.save(series, velocities);
                 redirect.addFlashAttribute("success",
                         "Die Messreihe wurde gespeichert. " + summary(statistics.velocities(velocities)) + ".");
-                return "redirect:" + PATH;
+                return "redirect:" + back(form.getCartridgeBatch(), owner);
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
                 log.warn("Velocity series of user {} was rejected by the database: {}", owner, e.getMessage());
@@ -382,10 +384,20 @@ public class VelocitySeriesController {
         model.addAttribute("velocitiesOpen", headline == null || failed);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        model.addAttribute("back", back(form.getCartridgeBatch(), user.getId()));
         if (id != null) {
             comments.describe(model, CommentThread.Target.VELOCITY_SERIES, id, user);
         }
         return "velocity-series/form";
+    }
+
+    /**
+     * Where to go when the series is saved, deleted or not wanted: to the ladder if its cartridges are a step of
+     * one, so the steps are measured one after the other there; else to the list of series.
+     */
+    private String back(UUID batch, UUID owner) {
+        return batch == null ? PATH : batchRepository.findByIdAndOwner(batch, owner)
+                .map(CartridgeBatch::getLadder).map(ladder -> "/ladders/" + ladder + "/edit").orElse(PATH);
     }
 
     /**
@@ -448,12 +460,14 @@ public class VelocitySeriesController {
                 codes.get(series.getCartridgeBatch()),
                 loads.get(series.getLoad()),
                 rifles.get(series.getRifle()),
-                figures == null ? "" : Integer.toString(figures.count()),
                 figures == null ? "" : withUnit(figures.mean(), "m/s"),
                 figures == null ? "" : plain(figures.standardDeviation()),
                 figures == null ? "" : plain(figures.extremeSpread()),
-                series.getTemperature() == null
-                        ? "" : withUnit(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN), "°C"));
+                java.util.stream.Stream.of(
+                                figures == null ? null : figures.count() + (figures.count() == 1 ? " Schuss" : " Schüsse"),
+                                series.getTemperature() == null ? null
+                                        : withUnit(series.getTemperature().subtract(ZERO_CELSIUS_IN_KELVIN), "°C"))
+                        .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" · ")));
     }
 
     /** E.g. "14 Schüsse, Mittelwert 863.51 m/s, SD 3.09 m/s, ES 11.4 m/s". */

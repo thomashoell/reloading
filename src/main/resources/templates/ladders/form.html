@@ -15,6 +15,17 @@
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
     <div th:replace="~{fragments/layout :: messages}"></div>
+    <!-- the day of loading can always be corrected, also once the ladder was measured -->
+    <form method="post" class="d-flex flex-wrap align-items-end gap-2 mb-4" th:action="@{${loadedOnAction}}"
+          th:if="${loadedOn != null and canEdit and !readOnly}">
+        <div>
+            <label for="ladderLoadedOn" class="form-label mb-1">Geladen am</label>
+            <input type="date" id="ladderLoadedOn" name="loadedOn" class="form-control" th:value="${loadedOn}" required>
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Datum ändern</button>
+    </form>
+    <p class="lb-lead" th:if="${loadedOn != null and !(canEdit and !readOnly)}"
+       th:text="|Geladen am ${#temporals.format(loadedOn, 'dd.MM.yyyy')}|">Geladen am 30.11.2026</p>
 
     <section class="lb-card lb-tablecard mb-4" th:unless="${steps.isEmpty()}" aria-labelledby="result-title">
         <div class="p-3 pb-0">
@@ -78,7 +89,7 @@
                         <a class="btn btn-outline-secondary btn-sm" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}"
                            th:attr="aria-label=|Etikett der Stufe ${step.number} drucken|">Etikett</a>
                         <a class="btn btn-outline-secondary btn-sm" th:if="${canEdit and !readOnly}" th:href="@{/velocity-series/new(batch=${step.batch})}"
-                           th:attr="aria-label=|V0 der Stufe ${step.number} messen|">V0 messen</a>
+                           th:attr="aria-label=|V0 der Stufe ${step.number} erfassen|">V0 erfassen</a>
                         <a class="btn btn-outline-primary btn-sm" th:if="${canEdit and !readOnly}" th:href="@{/loads/new(copy=${step.load})}"
                            th:attr="aria-label=|Stufe ${step.number} als Ladung übernehmen|" title="Als Ladung übernehmen: eine neue Ladung mit dieser Stufe anlegen">Übernehmen</a>
                     </td>

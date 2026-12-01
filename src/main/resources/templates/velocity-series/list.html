@@ -62,35 +62,41 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
+                    <th scope="col"><span class="visually-hidden">Aktionen</span></th>
                     <th scope="col">Datum</th>
                     <th scope="col">Charge</th>
-                    <th scope="col">Ladung</th>
-                    <th scope="col">Waffe</th>
-                    <th scope="col" class="text-end">Schüsse</th>
                     <th scope="col" class="text-end">Mittelwert</th>
                     <th scope="col" class="text-end"><abbr title="Standardabweichung der Geschwindigkeit in m/s">SD</abbr></th>
                     <th scope="col" class="text-end"><abbr title="Extreme Spread: Spanne zwischen langsamstem und schnellstem Schuss in m/s">ES</abbr></th>
-                    <th scope="col" class="text-end">Temperatur</th>
                     <th scope="col" th:if="${scopeAll}">Von</th>
-                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:each="row : ${page.items}">
-                    <td class="text-nowrap" th:text="${row.measuredOn}">20.11.2026</td>
-                    <td><a th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a></td>
-                    <td th:text="${row.load}">x</td>
-                    <td th:text="${row.rifle}">x</td>
-                    <td class="text-end" th:text="${row.shotCount}">14</td>
-                    <td class="text-end text-nowrap" th:text="${row.velocityMean}">863.51 m/s</td>
+                    <td class="text-nowrap lb-actions">
+                        <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:href="@{/velocity-series/{id}/edit(id=${row.id})}"
+                           data-bs-toggle="tooltip" th:with="mayEdit=${canEdit and (admin or !foreignRows.contains(row.id))}"
+                           th:attr="aria-label=|Messreihe vom ${row.measuredOn} ${mayEdit ? 'bearbeiten' : 'ansehen'}|,title=${mayEdit} ? 'Bearbeiten' : 'Ansehen'">
+                            <th:block th:if="${mayEdit}"><svg th:replace="~{fragments/icons :: edit}"></svg></th:block>
+                            <th:block th:unless="${mayEdit}"><svg th:replace="~{fragments/icons :: view}"></svg></th:block>
+                        </a>
+                    </td>
+                    <!-- the list keeps to the figures; the shots themselves are on the series -->
+                    <td class="text-nowrap">
+                        <span th:text="${row.measuredOn}">20.11.2026</span>
+                        <div class="small text-body-secondary" th:unless="${#strings.isEmpty(row.rifle)}" th:text="${row.rifle}">TRG</div>
+                    </td>
+                    <td>
+                        <a th:href="@{/cartridge-batches/{id}/edit(id=${row.batch})}"><code class="lb-code" th:text="${row.batchCode}">P-4MT9X</code></a>
+                        <div class="small text-body-secondary lb-sub" th:text="${row.load}">42.5 gr Vihtavuori N555, ...</div>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <span th:text="${row.velocityMean}">863.51 m/s</span>
+                        <div class="small text-body-secondary" th:unless="${#strings.isEmpty(row.details)}" th:text="${row.details}">14 Schüsse · 12 °C</div>
+                    </td>
                     <td class="text-end" th:text="${row.velocitySd}">3.09</td>
                     <td class="text-end" th:text="${row.velocityEs}">11.4</td>
-                    <td class="text-end text-nowrap" th:text="${row.temperature}">12 °C</td>
                     <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
-                    <td class="text-end">
-                        <a class="btn btn-outline-primary btn-sm" th:href="@{/velocity-series/{id}/edit(id=${row.id})}"
-                           th:attr="aria-label=|Messreihe vom ${row.measuredOn}, ${row.load} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
-                    </td>
                 </tr>
                 </tbody>
             </table>

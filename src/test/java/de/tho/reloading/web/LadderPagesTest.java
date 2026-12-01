@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -296,7 +297,8 @@ class LadderPagesTest {
                             .param("rifle", setup.rifle().toString())
                             .param("measuredOn", "2026-11-30")
                             .param("velocities", velocities[i]))
-                    .andExpect(status().is3xxRedirection());
+                    // the steps are measured one after the other: back to the ladder
+                    .andExpect(redirectedUrl("/ladders/" + ladder + "/edit"));
         }
 
         mvc.perform(get("/ladders/" + ladder + "/edit").with(user("measured-ladder-user")))
@@ -318,6 +320,23 @@ class LadderPagesTest {
                 .andExpect(content().string(containsString(LadderController.LOCKED)));
         mvc.perform(post("/ladders/" + ladder + "/delete").with(user("measured-ladder-user")).with(csrf()))
                 .andExpect(redirectedUrl("/ladders/" + ladder + "/edit"));
+
+        // the day of loading can still be corrected, for all steps; not by somebody else
+        mvc.perform(get("/ladders/" + ladder + "/edit").with(user("measured-ladder-user")))
+                .andExpect(content().string(containsString("action=\"/ladders/" + ladder + "/loaded-on\"")))
+                .andExpect(content().string(containsString("value=\"2026-11-30\"")));
+        mvc.perform(post("/ladders/" + ladder + "/loaded-on").with(user("measured-ladder-user")).with(csrf())
+                        .param("loadedOn", "2026-11-28"))
+                .andExpect(redirectedUrl("/ladders/" + ladder + "/edit"))
+                .andExpect(flash().attribute("success", "Das Ladedatum wurde geändert."));
+        assertThat(batchRepository.findByOwnerAndLadder(setup.owner(), ladder))
+                .allSatisfy(batch -> assertThat(batch.getLoadedOn()).isEqualTo(java.time.LocalDate.of(2026, 11, 28)));
+        mvc.perform(post("/ladders/" + ladder + "/loaded-on").with(user("measured-ladder-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("Bitte das Datum angeben")));
+        bench.register("loaded-on-stranger");
+        mvc.perform(post("/ladders/" + ladder + "/loaded-on").with(user("loaded-on-stranger")).with(csrf())
+                        .param("loadedOn", "2026-01-01"))
+                .andExpect(status().isForbidden());
         assertThat(loadRepository.findByOwnerAndLadderOrderByLadderStep(setup.owner(), ladder)).hasSize(3);
 
         // comments on the ladder

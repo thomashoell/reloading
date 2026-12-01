@@ -225,13 +225,12 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("20.11.2026")))
                 .andExpect(content().string(containsString("href=\"/cartridge-batches/" + batchOf(setup, load).getId()
                         + "/edit\"><code class=\"lb-code\">P-" + code(setup, load) + "</code></a>")))
-                .andExpect(content().string(containsString("<td>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</td>")))
-                .andExpect(content().string(containsString("<td>TRG series-user (6.5 Creedmoor)</td>")))
-                .andExpect(content().string(containsString(">4</td>")))
-                .andExpect(content().string(containsString(">864.75 m/s</td>")))
+                .andExpect(content().string(containsString(">42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</div>")))
+                .andExpect(content().string(containsString(">TRG series-user (6.5 Creedmoor)</div>")))
+                .andExpect(content().string(containsString(">4 Schüsse · -3.5 °C</div>")))
+                .andExpect(content().string(containsString(">864.75 m/s</span>")))
                 .andExpect(content().string(containsString(">1.97</td>")))
                 .andExpect(content().string(containsString(">5.2</td>")))
-                .andExpect(content().string(containsString(">-3.5 °C</td>")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
 
         mvc.perform(get("/velocity-series/" + id + "/edit").with(user("series-user")))
@@ -433,7 +432,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("20.11.2026")))
                 .andExpect(content().string(containsString(">series-owner-a</td>")))
-                .andExpect(content().string(containsString(">Ansehen</a>")))
+                .andExpect(content().string(containsString("title=\"Ansehen\"")))
                 .andExpect(content().string(containsString("href=\"/velocity-series?scope=all\"")));
         mvc.perform(get("/velocity-series").param("load", load.getId().toString()).with(user("series-owner-b")))
                 .andExpect(status().isOk())
@@ -589,7 +588,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Median 861.5 m/s<")))
                 .andExpect(content().string(containsString(">aus 8 Schüssen in 3 Messreihen<")))
-                .andExpect(content().string(containsString(">Ansehen</a>")))
-                .andExpect(content().string(not(containsString(">Bearbeiten</a>"))));
+                .andExpect(content().string(containsString("title=\"Ansehen\"")))
+                .andExpect(content().string(not(containsString("title=\"Bearbeiten\""))));
     }
 }
