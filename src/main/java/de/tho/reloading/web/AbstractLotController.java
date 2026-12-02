@@ -53,9 +53,12 @@ public abstract class AbstractLotController<L extends Lot> {
 
     protected final MasterDataLookup lookup;
     private final CurrentUser currentUser;
+    private final Connections connections;
     private final Access access;
 
-    protected AbstractLotController(MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+    protected AbstractLotController(MasterDataLookup lookup, CurrentUser currentUser, Access access,
+                                    Connections connections) {
+        this.connections = connections;
         this.lookup = lookup;
         this.currentUser = currentUser;
         this.access = access;
@@ -197,7 +200,13 @@ public abstract class AbstractLotController<L extends Lot> {
                         .thenComparing(LotRow::product, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LotRow::lotNumber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, path(), Access.filters(all)));
+        model.addAttribute("page", PageView.of(rows, page, size, path(), Access.filters(all)).map(this::listRow));
+        java.util.List<ListView.Column> columns = new java.util.ArrayList<>(List.of(ListView.Column.of(productLabel()),
+                ListView.Column.of("Losnummer"), ListView.Column.end("Gebinde")));
+        if (lotNumberOptional()) {
+            columns.add(ListView.Column.of("Kommentar"));
+        }
+        model.addAttribute("columns", columns);
         // only casing and bullet lots have comments
         model.addAttribute("withNotes", lotNumberOptional());
         return "lots/list";
@@ -342,6 +351,7 @@ public abstract class AbstractLotController<L extends Lot> {
         if (id != null) {
             describe(id, user, model);
         }
+        model.addAttribute("links", stored == null ? null : connections.ofLot(stored, user));
         return "lots/form";
     }
 
@@ -362,5 +372,19 @@ public abstract class AbstractLotController<L extends Lot> {
                 .map(toOption)
                 .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    /** A row of the list; a lot without number is shown muted, a used up one says so. */
+    private ListView.Row listRow(LotRow row) {
+        ListView.Cell number = ListView.Cell.of(row.lotNumber())
+                .withBadge(row.usedUp() ? "verladen" : null, "secondary");
+        java.util.List<ListView.Cell> cells = new java.util.ArrayList<>(List.of(ListView.Cell.of(row.product()),
+                row.lotNumber().startsWith("ohne") ? number.asMuted() : number,
+                ListView.Cell.of(row.packageSize()).number()));
+        if (lotNumberOptional()) {
+            cells.add(ListView.Cell.of(row.notes()));
+        }
+        return ListView.Row.of(row.id(), List.of(ListView.Action.open(path() + "/" + row.id() + "/edit",
+                "Los " + row.lotNumber())), cells);
     }
 }

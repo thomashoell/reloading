@@ -78,7 +78,10 @@ public class SeatingStemController {
                 .sorted(Comparator.comparing(SeatingStemRow::manufacturer, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(SeatingStemRow::code, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
+                .map(SeatingStemController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Hersteller"), ListView.Column.of("Code"),
+                ListView.Column.of("Für Geschosse")));
         return "seating-stems/list";
     }
 
@@ -184,5 +187,11 @@ public class SeatingStemController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(SeatingStem::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static ListView.Row listRow(SeatingStemRow row) {
+        return ListView.Row.of(row.id(), List.of(ListView.Action.open(PATH + "/" + row.id() + "/edit", row.code())),
+                ListView.Cell.of(row.manufacturer()), ListView.Cell.code(row.code()),
+                ListView.Cell.lines(row.bullets(), "keine eingetragen"));
     }
 }

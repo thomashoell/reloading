@@ -49,6 +49,12 @@ public interface CartridgeBatchRepository extends OwnedRepository<CartridgeBatch
 
     long countByOwnerAndBulletLot(UUID owner, UUID bulletLot);
 
+    List<CartridgeBatch> findByOwnerAndBulletLot(UUID owner, UUID bulletLot);
+
+    List<CartridgeBatch> findByOwnerAndPowderLot(UUID owner, UUID powderLot);
+
+    List<CartridgeBatch> findByOwnerAndPrimerLot(UUID owner, UUID primerLot);
+
     long countByOwnerAndPowderLot(UUID owner, UUID powderLot);
 
     long countByOwnerAndPrimerLot(UUID owner, UUID primerLot);

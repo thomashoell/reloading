@@ -197,12 +197,12 @@ class LoadPagesTest {
 
         mvc.perform(get("/loads").with(user("load-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("<td>Hornady ELD Match, 140 gr (9.1 g)</td>")))
-                .andExpect(content().string(containsString("<td>Vihtavuori N555</td>")))
+                .andExpect(content().string(containsString(">Hornady ELD Match, 140 gr (9.1 g)</td>")))
+                .andExpect(content().string(containsString("<span>Vihtavuori N555</span>")))
                 .andExpect(content().string(containsString(">42.5 gr</td>")))
-                .andExpect(content().string(containsString("<td>CCI BR-4</td>")))
-                .andExpect(content().string(containsString("<td>6.5 Creedmoor</td>")))
-                .andExpect(content().string(containsString("<td>Lapua Match</td>")))
+                .andExpect(content().string(containsString(">CCI BR-4</div>")))
+                .andExpect(content().string(containsString("<span>6.5 Creedmoor</span>")))
+                .andExpect(content().string(containsString(">Lapua Match</div>")))
                 .andExpect(content().string(containsString("71.12 mm (2.8 in)")))
                 .andExpect(content().string(containsString("href=\"/cartridge-batches/new?load=" + load.getId() + "\"")))
                 .andExpect(content().string(containsString("href=\"/velocity-series/new?load=" + load.getId() + "\"")))
@@ -288,7 +288,7 @@ class LoadPagesTest {
         mvc.perform(get("/loads").with(user("edit-load-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">43.1 gr</td>")))
-                .andExpect(content().string(containsString("<td>TRG edit-load-user (6.5 Creedmoor)</td>")));
+                .andExpect(content().string(containsString(">TRG edit-load-user (6.5 Creedmoor)</td>")));
         mvc.perform(get("/loads/" + id + "/edit").with(user("edit-load-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Ladung bearbeiten")))

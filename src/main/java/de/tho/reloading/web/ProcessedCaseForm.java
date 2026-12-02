@@ -7,8 +7,10 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,8 +41,12 @@ public class ProcessedCaseForm {
 
     private UUID firedFrom;
 
-    // the button "Speichern und fertig melden": the batch is completed today
+    // the button "Speichern und fertig melden": the batch is completed
     private boolean complete;
+
+    // the day it is or was completed, also typed in later; null for today when it is completed now
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate completedOn;
 
     // the cartridge batch whose fired cases make up this batch; only taken for a new batch
     private UUID sourceBatch;

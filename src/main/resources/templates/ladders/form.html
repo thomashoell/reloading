@@ -260,6 +260,7 @@
         </form>
     </details>
 
+    <section th:replace="~{fragments/connections :: card(${links})}"></section>
     <th:block th:if="${commentAction != null}">
         <section th:replace="~{fragments/comments :: thread}"></section>
     </th:block>

@@ -76,6 +76,7 @@ public class LoadController {
      */
     static final BigDecimal DIAMETER_TOLERANCE = new BigDecimal("0.00005");
 
+    private final Connections connections;
     private final LoadRepository repository;
     private final CartridgeBatchRepository batchRepository;
     private final VelocitySeriesRepository seriesRepository;
@@ -99,7 +100,8 @@ public class LoadController {
                           StatisticsRepository statistics,
                           MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access,
-                          Comments comments, RecipeChecks checks) {
+                          Comments comments, RecipeChecks checks, Connections connections) {
+        this.connections = connections;
         this.repository = repository;
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
@@ -165,7 +167,11 @@ public class LoadController {
                         .thenComparing(LoadRow::bullet, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LoadRow::powder, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
+                .map(LoadController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Kaliber"), ListView.Column.of("Geschoss"),
+                ListView.Column.of("Pulver"), ListView.Column.end("Ladung"), ListView.Column.end("Patronenlänge"),
+                ListView.Column.of("Waffe")));
         return "loads/list";
     }
 
@@ -294,6 +300,7 @@ public class LoadController {
         if (id != null) {
             comments.describe(model, CommentThread.Target.LOAD, id, user);
         }
+        model.addAttribute("links", stored == null ? null : connections.ofLoad(stored, user));
         return "loads/form";
     }
 
@@ -358,5 +365,24 @@ public class LoadController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(Load::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** A row of the list: the casing below the caliber, the primer below the powder. */
+    private static ListView.Row listRow(LoadRow row) {
+        String name = row.powderCharge() + " " + row.powder() + ", " + row.bullet();
+        return ListView.Row.of(row.id(), List.of(
+                        ListView.Action.open(PATH + "/" + row.id() + "/edit", "Ladung " + name),
+                        ListView.Action.own("cartridge", "/cartridge-batches/new?load=" + row.id(), "Patronen laden",
+                                "Patronen laden mit " + name),
+                        ListView.Action.own("measure", "/velocity-series/new?load=" + row.id(), "V0 erfassen",
+                                "V0 erfassen für " + name),
+                        ListView.Action.link("chart", "/velocity-series?load=" + row.id(), "Messreihen",
+                                "Messreihen zu " + name)),
+                ListView.Cell.of(row.caliber()).sub(row.casing()),
+                ListView.Cell.of(row.bullet()).breakable(),
+                ListView.Cell.of(row.powder()).sub(row.primer()),
+                ListView.Cell.of(row.powderCharge()).number(),
+                ListView.Cell.of(row.overallLength()).number(),
+                ListView.Cell.of(row.rifle()).breakable());
     }
 }

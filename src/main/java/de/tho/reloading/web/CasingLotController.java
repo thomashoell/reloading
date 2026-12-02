@@ -31,8 +31,8 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
 
     public CasingLotController(CasingLotRepository repository, CasingRepository products,
                              CartridgeBatchRepository cartridgeBatches, LoadRepository recipes, MasterDataLookup lookup,
-                             CurrentUser currentUser, Access access) {
-        super(lookup, currentUser, access);
+                             CurrentUser currentUser, Access access, Connections connections) {
+        super(lookup, currentUser, access, connections);
         this.cartridgeBatches = cartridgeBatches;
         this.recipes = recipes;
         this.repository = repository;

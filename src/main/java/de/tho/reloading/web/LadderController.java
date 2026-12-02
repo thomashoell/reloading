@@ -71,6 +71,7 @@ public class LadderController {
     private static final BigDecimal MAX_LENGTH = new BigDecimal("0.2");
     private static final BigDecimal MILLIMETER = new BigDecimal("0.001");
 
+    private final Connections connections;
     private final LadderRepository repository;
     private final LadderService service;
     private final VelocitySeriesRepository seriesRepository;
@@ -85,7 +86,8 @@ public class LadderController {
     public LadderController(LadderRepository repository, LadderService service,
                             VelocitySeriesRepository seriesRepository, ProcessedCaseRepository processedCaseRepository,
                             StatisticsRepository statistics, RecipeChecks checks, UserDataLookup userData,
-                            CurrentUser currentUser, Access access, Comments comments) {
+                            CurrentUser currentUser, Access access, Comments comments, Connections connections) {
+        this.connections = connections;
         this.repository = repository;
         this.service = service;
         this.seriesRepository = seriesRepository;
@@ -110,7 +112,10 @@ public class LadderController {
                 .toList();
         List<LadderRow> rows = access.rows(ladders, Ladder::getOwner, Ladder::getId, LadderRow::id, this::rows);
         access.describe(model, all, ladders, Ladder::getId, Ladder::getOwner);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
+                .map(LadderController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Geladen"), ListView.Column.of("Rezept"),
+                ListView.Column.of("Stufen")));
         return "ladders/list";
     }
 
@@ -631,6 +636,7 @@ public class LadderController {
         model.addAttribute("action", PATH + "/" + id + "/steps");
         model.addAttribute("deleteAction", PATH + "/" + id + "/delete");
         comments.describe(model, CommentThread.Target.LADDER, id, user);
+        model.addAttribute("links", connections.ofLadder(ladder, user));
         return "ladders/form";
     }
 
@@ -683,5 +689,20 @@ public class LadderController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(Ladder::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static ListView.Row listRow(LadderRow row) {
+        List<ListView.Action> actions = new ArrayList<>(List.of(
+                ListView.Action.open(PATH + "/" + row.id() + "/edit", "Ladeleiter vom " + row.loadedOn())));
+        if (row.continuable()) {
+            // a new ladder from where this one ends; of one's own ladders only, the lots are one's own
+            actions.add(ListView.Action.own("continue", PATH + "/" + row.id() + "/continue",
+                    "Fortsetzen: neue Ladeleiter mit gleichen Stufen und Schritt, ab der höchsten Stufe weiter",
+                    "Ladeleiter vom " + row.loadedOn() + " als neue Ladeleiter fortsetzen").asPost());
+        }
+        return ListView.Row.of(row.id(), actions,
+                ListView.Cell.of(row.loadedOn()).keepTogether().sub(row.rifle()),
+                ListView.Cell.of(row.recipe()).breakable(),
+                ListView.Cell.of(row.variable()).sub(row.steps()));
     }
 }

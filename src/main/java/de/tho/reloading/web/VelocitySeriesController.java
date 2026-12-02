@@ -85,6 +85,7 @@ public class VelocitySeriesController {
     // a shot list is a few kilobytes
     private static final long MAX_IMPORT_BYTES = 256 * 1024;
 
+    private final Connections connections;
     private final VelocitySeriesRepository repository;
     private final VelocitySeriesService service;
     private final StatisticsRepository statistics;
@@ -101,7 +102,8 @@ public class VelocitySeriesController {
                                     LoadRepository loadRepository, CartridgeBatchRepository batchRepository,
                                     RifleRepository rifleRepository, UserDataLookup userData,
                                     CurrentUser currentUser, Access access,
-                                    Comments comments) {
+                                    Comments comments, Connections connections) {
+        this.connections = connections;
         this.repository = repository;
         this.service = service;
         this.statistics = statistics;
@@ -141,7 +143,12 @@ public class VelocitySeriesController {
         access.describe(model, everybody, series, VelocitySeries::getId, VelocitySeries::getOwner);
         Map<String, Object> filters = Access.filters(everybody);
         filters.put("load", filter.map(Load::getId).orElse(null));
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters)
+                .map(VelocitySeriesController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Datum"), ListView.Column.of("Charge"),
+                ListView.Column.end("Mittelwert"),
+                ListView.Column.abbreviation("SD", "Standardabweichung der Geschwindigkeit in m/s"),
+                ListView.Column.abbreviation("ES", "Extreme Spread: Spanne zwischen langsamstem und schnellstem Schuss in m/s")));
         model.addAttribute("filterLoad", filter.map(Load::getId).orElse(null));
         // the load as the current user sees it: among the data of its owner, in the units of the current user
         AppUser loadOwner = filter.map(found -> access.scope(found.getOwner())).orElse(null);
@@ -388,6 +395,7 @@ public class VelocitySeriesController {
         if (id != null) {
             comments.describe(model, CommentThread.Target.VELOCITY_SERIES, id, user);
         }
+        model.addAttribute("links", id == null ? null : connections.ofVelocitySeries(find(id, user), user));
         return "velocity-series/form";
     }
 
@@ -503,5 +511,16 @@ public class VelocitySeriesController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(VelocitySeries::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** A row of the list: the figures; the shots themselves are on the series. */
+    private static ListView.Row listRow(VelocitySeriesRow row) {
+        return ListView.Row.of(row.id(), List.of(
+                        ListView.Action.open(PATH + "/" + row.id() + "/edit", "Messreihe vom " + row.measuredOn())),
+                ListView.Cell.of(row.measuredOn()).keepTogether().sub(row.rifle()),
+                ListView.Cell.code(row.batchCode()).link("/cartridge-batches/" + row.batch() + "/edit").sub(row.load()),
+                ListView.Cell.of(row.velocityMean()).number().sub(row.details()),
+                ListView.Cell.of(row.velocitySd()).number(),
+                ListView.Cell.of(row.velocityEs()).number());
     }
 }

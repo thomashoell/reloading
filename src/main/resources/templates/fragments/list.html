@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  a table of entries, see ListView: actions as icons first, then the cells. On list pages Access.describe puts
+  canEdit, admin, foreignRows, scopeAll and owners into the model: they decide the actions of a row and add the
+  column "Von". Elsewhere they may be missing; then a row counts as the viewer's own. Pages that use it load
+  static/js/tooltips.js.
+-->
+<div class="table-responsive" th:fragment="table(columns, rows)"
+     th:with="withActions=${!rows.?[!actions.isEmpty()].isEmpty()}, withOwners=${scopeAll == true}">
+    <table class="table table-hover align-middle mb-0">
+        <thead>
+        <tr>
+            <th scope="col" th:if="${withActions}"><span class="visually-hidden">Aktionen</span></th>
+            <th scope="col" th:each="column : ${columns}" th:class="${column.end} ? 'text-end' : null">
+                <abbr th:if="${column.title != null}" th:title="${column.title}" th:text="${column.label}">SD</abbr>
+                <th:block th:if="${column.title == null}" th:text="${column.label}">Spalte</th:block>
+            </th>
+            <th scope="col" th:if="${withOwners}">Von</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}"
+            th:with="own=${row.id == null or foreignRows == null or !foreignRows.contains(row.id)},
+                     editable=${canEdit == true and (admin == true or own)}">
+            <td class="text-nowrap lb-actions" th:if="${withActions}">
+                <th:block th:each="action : ${row.actions}"
+                          th:if="${action.show.name() == 'ALWAYS' or (action.show.name() == 'EDITABLE' and editable)
+                                  or (action.show.name() == 'OWN' and canEdit == true and own and readOnly != true)}"
+                          th:with="icon=${action.icon != null ? action.icon : (editable ? 'edit' : 'view')},
+                                   title=${action.icon != null ? action.title : (editable ? 'Bearbeiten' : 'Ansehen')},
+                                   label=${action.icon != null ? action.label : action.label + (editable ? ' bearbeiten' : ' ansehen')}">
+                    <a th:unless="${action.post}" class="btn btn-sm lb-iconbtn" th:classappend="|btn-outline-${action.variant}|"
+                       th:href="@{${action.href}}" data-bs-toggle="tooltip" th:title="${title}" th:attr="aria-label=${label}">
+                        <svg th:replace="~{fragments/icons :: __${icon}__}"></svg>
+                    </a>
+                    <form th:if="${action.post}" method="post" class="d-inline" th:action="@{${action.href}}">
+                        <button type="submit" class="btn btn-sm lb-iconbtn" th:classappend="|btn-outline-${action.variant}|"
+                                data-bs-toggle="tooltip" th:title="${title}" th:attr="aria-label=${label}">
+                            <svg th:replace="~{fragments/icons :: __${icon}__}"></svg>
+                        </button>
+                    </form>
+                </th:block>
+            </td>
+            <th:block th:each="cell : ${row.cells}">
+                <td th:if="${cell.plain}" th:class="${cell.cssClass()}" th:text="${cell.text}">Wert</td>
+                <td th:unless="${cell.plain}" th:class="${cell.cssClass()}">
+                    <th:block th:if="${cell.text != null}">
+                        <a th:if="${cell.href != null}" th:href="@{${cell.href}}"><code class="lb-code" th:if="${cell.code}" th:text="${cell.text}">P-4MT9X</code><span th:unless="${cell.code}" th:text="${cell.text}">Wert</span></a>
+                        <th:block th:if="${cell.href == null}"><code class="lb-code" th:if="${cell.code}" th:text="${cell.text}">P-4MT9X</code><span th:unless="${cell.code}" th:class="${cell.muted} ? 'text-body-secondary' : null" th:text="${cell.text}">Wert</span></th:block>
+                    </th:block>
+                    <span class="badge" th:if="${cell.badge != null}" th:classappend="|text-bg-${cell.tone}${cell.text != null ? ' ms-1' : ''}|" th:text="${cell.badge}">verladen</span>
+                    <div th:each="line : ${cell.lines}" th:text="${line}">Hornady ELD Match, 130 gr</div>
+                    <div class="small text-body-secondary" th:if="${cell.sub != null}" th:classappend="${cell.nowrap} ? null : 'lb-sub'" th:text="${cell.sub}">Los C-1</div>
+                </td>
+            </th:block>
+            <td th:if="${withOwners}" th:text="${owners[row.id]}">name</td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

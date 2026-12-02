@@ -28,36 +28,15 @@
             <p class="mb-3" th:text="|Keine ${kind.plural}.|">Keine Bushings.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/die-parts/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Bushing anlegen</a>
         </div>
-        <div th:unless="${page.empty}" class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                <tr>
-                    <th scope="col">Hersteller</th>
-                    <th scope="col" class="text-end">Durchmesser</th>
-                    <th scope="col">Bezeichnung</th>
-                    <th scope="col" th:if="${scopeAll}">Von</th>
-                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="part : ${page.items}">
-                    <td th:text="${part.manufacturer}">Redding</td>
-                    <td class="text-end text-nowrap" th:text="${part.diameter}">.289 in (7.341 mm)</td>
-                    <td th:text="${part.name}">Titannitrid</td>
-                    <td th:if="${scopeAll}" th:text="${owners[part.id]}">name</td>
-                    <td class="text-end">
-                        <a class="btn btn-outline-primary btn-sm" th:href="@{/die-parts/{id}/edit(id=${part.id})}"
-                           th:attr="aria-label=|${part.diameter} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(part.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
         <div th:unless="${page.empty}" class="lb-tablefoot">
             <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
         </div>
     </div>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
 </body>
 </html>

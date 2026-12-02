@@ -93,7 +93,14 @@ public class DieController {
                 .toList();
         Map<String, Object> filters = Access.filters(all);
         filters.put("kind", tab.name());
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        boolean detail = tab == DieKind.SIZING || tab == DieKind.SEATING;
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters).map(row -> listRow(row, detail)));
+        java.util.List<ListView.Column> columns = new java.util.ArrayList<>(List.of(ListView.Column.of("Hersteller"),
+                ListView.Column.of("Bezeichnung"), ListView.Column.of("Kaliber")));
+        if (detail) {
+            columns.add(ListView.Column.of(tab == DieKind.SIZING ? "Kalibriert" : "Stempel"));
+        }
+        model.addAttribute("columns", columns);
         model.addAttribute("kinds", DieKind.values());
         model.addAttribute("kind", tab);
         // by name: SpEL in the template looks a map up by text
@@ -234,5 +241,16 @@ public class DieController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(Die::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** @param detail whether the tab has a column for how a die sizes or which stems it takes */
+    private static ListView.Row listRow(DieRow row, boolean detail) {
+        java.util.List<ListView.Cell> cells = new java.util.ArrayList<>(List.of(ListView.Cell.of(row.manufacturer()),
+                ListView.Cell.of(row.model()), ListView.Cell.of(row.caliber())));
+        if (detail) {
+            cells.add(ListView.Cell.of(row.sizing()));
+        }
+        return ListView.Row.of(row.id(), List.of(ListView.Action.open(PATH + "/" + row.id() + "/edit", row.model())),
+                cells);
     }
 }

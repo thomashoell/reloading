@@ -19,49 +19,9 @@
             <p class="mb-3">Du hast noch keine Ladeleiter angelegt.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/ladders/new}">Erste Ladeleiter anlegen</a>
         </div>
-        <div th:unless="${page.empty}" class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                <tr>
-                    <th scope="col"><span class="visually-hidden">Aktionen</span></th>
-                    <th scope="col">Geladen</th>
-                    <th scope="col">Rezept</th>
-                    <th scope="col">Stufen</th>
-                    <th scope="col" th:if="${scopeAll}">Von</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="row : ${page.items}" th:with="own=${!foreignRows.contains(row.id)}">
-                    <td class="text-nowrap lb-actions">
-                        <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:href="@{/ladders/{id}/edit(id=${row.id})}"
-                           data-bs-toggle="tooltip" title="Öffnen"
-                           th:attr="aria-label=|Ladeleiter vom ${row.loadedOn} öffnen|">
-                            <svg th:replace="~{fragments/icons :: view}"></svg>
-                        </a>
-                        <!-- a new ladder from where this one ends; of one's own ladders only, the lots are one's own -->
-                        <form method="post" class="d-inline" th:if="${canEdit and own and row.continuable}"
-                              th:action="@{/ladders/{id}/continue(id=${row.id})}">
-                            <button type="submit" class="btn btn-outline-secondary btn-sm lb-iconbtn" data-bs-toggle="tooltip"
-                                    title="Fortsetzen: neue Ladeleiter mit gleichen Stufen und Schritt, ab der höchsten Stufe weiter"
-                                    th:attr="aria-label=|Ladeleiter vom ${row.loadedOn} als neue Ladeleiter fortsetzen|">
-                                <svg th:replace="~{fragments/icons :: continue}"></svg>
-                            </button>
-                        </form>
-                    </td>
-                    <td class="text-nowrap">
-                        <span th:text="${row.loadedOn}">01.11.2026</span>
-                        <div class="small text-body-secondary" th:unless="${#strings.isEmpty(row.rifle)}" th:text="${row.rifle}">TRG</div>
-                    </td>
-                    <td class="lb-wrap" th:text="${row.recipe}">Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor</td>
-                    <td>
-                        <span th:text="${row.variable}">Pulverladung</span>
-                        <div class="small text-body-secondary" th:text="${row.steps}">41 – 43 gr, 5 Stufen</div>
-                    </td>
-                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
         <div th:unless="${page.empty}" class="lb-tablefoot">
             <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
         </div>

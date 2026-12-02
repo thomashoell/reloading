@@ -31,8 +31,8 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
 
     public PowderLotController(PowderLotRepository repository, PowderRepository products,
                              CartridgeBatchRepository cartridgeBatches, LoadRepository recipes, MasterDataLookup lookup,
-                             CurrentUser currentUser, Access access) {
-        super(lookup, currentUser, access);
+                             CurrentUser currentUser, Access access, Connections connections) {
+        super(lookup, currentUser, access, connections);
         this.cartridgeBatches = cartridgeBatches;
         this.recipes = recipes;
         this.repository = repository;

@@ -67,6 +67,7 @@ public class CartridgeBatchController {
     // newest first; the id is a UUIDv7 and so keeps the order of creation within a day
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("loadedOn"), Sort.Order.desc("id"));
 
+    private final Connections connections;
     private final CartridgeBatchRepository repository;
     private final LoadRepository loadRepository;
     private final ProcessedCaseRepository processedCaseRepository;
@@ -88,7 +89,8 @@ public class CartridgeBatchController {
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
                                     CurrentUser currentUser, Access access,
-                                    Comments comments) {
+                                    Comments comments, Connections connections) {
+        this.connections = connections;
         this.repository = repository;
         this.loadRepository = loadRepository;
         this.processedCaseRepository = processedCaseRepository;
@@ -122,7 +124,10 @@ public class CartridgeBatchController {
         List<CartridgeBatchRow> rows = access.rows(batches, CartridgeBatch::getOwner, CartridgeBatch::getId,
                 CartridgeBatchRow::id, this::rows);
         access.describe(model, all, batches, CartridgeBatch::getId, CartridgeBatch::getOwner);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, Access.filters(all)));
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, Access.filters(all))
+                .map(CartridgeBatchController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Code"), ListView.Column.of("Geladen"),
+                ListView.Column.of("Ladung"), ListView.Column.end("Anzahl")));
         return "cartridge-batches/list";
     }
 
@@ -344,6 +349,8 @@ public class CartridgeBatchController {
         if (id != null) {
             comments.describe(model, CommentThread.Target.CARTRIDGE_BATCH, id, user);
         }
+        // what it is made of and what was made of it, as links
+        model.addAttribute("links", id == null ? null : connections.ofCartridgeBatch(find(id, user), user));
         return "cartridge-batches/form";
     }
 
@@ -393,5 +400,21 @@ public class CartridgeBatchController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(CartridgeBatch::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** A row of the list: the lots and the rifle as second lines, so the table stays narrow. */
+    private static ListView.Row listRow(CartridgeBatchRow row) {
+        return ListView.Row.of(row.id(), List.of(
+                        ListView.Action.open(PATH + "/" + row.id() + "/edit", "Patronencharge " + row.code()),
+                        ListView.Action.link("print", PATH + "/" + row.id() + "/label", "Etikett drucken",
+                                "Etikett " + row.code() + " drucken"),
+                        ListView.Action.own("measure", "/velocity-series/new?batch=" + row.id(), "V0 erfassen",
+                                "V0 erfassen für Patronencharge " + row.code()),
+                        ListView.Action.own("collect", "/processed-cases/new?batch=" + row.id(), "Hülsen sammeln",
+                                "Abgefeuerte Hülsen der Patronencharge " + row.code() + " sammeln")),
+                ListView.Cell.code(row.code()).keepTogether(),
+                ListView.Cell.of(row.loadedOn()).keepTogether().sub(row.rifle()),
+                ListView.Cell.of(row.load()).breakable().sub(row.lots()),
+                ListView.Cell.of(row.quantity()).number());
     }
 }

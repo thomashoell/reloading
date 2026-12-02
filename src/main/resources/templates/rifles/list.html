@@ -19,44 +19,15 @@
             <p class="mb-3">Du hast noch keine Waffe angelegt.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/rifles/new}">Erste Waffe anlegen</a>
         </div>
-        <div th:unless="${page.empty}" class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                <tr>
-                    <th scope="col">Bezeichnung</th>
-                    <th scope="col">Hersteller</th>
-                    <th scope="col">Modell</th>
-                    <th scope="col">Kaliber</th>
-                    <th scope="col" class="text-end">Lauflänge</th>
-                    <th scope="col" class="text-end">Dralllänge</th>
-                    <th scope="col" class="text-end">Gewicht</th>
-                    <th scope="col" th:if="${scopeAll}">Von</th>
-                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="rifle : ${page.items}">
-                    <td th:text="${rifle.name}">name</td>
-                    <td th:text="${rifle.manufacturer}">manufacturer</td>
-                    <td th:text="${rifle.model}">model</td>
-                    <td th:text="${rifle.caliber}">caliber</td>
-                    <td class="text-end" th:text="${rifle.barrelLength}">660 mm (25.98 in)</td>
-                    <td class="text-end" th:text="${rifle.lengthOfTwist}">203.2 mm (8 in)</td>
-                    <td class="text-end" th:text="${rifle.weight}">5.4 kg</td>
-                    <td th:if="${scopeAll}" th:text="${owners[rifle.id]}">name</td>
-                    <td class="text-end">
-                        <a class="btn btn-outline-primary btn-sm" th:href="@{/rifles/{id}/edit(id=${rifle.id})}"
-                           th:attr="aria-label=|${rifle.name} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(rifle.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
         <div th:unless="${page.empty}" class="lb-tablefoot">
             <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
         </div>
     </div>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
 </body>
 </html>

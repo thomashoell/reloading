@@ -86,7 +86,9 @@ public class DiePartController {
                 .toList();
         Map<String, Object> filters = Access.filters(all);
         filters.put("kind", tab.name());
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters).map(DiePartController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Hersteller"),
+                ListView.Column.end("Durchmesser"), ListView.Column.of("Bezeichnung")));
         model.addAttribute("kinds", DiePartKind.values());
         model.addAttribute("kind", tab);
         model.addAttribute("counts", counts);
@@ -198,5 +200,11 @@ public class DiePartController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(DiePart::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static ListView.Row listRow(DiePartRow row) {
+        return ListView.Row.of(row.id(), List.of(ListView.Action.open(PATH + "/" + row.id() + "/edit", row.diameter())),
+                ListView.Cell.of(row.manufacturer()), ListView.Cell.of(row.diameter()).number(),
+                ListView.Cell.of(row.name()));
     }
 }

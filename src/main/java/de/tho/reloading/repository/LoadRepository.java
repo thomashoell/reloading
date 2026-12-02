@@ -26,6 +26,14 @@ public interface LoadRepository extends OwnedRepository<Load> {
     /** The loads with these ids, as far as they belong to the user. */
     List<Load> findByOwnerAndIdIn(UUID owner, Collection<UUID> ids);
 
+    /** The loads of the owner that are no step of a ladder and are made of this case batch or lot. */
+    @Query("""
+            SELECT * FROM load
+             WHERE owner = :owner AND ladder IS NULL
+               AND :made IN (processed_case, bullet_lot, powder_lot, primer_lot)
+            """)
+    List<Load> findMadeOf(@Param("owner") UUID owner, @Param("made") UUID made);
+
     /** Loads and ladders of the owner made of this case batch or lot of bullet, powder or primer. */
     @Query("""
             SELECT (SELECT count(*) FROM load

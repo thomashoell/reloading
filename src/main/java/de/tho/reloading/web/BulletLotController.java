@@ -67,8 +67,8 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
                                BulletMeasurementService measurements, StatisticsRepository statistics,
                                BulletMeasurementSeriesRepository seriesRepository,
                                CartridgeBatchRepository cartridgeBatches, LoadRepository recipes, MasterDataLookup lookup,
-                               CurrentUser currentUser, Access access) {
-        super(lookup, currentUser, access);
+                               CurrentUser currentUser, Access access, Connections connections) {
+        super(lookup, currentUser, access, connections);
         this.seriesRepository = seriesRepository;
         this.cartridgeBatches = cartridgeBatches;
         this.recipes = recipes;

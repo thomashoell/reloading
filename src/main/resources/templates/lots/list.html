@@ -19,41 +19,15 @@
             <p class="mb-3" th:text="|Du hast noch kein ${singular} angelegt.|">Du hast noch kein Los angelegt.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{|${path}/new|}">Erstes Los anlegen</a>
         </div>
-        <div th:unless="${page.empty}" class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                <tr>
-                    <th scope="col" th:text="${productLabel}">Hülse</th>
-                    <th scope="col">Losnummer</th>
-                    <th scope="col" class="text-end">Gebinde</th>
-                    <th scope="col" th:if="${withNotes}">Kommentar</th>
-                    <th scope="col" th:if="${scopeAll}">Von</th>
-                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="row : ${page.items}">
-                    <td th:text="${row.product}">product</td>
-                    <td>
-                        <span th:text="${row.lotNumber}" th:classappend="${row.lotNumber.startsWith('ohne')} ? 'text-body-secondary'">lotNumber</span>
-                        <span class="badge text-bg-secondary ms-1" th:if="${row.usedUp}">verladen</span>
-                    </td>
-                    <td class="text-end text-nowrap" th:text="${row.packageSize}">100 Stück</td>
-                    <td th:if="${withNotes}" th:text="${row.notes}">notes</td>
-                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
-                    <td class="text-end">
-                        <a class="btn btn-outline-primary btn-sm" th:href="@{|${path}/${row.id}/edit|}"
-                           th:attr="aria-label=|Los ${row.lotNumber} bearbeiten|" th:text="${canEdit and (admin or !foreignRows.contains(row.id))} ? 'Bearbeiten' : 'Ansehen'">Bearbeiten</a>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
         <div th:unless="${page.empty}" class="lb-tablefoot">
             <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
         </div>
     </div>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
 </body>
 </html>

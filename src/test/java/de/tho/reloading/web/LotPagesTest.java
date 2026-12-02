@@ -237,7 +237,7 @@ class LotPagesTest {
         mvc.perform(get("/casing-lots").with(user("lot-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<td>Lapua Match 6.5 Creedmoor</td>")))
-                .andExpect(content().string(containsString("<span>L-2026-001</span>")))
+                .andExpect(content().string(containsString("<td>L-2026-001</td>")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
 
         mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("lot-user")))

@@ -213,7 +213,7 @@ class RiflePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Secret Rifle")))
                 .andExpect(content().string(containsString(">owner-a</td>")))
-                .andExpect(content().string(containsString(">Ansehen</a>")));
+                .andExpect(content().string(containsString("title=\"Ansehen\"")));
         mvc.perform(get("/rifles/" + rifle.getId() + "/edit").with(user("owner-b")))
                 .andExpect(status().isOk())
                 // everybody may look at it, only its owner or an administrator may change it

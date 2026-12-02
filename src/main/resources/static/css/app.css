@@ -989,3 +989,10 @@ fieldset > legend.form-label {
 .lb-tablecard tbody td.lb-wrap {
     white-space: normal;
 }
+
+/* a heading inside a card of tables, e.g. "Verwendet in" */
+.lb-subhead {
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--lb-muted);
+}
