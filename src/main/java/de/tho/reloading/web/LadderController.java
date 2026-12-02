@@ -1,6 +1,8 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
+import de.tho.reloading.utility.Measures;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.repository.CommentThread;
@@ -62,7 +64,8 @@ import java.util.UUID;
 public class LadderController {
 
     private static final String PATH = "/ladders";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
     private static final int MIN_STEPS = 2;
     private static final int MAX_STEPS = 20;
     private static final int MAX_QUANTITY = 1000;
@@ -604,11 +607,11 @@ public class LadderController {
         model.addAttribute("recipe", userData.ladders(user, List.of(ladder)).get(id));
         model.addAttribute("variable", ladder.getVariable().getLabel());
         model.addAttribute("fixed", charges
-                ? "COAL " + LengthUnit.formatMillimetersAndInches(ladder.getOverallLength(), 3)
-                + (ladder.getBaseToOgive() == null ? "" : ", CBTO " + LengthUnit.formatMillimetersAndInches(ladder.getBaseToOgive(), 3))
+                ? "COAL " + Measures.length(ladder.getOverallLength())
+                + (ladder.getBaseToOgive() == null ? "" : ", CBTO " + Measures.length(ladder.getBaseToOgive()))
                 : weight.format(ladder.getPowderCharge()) + " " + weight.getSymbol() + ", COAL "
-                + LengthUnit.formatMillimetersAndInches(ladder.getOverallLength(), 3) + " bei CBTO "
-                + LengthUnit.formatMillimetersAndInches(ladder.getBaseToOgive(), 3));
+                + Measures.length(ladder.getOverallLength()) + " bei CBTO "
+                + Measures.length(ladder.getBaseToOgive()));
         model.addAttribute("rifle", ladder.getRifle() == null ? null : userData.rifles(user).get(ladder.getRifle()));
         model.addAttribute("valueLabel", (charges ? "Pulverladung (" : "CBTO (") + symbol(ladder, user) + ")");
         model.addAttribute("valueSymbol", symbol(ladder, user));

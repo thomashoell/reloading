@@ -27,7 +27,8 @@
             button.addEventListener('click', function () {
                 field.value = today();
                 field.dispatchEvent(new Event('change', {bubbles: true}));
-                field.focus();
+                // the text field in the format of the user, if there is one (date-field.js)
+                (field.lbDateText || field).focus();
             });
         });
     }

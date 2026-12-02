@@ -5,10 +5,11 @@ package de.tho.reloading.utility;
  * them. The names are stored in the database, the labels are for the UI.
  */
 public enum CaseStep {
-    DEPRIME("Entzündern", false),
+    // new cases have no primer to take out and come sized from the factory
+    DEPRIME("Entzündern", false, true),
     CLEAN("Waschen", true),
     ANNEAL("Glühen", true),
-    SIZE("Kalibrieren", false),
+    SIZE("Kalibrieren", false, true),
     /** Opening the neck with a mandrel after sizing. */
     EXPAND("Aufweiten", true),
     /**
@@ -23,10 +24,16 @@ public enum CaseStep {
 
     private final String label;
     private final boolean optional;
+    private final boolean onlyForFiredCases;
 
     CaseStep(String label, boolean optional) {
+        this(label, optional, false);
+    }
+
+    CaseStep(String label, boolean optional, boolean onlyForFiredCases) {
         this.label = label;
         this.optional = optional;
+        this.onlyForFiredCases = onlyForFiredCases;
     }
 
     public String getLabel() {
@@ -36,5 +43,18 @@ public enum CaseStep {
     /** Whether a batch can do without this step. A batch can only be completed once the others are done. */
     public boolean isOptional() {
         return optional;
+    }
+
+    /** Whether the step is needed only for cases that were fired, and optional for new ones. */
+    public boolean isOnlyForFiredCases() {
+        return onlyForFiredCases;
+    }
+
+    /**
+     * Whether a batch of cases fired this often can do without this step: new cases (0) need neither
+     * {@link #DEPRIME} nor {@link #SIZE}.
+     */
+    public boolean isOptionalFor(int timesFired) {
+        return optional || (onlyForFiredCases && timesFired == 0);
     }
 }

@@ -60,10 +60,11 @@
             </div>
 
             <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Arbeitsschritte</h2>
-            <p class="form-text mt-0 mb-3">Datum eintragen, wenn ein Schritt erledigt ist, in der Reihenfolge der Arbeit. Entgraten gehört zum Trimmen. Schritte ohne „optional“ braucht jede Charge, bevor sie fertig ist. Begonnen ist die Charge am Tag ihres frühesten Schritts.</p>
+            <p class="form-text mt-0 mb-3">Datum eintragen, wenn ein Schritt erledigt ist, in der Reihenfolge der Arbeit. Entgraten gehört zum Trimmen. Schritte ohne „optional“ braucht jede Charge, bevor sie fertig ist; neue Hülsen (0 mal verschossen) brauchen weder Entzündern noch Kalibrieren. Begonnen ist die Charge am Tag ihres frühesten Schritts.</p>
             <div class="row g-2 align-items-center mb-2" th:each="step, row : *{steps}">
                 <label class="col-sm-6 col-form-label" th:for="|steps${row.index}.doneOn|"><span th:text="${step.step.label}">Schritt</span>
-                    <span class="lb-optional" th:if="${step.step.optional}">optional</span></label>
+                    <span class="lb-optional" th:if="${step.step.optional}">optional</span>
+                    <span class="lb-optional" th:if="${step.step.onlyForFiredCases}">optional bei neuen Hülsen</span></label>
                 <div class="col-sm-6">
                     <input type="hidden" th:field="*{steps[__${row.index}__].step}">
                     <div class="input-group has-validation">

@@ -99,7 +99,7 @@ class BulletMeasurementPagesTest {
 
         mvc.perform(get(url + "/edit").with(user("measure-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("2 Messreihen · 5 Messpunkte · Median 140.3 gr, 35.04 mm")))
+                .andExpect(content().string(containsString("2 Messreihen · 5 Messpunkte · Median 140.30 gr, 35.04 mm")))
                 .andExpect(content().string(containsString("3 Messpunkte")))
                 .andExpect(content().string(containsString(">140.1\n140.3\n139.9</textarea>")));
         mvc.perform(get(url + "/measurements").with(user("measure-user")))

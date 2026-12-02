@@ -456,7 +456,8 @@ class ProcessedCasePagesTest {
                         "steps[1].step", "CLEAN", "steps[1].doneOn", "2026-11-02",
                         "steps[6].step", "TRIM", "steps[6].doneOn", "2026-11-03"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für: Kalibrieren, Zündern.")))
+                // new cases need no sizing
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für: Zündern.")))
                 // what was entered is kept
                 .andExpect(content().string(containsString("name=\"steps[1].doneOn\" value=\"2026-11-02\"")));
 
@@ -602,6 +603,27 @@ class ProcessedCasePagesTest {
     private static String[] concat(String[] first, String... more) {
         return java.util.stream.Stream.concat(java.util.Arrays.stream(first), java.util.Arrays.stream(more))
                 .toArray(String[]::new);
+    }
+
+    @Test
+    void shouldCompleteNewCasesWithoutDeprimingAndSizing() throws Exception {
+        UUID owner = register("new-cases-user");
+        UUID lot = casingLot(owner, "NEW-CASES-1");
+        UUID rifle = bench.rifle(owner, "Fired new-cases-user");
+
+        // fired cases need them
+        mvc.perform(form("/processed-cases", "new-cases-user", lot, "complete", "true", "timesFired", "1",
+                        "firedFrom", rifle.toString(), "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Zum Fertigmelden fehlt noch das Datum für: Entzündern, Kalibrieren.")));
+        // new ones from the factory don't
+        mvc.perform(get("/processed-cases/new").with(user("new-cases-user")))
+                .andExpect(content().string(containsString("optional bei neuen Hülsen")));
+        mvc.perform(form("/processed-cases", "new-cases-user", lot, "complete", "true",
+                        "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", containsString("fertig")));
+        assertThat(only(owner).getCompletedOn()).isNotNull();
     }
 
     private static String today() {
@@ -785,7 +807,7 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("name=\"timesFired\" value=\"2\"")))
                 // only the median of the three measurements of the batch before, as one measurement
                 .andExpect(content().string(containsString(">52.5</textarea>")))
-                .andExpect(content().string(containsString("52.5 gr H₂O (Median aus 1 Messung)")));
+                .andExpect(content().string(containsString("52.50 gr H₂O (Median aus 1 Messung)")));
 
         // two cases were lost, and the capacity was measured again
         mvc.perform(form("/processed-cases", "collect-user", lot, "caseLength", "",
@@ -892,7 +914,7 @@ class ProcessedCasePagesTest {
         // folded: the date, the number of measurements and the median of each series
         mvc.perform(get("/processed-cases/" + id + "/edit").with(user("capacity-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("1 Messreihe · 5 Messpunkte · Median 52.5 gr H₂O")))
+                .andExpect(content().string(containsString("1 Messreihe · 5 Messpunkte · Median 52.50 gr H₂O")))
                 .andExpect(content().string(containsString(">52.4\n52.6\n52.5\n55\n52.3</textarea>")))
                 .andExpect(content().string(not(containsString("name=\"waterCapacities\""))));
 

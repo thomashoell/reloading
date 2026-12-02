@@ -52,4 +52,24 @@ class UserServiceTest {
         assertThat(actual.getId()).isEqualTo(user.getId());
         assertThat(actual.getUsername()).isEqualTo("anna.new");
     }
+
+    @Test
+    void shouldShowTheNamesFromTheIdentityProviderAndKeepThemWithoutIt() {
+        AppUser user = sut.register("subject-1", "anna", " Anna ", "Schmidt");
+        assertThat(user.getDisplayName()).isEqualTo("Anna Schmidt");
+
+        // a login without names (noauth, tests) leaves them as they are
+        sut.register("subject-1", "anna");
+        assertThat(appUserRepository.findBySubject("subject-1").orElseThrow().getDisplayName()).isEqualTo("Anna Schmidt");
+
+        // changed at the identity provider, changed here
+        sut.register("subject-1", "anna", "Anna", "Meier");
+        assertThat(appUserRepository.findBySubject("subject-1").orElseThrow().getDisplayName()).isEqualTo("Anna Meier");
+
+        // without names there, the user name
+        sut.register("subject-1", "anna", "", null);
+        AppUser actual = appUserRepository.findBySubject("subject-1").orElseThrow();
+        assertThat(actual.getFirstName()).isNull();
+        assertThat(actual.getDisplayName()).isEqualTo("anna");
+    }
 }

@@ -1,6 +1,7 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.VelocitySeries;
@@ -73,7 +74,8 @@ import java.util.UUID;
 public class VelocitySeriesController {
 
     private static final String PATH = "/velocity-series";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
     // newest first; the id is a UUIDv7 and so keeps the order of creation within a day
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("measuredOn"), Sort.Order.desc("id"));
     private static final Sort NEWEST_BATCH_FIRST = Sort.by(Sort.Order.desc("loadedOn"), Sort.Order.desc("id"));

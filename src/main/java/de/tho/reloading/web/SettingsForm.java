@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.utility.DateFormat;
 import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.constraints.NotNull;
@@ -15,4 +16,7 @@ public class SettingsForm {
 
     @NotNull(message = "Bitte eine Einheit wählen.")
     private LengthUnit lengthUnit;
+
+    // optional: without it the format stays as it is
+    private DateFormat dateFormat;
 }

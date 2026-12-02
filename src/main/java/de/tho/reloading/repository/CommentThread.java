@@ -54,14 +54,17 @@ public class CommentThread {
     public List<Entry> of(Target target, UUID id) {
         // the column comes from the enum, never from a request
         return jdbc.sql("""
-                        SELECT comment.id, comment.author, app_user.username, comment.created_at, comment.text
+                        SELECT comment.id, comment.author, comment.created_at, comment.text,
+                               coalesce(nullif(concat_ws(' ', nullif(btrim(app_user.first_name), ''),
+                                                              nullif(btrim(app_user.last_name), '')), ''),
+                                        app_user.username) AS author_name
                           FROM comment JOIN app_user ON app_user.id = comment.author
                          WHERE comment.%s = :id
                          ORDER BY comment.created_at, comment.id
                         """.formatted(target.table()))
                 .param("id", id)
                 .query((row, number) -> new Entry(row.getObject("id", UUID.class), row.getObject("author", UUID.class),
-                        row.getString("username"), row.getTimestamp("created_at").toInstant(), row.getString("text")))
+                        row.getString("author_name"), row.getTimestamp("created_at").toInstant(), row.getString("text")))
                 .list();
     }
 

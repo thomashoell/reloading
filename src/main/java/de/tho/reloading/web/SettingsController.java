@@ -3,6 +3,7 @@ package de.tho.reloading.web;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.user.UserService;
+import de.tho.reloading.utility.DateFormat;
 import de.tho.reloading.utility.LengthUnit;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
@@ -32,6 +33,7 @@ public class SettingsController {
     public void units(Model model) {
         model.addAttribute("weightUnits", WeightUnit.values());
         model.addAttribute("lengthUnits", LengthUnit.values());
+        model.addAttribute("dateFormats", DateFormat.values());
     }
 
     @GetMapping
@@ -40,6 +42,7 @@ public class SettingsController {
         SettingsForm form = new SettingsForm();
         form.setWeightUnit(user.getWeightUnit());
         form.setLengthUnit(user.getLengthUnit());
+        form.setDateFormat(user.getDateFormat());
         model.addAttribute("form", form);
         return "settings";
     }
@@ -51,7 +54,9 @@ public class SettingsController {
             return "settings";
         }
         // the user comes from the login, never from the request
-        userService.updateUnits(currentUser.id(), form.getWeightUnit(), form.getLengthUnit());
+        AppUser user = currentUser.get();
+        userService.updateSettings(user.getId(), form.getWeightUnit(), form.getLengthUnit(),
+                form.getDateFormat() != null ? form.getDateFormat() : user.getDateFormat());
         redirect.addFlashAttribute("success", "Die Einstellungen wurden gespeichert.");
         return "redirect:/settings";
     }
