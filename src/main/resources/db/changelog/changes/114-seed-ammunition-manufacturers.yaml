@@ -1,0 +1,20 @@
+# makers of factory ammunition, for casing lots of fired factory ammunition. Many of them are there already as
+# makers of cases or bullets, hence ON CONFLICT.
+databaseChangeLog:
+  - changeSet:
+      id: 20261202-1114-seed-ammunition-manufacturers
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO manufacturer (name) VALUES
+                ('Aguila'),
+                ('GGG'),
+                ('Hirtenberger'),
+                ('Igman'),
+                ('Magtech'),
+                ('MEN'),
+                ('PMC'),
+                ('Wolf')
+              ON CONFLICT (name) DO NOTHING;

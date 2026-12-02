@@ -74,7 +74,11 @@ public class RecipeChecks {
         UUID getRifle();
     }
 
-    /** The products of the lots of a recipe. */
+    /**
+     * The products of the lots of a recipe.
+     *
+     * @param casing null if the cases are factory ammunition that the lot names without a casing
+     */
     public record Products(UUID casing, UUID bullet, UUID powder, UUID primer) {
     }
 
@@ -105,6 +109,7 @@ public class RecipeChecks {
     private final UserDataLookup userData;
     private final DieRepository dieRepository;
     private final SeatingStemRepository stemRepository;
+    private final CasingProducts casingProducts;
 
     public RecipeChecks(MasterDataLookup lookup, CaliberCatalog caliberCatalog, CasingRepository casingRepository,
                         BulletRepository bulletRepository, PowderRepository powderRepository,
@@ -112,7 +117,9 @@ public class RecipeChecks {
                         ProcessedCaseRepository processedCaseRepository, CasingLotRepository casingLotRepository,
                         BulletLotRepository bulletLotRepository, PowderLotRepository powderLotRepository,
                         PrimerLotRepository primerLotRepository, UserDataLookup userData,
-                        DieRepository dieRepository, SeatingStemRepository stemRepository) {
+                        DieRepository dieRepository, SeatingStemRepository stemRepository,
+                        CasingProducts casingProducts) {
+        this.casingProducts = casingProducts;
         this.dieRepository = dieRepository;
         this.stemRepository = stemRepository;
         this.lookup = lookup;
@@ -152,14 +159,16 @@ public class RecipeChecks {
             result.rejectValue("rifle", "unknown", "Bitte eine Waffe aus der Liste wählen.");
         }
         UUID casing = null;
+        boolean casesFound = false;
         if (form.getProcessedCase() != null) {
             ProcessedCase cases = processedCaseRepository.findByIdAndOwner(form.getProcessedCase(), owner).orElse(null);
-            casing = cases == null ? null : casingOf(cases, owner);
-            UUID casesCaliber = casing == null ? null : caliberOf(casing);
+            CasingProducts.Product product = cases == null ? null : casingProducts.of(cases);
+            UUID casesCaliber = product == null ? null : product.caliber();
             UUID fixed = cases == null ? null : fixedRifle(cases);
-            if (cases == null || casing == null) {
+            casesFound = product != null;
+            casing = product == null ? null : product.casing();
+            if (product == null) {
                 result.rejectValue("processedCase", "unknown", "Bitte eine Hülsencharge aus der Liste wählen.");
-                casing = null;
             } else if (cases.getCompletedOn() == null && (stored == null || !cases.getId().equals(stored.getProcessedCase()))) {
                 result.rejectValue("processedCase", "inProgress",
                         "Diese Hülsencharge ist noch in Bearbeitung. Geladen werden nur fertige Chargen.");
@@ -215,7 +224,7 @@ public class RecipeChecks {
                 }
             }
         }
-        return casing == null || bullet == null || powder == null || primer == null ? null
+        return !casesFound || bullet == null || powder == null || primer == null ? null
                 : new Products(casing, bullet, powder, primer);
     }
 
@@ -243,19 +252,24 @@ public class RecipeChecks {
 
         Map<UUID, CasingLot> casingLots = casingLotRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
-        Map<UUID, Casing> casings = new java.util.HashMap<>();
-        casingLots.values().stream().map(CasingLot::getCasing).distinct()
-                .forEach(id -> casingRepository.findById(id).ifPresent(casing -> casings.put(id, casing)));
+        // what the cases of each lot are
+        Map<UUID, CasingProducts.Product> products = new java.util.HashMap<>();
+        casingLots.values().forEach(lot -> {
+            CasingProducts.Product product = casingProducts.of(lot);
+            if (product != null) {
+                products.put(lot.getId(), product);
+            }
+        });
         List<ProcessedCase> batches = processedCaseRepository.findByOwner(owner).stream()
                 .filter(cases -> cases.getCompletedOn() != null || chosen.contains(cases.getId()))
-                .filter(cases -> casings.containsKey(casingLots.get(cases.getCasingLot()).getCasing()))
+                .filter(cases -> products.containsKey(cases.getCasingLot()))
                 .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
                 .toList();
 
         // the calibers there are cases of, and the one chosen
         Map<UUID, String> calibers = new LinkedHashMap<>();
         java.util.stream.Stream.concat(
-                        batches.stream().map(cases -> casings.get(casingLots.get(cases.getCasingLot()).getCasing()).getCaliber()),
+                        batches.stream().map(cases -> products.get(cases.getCasingLot()).caliber()),
                         java.util.stream.Stream.ofNullable(form.getCaliber()))
                 .filter(caliberNames::containsKey).distinct()
                 .sorted(Comparator.comparing(caliberNames::get, String.CASE_INSENSITIVE_ORDER))
@@ -265,7 +279,7 @@ public class RecipeChecks {
         Map<String, List<Choice>> caseBatches = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (ProcessedCase cases : batches) {
             CasingLot lot = casingLots.get(cases.getCasingLot());
-            Casing casing = casings.get(lot.getCasing());
+            CasingProducts.Product product = products.get(lot.getId());
             UUID fixed = fixedRifle(cases);
             String label = ShortCode.Kind.CASES.format(cases.getCode()) + " · Los " + lot.describe()
                     + ", " + DATE.format(cases.getProcessedOn())
@@ -273,9 +287,8 @@ public class RecipeChecks {
                     + ", " + cases.getTimesFired() + "× verschossen"
                     + (fixed == null ? "" : ", teilkalibriert für " + rifles.get(fixed))
                     + (cases.getCompletedOn() == null ? " (in Bearbeitung)" : "");
-            caseBatches.computeIfAbsent(casing.describe(manufacturers.get(casing.getManufacturer()),
-                            caliberNames.get(casing.getCaliber())), key -> new java.util.ArrayList<>())
-                    .add(new Choice(cases.getId(), label, casing.getCaliber().toString()));
+            caseBatches.computeIfAbsent(casingProducts.describe(product), key -> new java.util.ArrayList<>())
+                    .add(new Choice(cases.getId(), label, product.caliber().toString()));
         }
         model.addAttribute("caseBatches", caseBatches);
 
@@ -352,9 +365,7 @@ public class RecipeChecks {
         List<String> lines = new java.util.ArrayList<>();
         processedCaseRepository.findByIdAndOwner(recipe.getProcessedCase(), owner).ifPresent(cases -> {
             CasingLot lot = casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).orElseThrow();
-            Casing casing = casingRepository.findById(lot.getCasing()).orElseThrow();
-            lines.add("Hülsen: " + ShortCode.Kind.CASES.format(cases.getCode()) + ", "
-                    + casing.describe(manufacturers.get(casing.getManufacturer()), lookup.caliberNames().get(casing.getCaliber()))
+            lines.add("Hülsen: " + ShortCode.Kind.CASES.format(cases.getCode()) + ", " + casingProducts.describe(lot)
                     + ", Los " + lot.describe());
         });
         bulletLotRepository.findByIdAndOwner(recipe.getBulletLot(), owner).ifPresent(lot -> {
@@ -391,9 +402,9 @@ public class RecipeChecks {
         return groups;
     }
 
-    /** The caliber of a casing, for a form that shows a stored recipe; null if there is no such casing. */
-    public UUID caliberOf(UUID casing) {
-        return casingRepository.findById(casing).map(Casing::getCaliber).orElse(null);
+    /** The caliber of the cases of a recipe, for a form that shows a stored recipe; null if not known. */
+    public UUID caliberOf(Recipe recipe) {
+        return casingProducts.caliberOf(recipe);
     }
 
     /**
@@ -412,7 +423,7 @@ public class RecipeChecks {
             ProcessedCase cases = processedCaseRepository.findByIdAndOwner(processedCase, owner).orElse(null);
             if (cases == null) {
                 result.rejectValue("processedCase", "unknown", "Bitte eine Hülsencharge aus der Liste wählen.");
-            } else if (!recipe.getCasing().equals(casingOf(cases, owner))) {
+            } else if (casingProducts.of(cases) == null || !casingProducts.of(cases).equals(casingProducts.of(recipe))) {
                 result.rejectValue("processedCase", "wrongProduct", "Diese Hülsencharge hat nicht die Hülse der Ladung.");
             } else if (cases.getCompletedOn() == null && !cases.getId().equals(kept)) {
                 result.rejectValue("processedCase", "inProgress",
@@ -461,7 +472,7 @@ public class RecipeChecks {
      * is made for the bullet is only a hint, see {@link #stemHint}.
      */
     public void dies(Recipe recipe, UUID seatingDie, UUID crimpDie, UUID seatingStem, UUID owner, Errors result) {
-        UUID caliber = caliberOf(recipe.getCasing());
+        UUID caliber = caliberOf(recipe);
         Die seating = die(seatingDie, DieKind.SEATING, "seatingDie", caliber, owner, result);
         die(crimpDie, DieKind.CRIMP, "crimpDie", caliber, owner, result);
         if (seatingStem != null) {
@@ -509,7 +520,7 @@ public class RecipeChecks {
      */
     public void describeDies(Recipe recipe, UUID seatingDie, UUID crimpDie, UUID seatingStem, AppUser user,
                              Model model) {
-        UUID caliber = caliberOf(recipe.getCasing());
+        UUID caliber = caliberOf(recipe);
         model.addAttribute("seatingDies", userData.dies(user, DieKind.SEATING, caliber, seatingDie));
         model.addAttribute("crimpDies", userData.dies(user, DieKind.CRIMP, caliber, crimpDie));
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
@@ -539,9 +550,13 @@ public class RecipeChecks {
         Map<UUID, String> rifles = userData.rifles(user);
         Map<UUID, CasingLot> casingLots = casingLotRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(CasingLot::getId, Function.identity()));
+        // the case batches of the same cases as the recipe
+        CasingProducts.Product wanted = casingProducts.of(recipe);
+        Map<UUID, CasingProducts.Product> products = new java.util.HashMap<>();
         Map<UUID, String> caseBatches = new LinkedHashMap<>();
         processedCaseRepository.findByOwner(owner).stream()
-                .filter(cases -> recipe.getCasing().equals(casingLots.get(cases.getCasingLot()).getCasing()))
+                .filter(cases -> wanted != null && wanted.equals(products.computeIfAbsent(cases.getCasingLot(),
+                        lot -> casingProducts.of(casingLots.get(lot)))))
                 .filter(cases -> cases.getCompletedOn() != null || cases.getId().equals(kept))
                 .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
                 .forEach(cases -> {
@@ -568,10 +583,6 @@ public class RecipeChecks {
     static UUID fixedRifle(ProcessedCase cases) {
         Calibration method = cases.getCalibrationMethod();
         return method == null || method == Calibration.FULL ? null : cases.getFiredFrom();
-    }
-
-    private UUID casingOf(ProcessedCase cases, UUID owner) {
-        return casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner).map(CasingLot::getCasing).orElse(null);
     }
 
     static final String USED_UP = "Dieses Los ist verladen. Bitte ein anderes wählen.";

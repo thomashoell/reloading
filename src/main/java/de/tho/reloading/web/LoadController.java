@@ -2,7 +2,6 @@ package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
-import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
 import de.tho.reloading.entity.Primer;
@@ -10,7 +9,6 @@ import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.CommentThread;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
-import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderRepository;
 import de.tho.reloading.repository.PrimerRepository;
@@ -82,7 +80,7 @@ public class LoadController {
     private final CartridgeBatchRepository batchRepository;
     private final VelocitySeriesRepository seriesRepository;
     private final RifleRepository rifleRepository;
-    private final CasingRepository casingRepository;
+    private final CasingProducts casingProducts;
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
     private final PrimerRepository primerRepository;
@@ -96,7 +94,7 @@ public class LoadController {
 
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
-                          CasingRepository casingRepository, BulletRepository bulletRepository,
+                          CasingProducts casingProducts, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
                           StatisticsRepository statistics,
                           MasterDataLookup lookup,
@@ -107,7 +105,7 @@ public class LoadController {
         this.batchRepository = batchRepository;
         this.seriesRepository = seriesRepository;
         this.rifleRepository = rifleRepository;
-        this.casingRepository = casingRepository;
+        this.casingProducts = casingProducts;
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
@@ -129,7 +127,6 @@ public class LoadController {
         WeightUnit unit = user.getWeightUnit();
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
-        Map<UUID, Casing> casings = byId(casingRepository.findAll(), Casing::getId);
         Map<UUID, Bullet> bullets = byId(bulletRepository.findAll(), Bullet::getId);
         Map<UUID, Powder> powders = byId(powderRepository.findAll(), Powder::getId);
         Map<UUID, Primer> primers = byId(primerRepository.findAll(), Primer::getId);
@@ -146,7 +143,7 @@ public class LoadController {
                 // loads that only differ in the charge end up next to each other, lightest first
                 .sorted(Comparator.comparing(Load::getPowderCharge))
                 .map(load -> {
-                    Casing casing = casings.get(load.getCasing());
+                    CasingProducts.Product casing = casingProducts.of(load);
                     Bullet bullet = bullets.get(load.getBullet());
                     Powder powder = powders.get(load.getPowder());
                     Primer primer = primers.get(load.getPrimer());
@@ -157,9 +154,9 @@ public class LoadController {
                             manufacturers.get(powder.getManufacturer()) + " " + powder.getName(),
                             unit.format(load.getPowderCharge()) + " " + unit.getSymbol(),
                             manufacturers.get(primer.getManufacturer()) + " " + primer.getName(),
-                            calibers.get(casing.getCaliber()),
+                            casing == null ? "" : calibers.get(casing.caliber()),
                             // the caliber has a column of its own
-                            casing.describe(manufacturers.get(casing.getManufacturer()), null),
+                            casingProducts.describeWithoutCaliber(casing),
                             Measures.length(load.getOverallLength()),
                             load.getRifle() == null ? "" : rifles.get(load.getRifle()));
                 })
@@ -269,7 +266,7 @@ public class LoadController {
 
     private LoadForm toForm(Load load, AppUser user) {
         LoadForm form = new LoadForm();
-        form.setCaliber(casingRepository.findById(load.getCasing()).map(Casing::getCaliber).orElse(null));
+        form.setCaliber(checks.caliberOf(load));
         // a load from before has none of them: they are chosen anew
         form.setProcessedCase(load.getProcessedCase());
         form.setBulletLot(load.getBulletLot());

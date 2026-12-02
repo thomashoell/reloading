@@ -5,7 +5,6 @@ import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.CartridgeBatch;
-import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.entity.Load;
@@ -19,7 +18,6 @@ import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
-import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.LadderRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderLotRepository;
@@ -81,7 +79,7 @@ public class Connections {
     private final BulletLotRepository bulletLots;
     private final PowderLotRepository powderLots;
     private final PrimerLotRepository primerLots;
-    private final CasingRepository casings;
+    private final CasingProducts casingProducts;
     private final BulletRepository bullets;
     private final PowderRepository powders;
     private final PrimerRepository primers;
@@ -91,7 +89,7 @@ public class Connections {
     public Connections(CartridgeBatchRepository batches, ProcessedCaseRepository cases, LoadRepository loads,
                        LadderRepository ladders, VelocitySeriesRepository series, CasingLotRepository casingLots,
                        BulletLotRepository bulletLots, PowderLotRepository powderLots,
-                       PrimerLotRepository primerLots, CasingRepository casings, BulletRepository bullets,
+                       PrimerLotRepository primerLots, CasingProducts casingProducts, BulletRepository bullets,
                        PowderRepository powders, PrimerRepository primers, MasterDataLookup lookup,
                        UserDataLookup userData) {
         this.batches = batches;
@@ -103,7 +101,7 @@ public class Connections {
         this.bulletLots = bulletLots;
         this.powderLots = powderLots;
         this.primerLots = primerLots;
-        this.casings = casings;
+        this.casingProducts = casingProducts;
         this.bullets = bullets;
         this.powders = powders;
         this.primers = primers;
@@ -268,7 +266,7 @@ public class Connections {
     }
 
     private ListView.Row casingLot(CasingLot lot) {
-        return lot("Hülsen-Los", lot.describe(), lot.isUsedUp(), "/casing-lots/" + lot.getId(), casingName(lot.getCasing()));
+        return lot("Hülsen-Los", lot.describe(), lot.isUsedUp(), "/casing-lots/" + lot.getId(), casingProducts.describe(lot));
     }
 
     private ListView.Row lot(String kind, String number, boolean usedUp, String path, String product) {
@@ -279,7 +277,7 @@ public class Connections {
     /** "H-7K3QF", below it "Lapua Match 6.5 Creedmoor, Los C1, begonnen 01.11.2026". */
     private ListView.Row caseBatch(ProcessedCase batch, String kind) {
         String lot = casingLots.findByIdAndOwner(batch.getCasingLot(), batch.getOwner())
-                .map(found -> casingName(found.getCasing()) + ", Los " + found.describe()).orElse("");
+                .map(found -> casingProducts.describe(found) + ", Los " + found.describe()).orElse("");
         return row(kind, ListView.Cell.code(ShortCode.Kind.CASES.format(batch.getCode()))
                 .link("/processed-cases/" + batch.getId() + "/edit")
                 .sub(lot + ", begonnen " + DATE.format(batch.getProcessedOn()))
@@ -313,11 +311,6 @@ public class Connections {
                 .map(day -> "geladen " + DATE.format(day) + ", " + steps.size() + " Stufen").orElse(null);
     }
 
-    private String casingName(UUID id) {
-        return casings.findById(id).map((Casing casing) -> casing.describe(
-                lookup.manufacturerNames().get(casing.getManufacturer()),
-                lookup.caliberNames().get(casing.getCaliber()))).orElse("");
-    }
 
     private static String number(String lotNumber) {
         return lotNumber == null ? "ohne Losnummer" : lotNumber;

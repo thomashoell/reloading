@@ -8,7 +8,6 @@ import de.tho.reloading.repository.DiePartRepository;
 import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.utility.DieKind;
 import de.tho.reloading.repository.DieRepository;
-import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.CaseCapacitySeries;
 import de.tho.reloading.entity.CasingLot;
@@ -101,6 +100,7 @@ public class ProcessedCaseController {
     private final CasingLotRepository casingLotRepository;
     private final CaseCapacitySeriesRepository capacitySeriesRepository;
     private final CasingRepository casingRepository;
+    private final CasingProducts casingProducts;
     private final RifleRepository rifleRepository;
     private final CartridgeBatchRepository batchRepository;
     private final LoadRepository recipes;
@@ -117,7 +117,9 @@ public class ProcessedCaseController {
                                    CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository, LoadRepository recipes,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
-                                   DieRepository dieRepository, DiePartRepository diePartRepository, Connections connections) {
+                                   DieRepository dieRepository, DiePartRepository diePartRepository, Connections connections,
+                                   CasingProducts casingProducts) {
+        this.casingProducts = casingProducts;
         this.connections = connections;
         this.dieRepository = dieRepository;
         this.diePartRepository = diePartRepository;
@@ -201,7 +203,7 @@ public class ProcessedCaseController {
                             batch.getId(),
                             ShortCode.Kind.CASES.format(batch.getCode()),
                             DATE.format(batch.getProcessedOn()),
-                            casings.get(lot.getCasing()),
+                            casingName(casings, lot),
                             lot.describe(),
                             batch.getQuantity(),
                             batch.getTimesFired(),
@@ -525,7 +527,7 @@ public class ProcessedCaseController {
     }
 
     private UUID caliberOf(CasingLot lot) {
-        return casingRepository.findById(lot.getCasing()).map(Casing::getCaliber).orElse(null);
+        return casingProducts.caliberOf(lot);
     }
 
     /**
@@ -823,10 +825,15 @@ public class ProcessedCaseController {
         Map<UUID, String> casings = casingNames();
         return casingLotRepository.findByOwner(user.getId()).stream()
                 .filter(lot -> !lot.isUsedUp() || lot.getId().equals(chosen))
-                .map(lot -> new ProductOption(lot.getId(), casings.get(lot.getCasing()), lot.describe()))
+                .map(lot -> new ProductOption(lot.getId(), casingName(casings, lot), lot.describe()))
                 .sorted(Comparator.comparing(ProductOption::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(ProductOption::label, String.CASE_INSENSITIVE_ORDER))
                 .collect(Collectors.groupingBy(ProductOption::group, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /** What the cases of the lot are, by {@link #casingNames} if it has a casing. */
+    private String casingName(Map<UUID, String> casings, CasingLot lot) {
+        return lot.getCasing() != null ? casings.get(lot.getCasing()) : casingProducts.describe(lot);
     }
 
     /** Casing id to "manufacturer caliber". */

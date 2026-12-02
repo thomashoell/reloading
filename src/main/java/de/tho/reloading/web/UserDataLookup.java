@@ -50,11 +50,13 @@ public class UserDataLookup {
     private final MasterDataLookup lookup;
     private final DieRepository dieRepository;
     private final DiePartRepository diePartRepository;
+    private final CasingProducts casingProducts;
 
     public UserDataLookup(RifleRepository rifleRepository, LoadRepository loadRepository,
                           CasingRepository casingRepository, BulletRepository bulletRepository,
                           PowderRepository powderRepository, MasterDataLookup lookup, DieRepository dieRepository,
-                          DiePartRepository diePartRepository) {
+                          DiePartRepository diePartRepository, CasingProducts casingProducts) {
+        this.casingProducts = casingProducts;
         this.dieRepository = dieRepository;
         this.diePartRepository = diePartRepository;
         this.rifleRepository = rifleRepository;
@@ -200,11 +202,13 @@ public class UserDataLookup {
         return recipe -> {
             Powder powder = powders.get(recipe.getPowder());
             Bullet bullet = bullets.get(recipe.getBullet());
-            Casing casing = casings.get(recipe.getCasing());
+            Casing casing = recipe.getCasing() == null ? null : casings.get(recipe.getCasing());
             return manufacturers.get(powder.getManufacturer()) + " " + powder.getName() + ", "
                     + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
                     + unit.formatBullet(bullet.getWeight()) + ", "
-                    + casing.describe(manufacturers.get(casing.getManufacturer()), calibers.get(casing.getCaliber()));
+                    // without a casing the cases are factory ammunition, named by their lot
+                    + (casing != null ? casing.describe(manufacturers.get(casing.getManufacturer()),
+                    calibers.get(casing.getCaliber())) : casingProducts.describe(casingProducts.of(recipe)));
         };
     }
 

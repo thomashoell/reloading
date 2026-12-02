@@ -154,7 +154,7 @@ public class LadderController {
         AppUser user = access.viewing(ownerOf(id), model);
         Ladder ladder = find(id, user);
         LadderForm form = new LadderForm();
-        form.setCaliber(checks.caliberOf(ladder.getCasing()));
+        form.setCaliber(checks.caliberOf(ladder));
         // a ladder from before has none of them: they are chosen anew
         form.setProcessedCase(ladder.getProcessedCase());
         form.setBulletLot(ladder.getBulletLot());

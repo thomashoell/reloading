@@ -125,6 +125,10 @@ public class Bench {
         return manufacturerRepository.findByName(name).orElseThrow().getId();
     }
 
+    public UUID caliber(String name) {
+        return caliberRepository.findByName(name).orElseThrow().getId();
+    }
+
     public UUID creedmoor() {
         return caliberRepository.findByName("6.5 Creedmoor").orElseThrow().getId();
     }
@@ -190,6 +194,20 @@ public class Bench {
         lot.setOwner(owner);
         lot.setCasing(casing);
         lot.setLotNumber(lotNumber);
+        return casingLotRepository.save(lot).getId();
+    }
+
+    /**
+     * Cases of fired factory ammunition without a casing of the master data: the manufacturer of the ammunition,
+     * its caliber and what it is called.
+     */
+    public UUID factoryLot(UUID owner, String manufacturer, String caliberName, String designation) {
+        CasingLot lot = new CasingLot();
+        lot.setOwner(owner);
+        lot.setFactoryAmmunition(true);
+        lot.setManufacturer(manufacturer(manufacturer));
+        lot.setCaliber(caliber(caliberName));
+        lot.setDesignation(designation);
         return casingLotRepository.save(lot).getId();
     }
 

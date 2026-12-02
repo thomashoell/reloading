@@ -154,6 +154,23 @@ public abstract class AbstractLotController<L extends Lot> {
         return false;
     }
 
+    /**
+     * Whether the lot can do without a product of the master data, because the form names what it is otherwise
+     * (casing lots of factory ammunition, see {@link #validate}).
+     */
+    protected boolean productOptional(LotForm form) {
+        return false;
+    }
+
+    /** What the list shows as the product of the lot, given the names of all products. */
+    protected String productNameOf(L lot, Map<UUID, String> names) {
+        return names.get(productOf(lot));
+    }
+
+    /** More choices for the form beyond the products, e.g. manufacturers and calibers. */
+    protected void describeForm(LotForm form, Model model) {
+    }
+
     /** What the form has to hold beyond a product; reports on the field. */
     protected void validate(LotForm form, BindingResult result) {
         if (form.getLotNumber() == null || form.getLotNumber().isBlank()) {
@@ -193,7 +210,7 @@ public abstract class AbstractLotController<L extends Lot> {
         List<L> lots = all ? findAll() : findByOwner(user.getId());
         access.describe(model, all, lots, this::idOf, this::ownerOf);
         List<LotRow> rows = lots.stream()
-                .map(lot -> new LotRow(idOf(lot), names.get(productOf(lot)), listedNumberOf(lot),
+                .map(lot -> new LotRow(idOf(lot), productNameOf(lot, names), listedNumberOf(lot),
                         notesOf(lot) == null ? "" : notesOf(lot), lot.isUsedUp(), packageText(lot)))
                 // what is still in stock first
                 .sorted(Comparator.comparing(LotRow::usedUp)
@@ -295,6 +312,9 @@ public abstract class AbstractLotController<L extends Lot> {
             form.setLotNumber(lotNumberOf(lot));
             fill(form, lot);
         }
+        if (!fixed && form.getProduct() == null && !productOptional(form)) {
+            result.rejectValue("product", "required", "Bitte ein Produkt wählen.");
+        }
         if (!fixed && form.getProduct() != null
                 && products(user).stream().noneMatch(option -> option.id().equals(form.getProduct()))) {
             result.rejectValue("product", "unknown", "Bitte ein Produkt aus der Liste wählen.");
@@ -346,6 +366,7 @@ public abstract class AbstractLotController<L extends Lot> {
         model.addAttribute("lotNumberOptional", lotNumberOptional());
         model.addAttribute("packageByWeight", packageByWeight());
         model.addAttribute("factoryAmmunitionPossible", factoryAmmunitionPossible());
+        describeForm(form, model);
         model.addAttribute("action", id == null ? path() : path() + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : path() + "/" + id + "/delete");
         if (id != null) {

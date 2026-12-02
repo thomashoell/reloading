@@ -18,7 +18,13 @@ public class CasingLot implements Lot {
     // the app_user this row belongs to
     private UUID owner;
 
+    // the casing of the master data; null for cases of factory ammunition that name what they are instead
     private UUID casing;
+    // only without a casing: the manufacturer of the factory ammunition, its caliber and, optionally, what the
+    // ammunition is called, e.g. "HIT Short Rifle"
+    private UUID manufacturer;
+    private UUID caliber;
+    private String designation;
     // null for cases of factory ammunition and for cases whose lot number is not known
     private String lotNumber;
     // the cases come from factory ammunition the user fired: no lot number, fired once before the first reload
