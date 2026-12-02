@@ -201,7 +201,7 @@ class DiePagesTest {
         assertThat(repository.findById(seating)).isPresent();
         // unused: gone
         mvc.perform(post("/dies/" + sizing + "/delete").with(user("used-die-user")).with(csrf()))
-                .andExpect(flash().attribute("success", containsString("gelöscht")));
+                .andExpect(flash().attribute("success", containsString("Papierkorb")));
         assertThat(repository.findById(sizing)).isEmpty();
     }
 

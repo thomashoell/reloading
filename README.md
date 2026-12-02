@@ -72,6 +72,8 @@ Components are split into a product and its purchased lots (`casing`/`casing_lot
 
 Cases of fired factory ammunition don't need a casing of the master data: their `casing_lot` can name the manufacturer of the ammunition, its caliber and optionally what the ammunition is called (e.g. "HIT Short Rifle") instead. Loads and ladders made of such cases have no `casing`; what the cases are follows from their case batch and its lot.
 
+Deleted user data goes to the trash of its owner first (`/trash`): rifles, dies, die parts, seating stems, lots, case batches, loads, ladders, cartridge batches and velocity series. Their rows live in `<table>_all` with a `deleted_at`; `<table>` is a view of the rows that are not deleted, so the application never sees the trash unless it asks `TrashService`. What a row takes with it when it is deleted (`ON DELETE CASCADE`, e.g. the steps of a ladder) goes to the trash and comes back with it; what something else still uses can't be deleted. The trash is emptied of what was deleted 30 days ago every night. **Schema changes of these tables go to `<table>_all`, and the view is created anew with the new columns** (see `098-trash.yaml`).
+
 All measures are stored in SI base units: lengths in m, masses in kg, velocities in m/s, temperatures in K. The user interface converts to and from the units each user picks in the settings (weights in grains or grams, lengths in millimeters or inches).
 
 ## Users and permissions

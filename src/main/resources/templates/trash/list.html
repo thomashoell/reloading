@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Papierkorb')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Papierkorb</h1>
+            <p class="lb-lead" th:text="|Was du gelöscht hast. Einträge lassen sich wiederherstellen, bis sie nach ${keepDays} Tagen endgültig gelöscht werden.|">Was du gelöscht hast.</p>
+        </div>
+        <form method="post" th:action="@{/trash/empty}" th:unless="${rows.isEmpty()}"
+              data-confirm="Den ganzen Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.">
+            <button type="submit" class="btn btn-outline-danger">Papierkorb leeren</button>
+        </form>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${rows.isEmpty()}" class="lb-empty">
+            <p class="mb-0">Der Papierkorb ist leer.</p>
+        </div>
+        <form method="post" th:action="@{/trash/restore}" th:unless="${rows.isEmpty()}" id="trash-form">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th scope="col" class="lb-check">
+                            <input class="form-check-input" type="checkbox" id="trash-all" aria-label="Alle auswählen">
+                        </th>
+                        <th scope="col">Art</th>
+                        <th scope="col">Eintrag</th>
+                        <th scope="col" class="d-none d-md-table-cell">Gelöscht am</th>
+                        <th scope="col">Endgültig weg am</th>
+                        <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="row, stat : ${rows}">
+                        <td class="lb-check">
+                            <input class="form-check-input" type="checkbox" name="refs" th:value="${row.ref}"
+                                   th:id="|trash-${stat.index}|" th:attr="aria-label=|${row.kind} ${row.name} auswählen|">
+                        </td>
+                        <td th:text="${row.kind}">Waffe</td>
+                        <td class="lb-wrap"><label th:for="|trash-${stat.index}|" th:text="${row.name}">TRG 22</label></td>
+                        <td class="text-nowrap d-none d-md-table-cell" th:text="${row.deletedOn}">02.12.2026</td>
+                        <td class="text-nowrap" th:text="${row.expiresOn}">01.01.2027</td>
+                        <td class="lb-wrap">
+                            <div class="d-flex gap-1 justify-content-end flex-wrap">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm" name="ref" th:value="${row.ref}"
+                                    th:formaction="@{/trash/restore}">Wiederherstellen</button>
+                            <button type="submit" class="btn btn-outline-danger btn-sm" name="ref" th:value="${row.ref}"
+                                    th:formaction="@{/trash/purge}"
+                                    th:attr="data-confirm=|${row.kind} „${row.name}“ endgültig löschen? Das lässt sich nicht rückgängig machen.|">Endgültig löschen</button>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="lb-tablefoot d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-outline-secondary btn-sm" th:formaction="@{/trash/restore}">Ausgewählte wiederherstellen</button>
+                <button type="submit" class="btn btn-outline-danger btn-sm" th:formaction="@{/trash/purge}"
+                        data-confirm="Die ausgewählten Einträge endgültig löschen? Das lässt sich nicht rückgängig machen.">Ausgewählte endgültig löschen</button>
+            </div>
+        </form>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/trash.js}" defer></script>
+</body>
+</html>

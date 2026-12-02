@@ -188,7 +188,7 @@ class ProcessedCasePagesTest {
                 // the method comes from a sizing die; without dies there is only "not sized" and a way to one
                 .andExpect(content().string(containsString(">Nicht kalibriert<")))
                 .andExpect(content().string(containsString("href=\"/dies/new?kind=SIZING\"")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         mvc.perform(get("/").with(user("empty-batch-user")))
                 .andExpect(content().string(containsString("href=\"/processed-cases\"")));
     }
@@ -328,7 +328,7 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("selected=\"selected\">S-LOT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG (6.5 Creedmoor)<")))
                 .andExpect(content().string(containsString("selected=\"selected\">Hornady EXPANDER<")))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         // a completed batch keeps the steps it needs
         mvc.perform(form("/processed-cases/" + id, "sized-batch-user", lot))

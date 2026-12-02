@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.SeatingStem;
 import de.tho.reloading.entity.SeatingStemBullet;
@@ -50,8 +51,11 @@ public class SeatingStemController {
     private final CurrentUser currentUser;
     private final Access access;
 
+    private final TrashService trash;
+
     public SeatingStemController(SeatingStemRepository repository, ProductOptions options, MasterDataLookup lookup,
-                                 CurrentUser currentUser, Access access) {
+                                 CurrentUser currentUser, Access access, TrashService trash) {
+        this.trash = trash;
         this.repository = repository;
         this.options = options;
         this.lookup = lookup;
@@ -118,8 +122,8 @@ public class SeatingStemController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         SeatingStem stem = find(id, access.changing(ownerOf(id)));
         try {
-            repository.delete(stem);
-            redirect.addFlashAttribute("success", "\"" + stem.getCode() + "\" wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.SEATING_STEM, stem.getId()), stem.getOwner());
+            redirect.addFlashAttribute("success", "\"" + stem.getCode() + "\" liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error",
                     "\"" + stem.getCode() + "\" wird noch verwendet und kann nicht gelöscht werden.");

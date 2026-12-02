@@ -11,7 +11,8 @@
                 <strong th:text="${comment.author}">thomas</strong> ·
                 <time th:datetime="${comment.timestamp}" th:text="${comment.when}">30.11.2026 14:05</time>
                 <form class="d-inline" method="post" th:if="${comment.deletable}"
-                      th:action="@{/comments/{id}/delete(id=${comment.id})}">
+                      th:action="@{/comments/{id}/delete(id=${comment.id})}"
+                      data-confirm="Den Kommentar zurücknehmen? Er wird gelöscht.">
                     <button type="submit" class="btn btn-link btn-sm p-0 ms-2 align-baseline">zurücknehmen</button>
                 </form>
             </div>

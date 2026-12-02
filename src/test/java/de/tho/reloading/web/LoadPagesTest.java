@@ -134,7 +134,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString(">COAL</abbr>")))
                 .andExpect(content().string(containsString(">CBTO</abbr>")))
                 .andExpect(content().string(containsString(">Speichern<")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         mvc.perform(get("/").with(user("empty-load-user")))
                 .andExpect(content().string(containsString("href=\"/loads\"")))
                 .andExpect(content().string(containsString("href=\"/cartridge-batches\"")))
@@ -336,7 +336,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString("selected=\"selected\">TRG edit-load-user (6.5 Creedmoor)<")))
                 .andExpect(content().string(containsString(">Speichern<")))
                 .andExpect(content().string(not(containsString("als Kopie anlegen"))))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         mvc.perform(post("/loads/" + id + "/delete").with(user("edit-load-user")).with(csrf()))
                 .andExpect(status().is3xxRedirection())

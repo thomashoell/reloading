@@ -188,7 +188,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("href=\"/rifles/new\"")))
                 .andExpect(content().string(containsString("enctype=\"multipart/form-data\"")))
                 .andExpect(content().string(containsString(">SD</abbr>")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
     }
 
     @Test
@@ -242,7 +242,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("value=\"-3.5\"")))
                 // remarks are comments now, below the form
                 .andExpect(content().string(containsString("action=\"/velocity-series/" + id + "/comments\"")))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         // one shot less, no temperature, no comment
         mvc.perform(form("/velocity-series/" + id, setup, load, "velocities", "864.8\n863.6\n862.7", "measuredOn", "2026-11-21"))
@@ -264,6 +264,10 @@ class VelocitySeriesPagesTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/velocity-series"));
         assertThat(repository.findByOwner(setup.owner())).isEmpty();
+        // in the trash the shots stay with the series; deleted for good they go with it
+        assertThat(velocities(setup.owner(), id)).hasSize(3);
+        mvc.perform(post("/trash/purge").param("ref", "VELOCITY_SERIES:" + id).with(user("series-user")).with(csrf()))
+                .andExpect(redirectedUrl("/trash"));
         assertThat(velocities(setup.owner(), id)).isEmpty();
     }
 

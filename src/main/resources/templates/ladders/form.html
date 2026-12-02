@@ -93,7 +93,8 @@
                         </a>
                         <!-- a step nothing was measured with goes on its own; the steps above move down -->
                         <form method="post" class="d-inline" th:if="${canEdit and !readOnly and canRemoveSteps and step.removable}"
-                              th:action="@{|/ladders/${ladder.id}/steps/${step.number}/delete|}">
+                              th:action="@{|/ladders/${ladder.id}/steps/${step.number}/delete|}"
+                              th:attr="data-confirm=|Stufe ${step.number} endgültig entfernen? Die Stufen darüber rücken nach.|">
                             <button type="submit" class="btn btn-outline-danger btn-sm lb-iconbtn" data-bs-toggle="tooltip"
                                     title="Stufe entfernen" th:attr="aria-label=|Stufe ${step.number} entfernen|">
                                 <svg th:replace="~{fragments/icons :: remove}"></svg>
@@ -266,9 +267,9 @@
     </th:block>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${!readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Ladeleiter löschen</h2>
-        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Mit der Leiter gehen ihre Stufen. Eine Leiter mit Messreihen kann nicht gelöscht werden.</p>
-        <form method="post" th:action="@{${deleteAction}}">
-            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Mit der Leiter gehen ihre Stufen. Eine Leiter mit Messreihen kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}" data-confirm="Ladeleiter in den Papierkorb legen? Dort lässt sich der Eintrag 30 Tage lang wiederherstellen.">
+            <button type="submit" class="btn btn-outline-danger">In den Papierkorb</button>
         </form>
     </section>
 </main>

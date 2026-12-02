@@ -134,7 +134,7 @@ class RolePagesTest {
                 .andExpect(content().string(containsString("Du kannst ihn ansehen, aber nicht ändern.")))
                 .andExpect(content().string(containsString("<fieldset disabled=\"disabled\">")))
                 .andExpect(content().string(not(containsString(">Speichern</button>"))))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         mvc.perform(post("/rifles/" + rifle.getId()).with(user("role-colleague")).with(csrf())
                         .param("name", "Taken Over").param("manufacturer", rifle.getManufacturer().toString())
                         .param("caliber", rifle.getCaliber().toString()))

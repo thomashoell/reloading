@@ -114,11 +114,6 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
     }
 
     @Override
-    protected void delete(PrimerLot lot) {
-        repository.delete(lot);
-    }
-
-    @Override
     protected UUID idOf(PrimerLot lot) {
         return lot.getId();
     }

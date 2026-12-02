@@ -96,7 +96,7 @@ class LockPagesTest {
         mvc.perform(get(url + "/edit").with(user("lock-lot-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("bleibt es, wie es ist")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         // only the size of the package can still be told
         mvc.perform(post(url).with(user("lock-lot-user")).with(csrf())
                         .param("product", bench.powder().toString()).param("lotNumber", "CHANGED")
@@ -125,7 +125,7 @@ class LockPagesTest {
         mvc.perform(get(url + "/edit").with(user("lock-cases-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Aus dieser Charge sind schon Patronen geladen.")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         mvc.perform(post(url).with(user("lock-cases-user")).with(csrf())
                         .param("casingLot", setup.casingLot().toString()).param("quantity", "50")
                         .param("timesFired", "0").param("caseLength", "48.40"))
@@ -158,7 +158,7 @@ class LockPagesTest {
             mvc.perform(get("/cartridge-batches/" + locked.getId() + "/edit").with(user("lock-batch-user")))
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("Zu dieser Charge gibt es Messreihen oder gesammelte Hülsen.")))
-                    .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                    .andExpect(content().string(not(containsString("In den Papierkorb"))));
             mvc.perform(post("/cartridge-batches/" + locked.getId() + "/delete").with(user("lock-batch-user")).with(csrf()))
                     .andExpect(redirectedUrl("/cartridge-batches/" + locked.getId() + "/edit"));
         }

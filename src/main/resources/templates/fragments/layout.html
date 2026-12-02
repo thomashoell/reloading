@@ -72,6 +72,9 @@
                                th:attr="aria-current=${currentPath == '/ladders'} ? 'page'">Ladeleitern</a></li>
                         <li><a class="dropdown-item" th:href="@{/velocity-series}" th:classappend="${currentPath == '/velocity-series'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/velocity-series'} ? 'page'">V0-Messreihen</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" th:href="@{/trash}" th:classappend="${currentPath == '/trash'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/trash'} ? 'page'">Papierkorb</a></li>
                     </ul>
                 </li>
                 <li class="nav-item dropdown">
@@ -163,7 +166,11 @@
     </nav>
 </div>
 
-<script th:fragment="scripts" th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+<th:block th:fragment="scripts">
+<script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+<!-- asks before anything is deleted: data-confirm on a form or its button -->
+<script th:src="@{/js/confirm.js}"></script>
+</th:block>
 
 </body>
 </html>

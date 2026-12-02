@@ -31,7 +31,8 @@
                     </div>
                     <button type="submit" class="btn btn-primary btn-sm mt-2">Speichern</button>
                 </form>
-                <form method="post" class="mt-2" th:action="@{${item.deleteAction}}">
+                <form method="post" class="mt-2" th:action="@{${item.deleteAction}}"
+                      data-confirm="Die Messreihe endgültig löschen? Das lässt sich nicht rückgängig machen.">
                     <button type="submit" class="btn btn-outline-danger btn-sm">Messreihe löschen</button>
                 </form>
             </th:block>

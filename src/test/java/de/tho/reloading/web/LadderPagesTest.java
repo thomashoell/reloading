@@ -320,7 +320,7 @@ class LadderPagesTest {
                 // the series of a step can be opened from it
                 .andExpect(content().string(containsString("title=\"Messreihe vom 30.11.2026 bearbeiten\"")))
                 .andExpect(content().string(containsString("<polyline")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
         UUID series = seriesRepository.findByOwnerAndCartridgeBatchOrderByMeasuredOnAscIdAsc(setup.owner(),
                 batches.get(loads.getFirst().getId())).getFirst().getId();
         mvc.perform(get("/ladders/" + ladder + "/edit").with(user("measured-ladder-user")))

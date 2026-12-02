@@ -280,7 +280,7 @@ class CartridgeBatchPagesTest {
                 .andExpect(content().string(containsString("name=\"quantity\" value=\"20\"")))
                 .andExpect(content().string(containsString("value=\"2026-11-01\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">B-edit-batch-user<")))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         // the load in the request is ignored
         mvc.perform(form("/cartridge-batches/" + id, setup, heavier, "quantity", "18", "loadedOn", "2026-11-20",
