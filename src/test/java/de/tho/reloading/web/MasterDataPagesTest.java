@@ -103,13 +103,13 @@ class MasterDataPagesTest {
 
     @Test
     void shouldPageManufacturersTwentyAtATime() throws Exception {
-        // 65 manufacturers, the makers of dies among them: 20 + 20 + 20 + 5
+        // 73 manufacturers, the makers of dies and of factory ammunition among them: 20 + 20 + 20 + 13
         mvc.perform(get("/manufacturers").with(user(USER)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Accuracy International<")))
-                .andExpect(content().string(containsString(">Forster<")))
+                .andExpect(content().string(containsString(">Fiocchi<")))
                 .andExpect(content().string(not(containsString(">Lapua<"))))
-                .andExpect(content().string(containsString("Einträge 1–20 von 65")))
+                .andExpect(content().string(containsString("Einträge 1–20 von 73")))
                 .andExpect(content().string(containsString("href=\"/manufacturers?page=2\"")))
                 .andExpect(content().string(containsString("href=\"/manufacturers?page=4\"")));
 
@@ -117,7 +117,7 @@ class MasterDataPagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(">Winchester<")))
                 .andExpect(content().string(not(containsString(">Accuracy International<"))))
-                .andExpect(content().string(containsString("Einträge 61–65 von 65")));
+                .andExpect(content().string(containsString("Einträge 61–73 von 73")));
 
         // a page beyond the end shows the last one
         mvc.perform(get("/manufacturers").param("page", "99").with(user(USER)))
