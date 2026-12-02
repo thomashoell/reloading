@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.utility.Measures;
@@ -86,10 +87,13 @@ public class LadderController {
     private final Access access;
     private final Comments comments;
 
+    private final TrashService trash;
+
     public LadderController(LadderRepository repository, LadderService service,
                             VelocitySeriesRepository seriesRepository, ProcessedCaseRepository processedCaseRepository,
                             StatisticsRepository statistics, RecipeChecks checks, UserDataLookup userData,
-                            CurrentUser currentUser, Access access, Comments comments, Connections connections) {
+                            CurrentUser currentUser, Access access, Comments comments, Connections connections, TrashService trash) {
+        this.trash = trash;
         this.connections = connections;
         this.repository = repository;
         this.service = service;
@@ -493,8 +497,9 @@ public class LadderController {
                     + "Lösche zuerst die Messreihen.");
             return "redirect:" + PATH + "/" + id + "/edit";
         }
-        service.delete(ladder);
-        redirect.addFlashAttribute("success", "Die Ladeleiter wurde gelöscht.");
+        // its steps go with it
+        trash.discard(new TrashService.Ref(TrashService.Kind.LADDER, ladder.getId()), ladder.getOwner());
+        redirect.addFlashAttribute("success", "Die Ladeleiter liegt jetzt im Papierkorb.");
         return "redirect:" + PATH;
     }
 

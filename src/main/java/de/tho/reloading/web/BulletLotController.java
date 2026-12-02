@@ -379,11 +379,6 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     }
 
     @Override
-    protected void delete(BulletLot lot) {
-        repository.delete(lot);
-    }
-
-    @Override
     protected UUID idOf(BulletLot lot) {
         return lot.getId();
     }

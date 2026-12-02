@@ -114,11 +114,6 @@ public class PowderLotController extends AbstractLotController<PowderLot> {
     }
 
     @Override
-    protected void delete(PowderLot lot) {
-        repository.delete(lot);
-    }
-
-    @Override
     protected UUID idOf(PowderLot lot) {
         return lot.getId();
     }

@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.Load;
@@ -92,6 +93,8 @@ public class LoadController {
     private final Comments comments;
     private final RecipeChecks checks;
 
+    private final TrashService trash;
+
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingProducts casingProducts, BulletRepository bulletRepository,
@@ -99,7 +102,8 @@ public class LoadController {
                           StatisticsRepository statistics,
                           MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access,
-                          Comments comments, RecipeChecks checks, Connections connections) {
+                          Comments comments, RecipeChecks checks, Connections connections, TrashService trash) {
+        this.trash = trash;
         this.connections = connections;
         this.repository = repository;
         this.batchRepository = batchRepository;
@@ -216,8 +220,8 @@ public class LoadController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         Load load = own(find(id, access.changing(ownerOf(id))));
         try {
-            repository.delete(load);
-            redirect.addFlashAttribute("success", "Die Ladung wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.LOAD, load.getId()), load.getOwner());
+            redirect.addFlashAttribute("success", "Die Ladung liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error",
                     "Die Ladung hat Patronenchargen oder Messreihen und kann nicht gelöscht werden.");

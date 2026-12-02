@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.entity.BulletLot;
@@ -84,6 +85,8 @@ public class CartridgeBatchController {
     private final Access access;
     private final Comments comments;
 
+    private final TrashService trash;
+
     public CartridgeBatchController(CartridgeBatchRepository repository, LoadRepository loadRepository,
                                     ProcessedCaseRepository processedCaseRepository,
                                     RecipeChecks checks, BulletLotRepository bulletLotRepository,
@@ -91,7 +94,8 @@ public class CartridgeBatchController {
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
                                     CurrentUser currentUser, Access access,
-                                    Comments comments, Connections connections) {
+                                    Comments comments, Connections connections, TrashService trash) {
+        this.trash = trash;
         this.connections = connections;
         this.repository = repository;
         this.loadRepository = loadRepository;
@@ -243,8 +247,8 @@ public class CartridgeBatchController {
                     + "gelöscht werden.");
             return "redirect:" + PATH + "/" + id + "/edit";
         }
-        repository.delete(batch);
-        redirect.addFlashAttribute("success", "Die Patronencharge wurde gelöscht.");
+        trash.discard(new TrashService.Ref(TrashService.Kind.CARTRIDGE_BATCH, batch.getId()), batch.getOwner());
+        redirect.addFlashAttribute("success", "Die Patronencharge liegt jetzt im Papierkorb.");
         return "redirect:" + PATH;
     }
 

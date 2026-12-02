@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Die;
 import de.tho.reloading.repository.CartridgeBatchRepository;
@@ -48,9 +49,12 @@ public class DieController {
     private final CurrentUser currentUser;
     private final Access access;
 
+    private final TrashService trash;
+
     public DieController(DieRepository repository, ProcessedCaseRepository processedCases,
                          CartridgeBatchRepository cartridgeBatches, MasterDataLookup lookup, CurrentUser currentUser,
-                         Access access) {
+                         Access access, TrashService trash) {
+        this.trash = trash;
         this.repository = repository;
         this.processedCases = processedCases;
         this.cartridgeBatches = cartridgeBatches;
@@ -150,8 +154,8 @@ public class DieController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         Die die = find(id, access.changing(ownerOf(id)));
         try {
-            repository.delete(die);
-            redirect.addFlashAttribute("success", "\"" + die.getModel() + "\" wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.DIE, die.getId()), die.getOwner());
+            redirect.addFlashAttribute("success", "\"" + die.getModel() + "\" liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error",
                     "\"" + die.getModel() + "\" wird noch verwendet und kann nicht gelöscht werden.");

@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.repository.CartridgeBatchRepository;
@@ -49,9 +50,12 @@ public class RifleController {
     private final CurrentUser currentUser;
     private final Access access;
 
+    private final TrashService trash;
+
     public RifleController(RifleRepository repository, CartridgeBatchRepository cartridgeBatches,
                            VelocitySeriesRepository velocitySeries, ProcessedCaseRepository processedCases,
-                           MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+                           MasterDataLookup lookup, CurrentUser currentUser, Access access, TrashService trash) {
+        this.trash = trash;
         this.cartridgeBatches = cartridgeBatches;
         this.velocitySeries = velocitySeries;
         this.processedCases = processedCases;
@@ -131,8 +135,8 @@ public class RifleController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         Rifle rifle = find(id, access.changing(ownerOf(id)));
         try {
-            repository.delete(rifle);
-            redirect.addFlashAttribute("success", "\"" + rifle.getName() + "\" wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.RIFLE, rifle.getId()), rifle.getOwner());
+            redirect.addFlashAttribute("success", "\"" + rifle.getName() + "\" liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error",
                     "\"" + rifle.getName() + "\" wird noch verwendet und kann nicht gelöscht werden.");

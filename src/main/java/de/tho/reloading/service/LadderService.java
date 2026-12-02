@@ -194,13 +194,6 @@ public class LadderService {
         }
     }
 
-    /** Deletes a ladder with its steps; the database refuses it if a step was measured. */
-    @Transactional
-    public void delete(Ladder ladder) {
-        // the batches and loads of the steps go with it (ON DELETE CASCADE)
-        repository.delete(ladder);
-    }
-
     private void delete(List<Stored> steps) {
         for (Stored step : steps) {
             if (step.batch() != null) {

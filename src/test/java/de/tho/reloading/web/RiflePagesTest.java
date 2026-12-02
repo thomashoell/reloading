@@ -106,7 +106,7 @@ class RiflePagesTest {
                 .andExpect(content().string(containsString(">Sako<")))
                 // calibers are searched, see SearchPagesTest
                 .andExpect(content().string(containsString("data-search=\"/search/calibers\"")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))))
+                .andExpect(content().string(not(containsString("In den Papierkorb"))))
                 // each length is one millimeter field; the script lets the user switch it to inches
                 .andExpect(content().string(containsString("name=\"barrelLength\"")))
                 .andExpect(content().string(containsString("data-unit=\"mm\"")))
@@ -146,7 +146,7 @@ class RiflePagesTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("value=\"660\"")))
                 .andExpect(content().string(containsString("value=\"203.2\"")))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         // 26 in, converted to millimeters by the browser
         mvc.perform(post("/rifles/" + rifle.getId()).with(user("inch-user")).with(csrf())

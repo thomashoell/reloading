@@ -120,11 +120,6 @@ public class CasingLotController extends AbstractLotController<CasingLot> {
     }
 
     @Override
-    protected void delete(CasingLot lot) {
-        repository.delete(lot);
-    }
-
-    @Override
     protected UUID idOf(CasingLot lot) {
         return lot.getId();
     }

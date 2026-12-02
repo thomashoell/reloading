@@ -1,0 +1,36 @@
+# a trash for the data of the users: what is deleted is only marked (deleted_at) and leaves every page, until it is
+# restored or deleted for good, by hand or 30 days later.
+# The rows stay in <table>_all; <table> becomes a view of the rows that are not deleted, so every query of the
+# application leaves out what is in the trash. The views are simple, so INSERT, UPDATE and DELETE go through
+# them, and the defaults of the tables apply. Foreign keys point to the tables.
+# A change of one of these tables from now on is made to <table>_all, and the view is made anew with its columns.
+databaseChangeLog:
+  - changeSet:
+      id: 20261202-1098-trash
+      author: tho
+
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $$
+              DECLARE
+                name text;
+                columns text;
+              BEGIN
+                FOREACH name IN ARRAY ARRAY['rifle', 'die', 'die_part', 'seating_stem', 'casing_lot', 'bullet_lot',
+                    'powder_lot', 'primer_lot', 'processed_case', 'load', 'ladder', 'cartridge_batch',
+                    'velocity_series'] LOOP
+                  EXECUTE format('ALTER TABLE %I RENAME TO %I', name, name || '_all');
+                  EXECUTE format('ALTER TABLE %I ADD COLUMN deleted_at timestamptz', name || '_all');
+                  EXECUTE format('CREATE INDEX %I ON %I (deleted_at) WHERE deleted_at IS NOT NULL',
+                      'ix_' || name || '_deleted_at', name || '_all');
+                  SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position) INTO columns
+                    FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = name || '_all'
+                     AND column_name <> 'deleted_at';
+                  EXECUTE format('CREATE VIEW %I AS SELECT %s FROM %I WHERE deleted_at IS NULL',
+                      name, columns, name || '_all');
+                END LOOP;
+              END
+              $$;

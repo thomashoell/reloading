@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.utility.Measures;
@@ -111,6 +112,8 @@ public class ProcessedCaseController {
     private final DieRepository dieRepository;
     private final DiePartRepository diePartRepository;
 
+    private final TrashService trash;
+
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository,
@@ -118,7 +121,8 @@ public class ProcessedCaseController {
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository, LoadRepository recipes,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
                                    DieRepository dieRepository, DiePartRepository diePartRepository, Connections connections,
-                                   CasingProducts casingProducts) {
+                                   CasingProducts casingProducts, TrashService trash) {
+        this.trash = trash;
         this.casingProducts = casingProducts;
         this.connections = connections;
         this.dieRepository = dieRepository;
@@ -346,8 +350,8 @@ public class ProcessedCaseController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         ProcessedCase batch = find(id, access.changing(ownerOf(id)));
         try {
-            repository.delete(batch);
-            redirect.addFlashAttribute("success", "Die Hülsencharge wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.PROCESSED_CASE, batch.getId()), batch.getOwner());
+            redirect.addFlashAttribute("success", "Die Hülsencharge liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error",
                     "Die Hülsencharge wird noch verwendet und kann nicht gelöscht werden.");

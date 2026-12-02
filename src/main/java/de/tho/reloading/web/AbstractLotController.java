@@ -2,6 +2,7 @@ package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Lot;
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.user.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -52,6 +53,8 @@ public abstract class AbstractLotController<L extends Lot> {
     }
 
     protected final MasterDataLookup lookup;
+    // set by Spring, so that the four lot controllers need not pass it on
+    private TrashService trash;
     private final CurrentUser currentUser;
     private final Connections connections;
     private final Access access;
@@ -64,7 +67,12 @@ public abstract class AbstractLotController<L extends Lot> {
         this.access = access;
     }
 
-    /** Path of the list, e.g. /casing-lots. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setTrash(TrashService trash) {
+        this.trash = trash;
+    }
+
+    /** Path of the list, e.g. /casing-lots; also says which lots go to which kind of trash. */
     protected abstract String path();
 
     /** Heading of the list, e.g. "Hülsen-Lose". */
@@ -97,8 +105,6 @@ public abstract class AbstractLotController<L extends Lot> {
     protected abstract L newLot();
 
     protected abstract void save(L lot);
-
-    protected abstract void delete(L lot);
 
     protected abstract UUID idOf(L lot);
 
@@ -285,8 +291,8 @@ public abstract class AbstractLotController<L extends Lot> {
         L lot = find(id, access.changing(owner(id)));
         String name = singular() + " " + labelOf(lot);
         try {
-            delete(lot);
-            redirect.addFlashAttribute("success", name + " wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.ofPath(path()), idOf(lot)), ownerOf(lot));
+            redirect.addFlashAttribute("success", name + " liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error", name + " wird noch verwendet und kann nicht gelöscht werden.");
         }
@@ -344,7 +350,7 @@ public abstract class AbstractLotController<L extends Lot> {
                 redirect.addFlashAttribute("success", singular() + " " + labelOf(lot) + " wurde gespeichert.");
                 return "redirect:" + path();
             } catch (DuplicateKeyException e) {
-                result.reject("duplicate", "Dieses Los hast du für dieses Produkt bereits angelegt.");
+                result.reject("duplicate", "Dieses Los hast du für dieses Produkt bereits angelegt, vielleicht liegt es im Papierkorb.");
             }
         }
         return form(form, id, user, model);

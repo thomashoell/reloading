@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.repository.DiePartRepository;
@@ -50,8 +51,11 @@ public class DiePartController {
     private final CurrentUser currentUser;
     private final Access access;
 
+    private final TrashService trash;
+
     public DiePartController(DiePartRepository repository, ProcessedCaseRepository processedCases,
-                             MasterDataLookup lookup, CurrentUser currentUser, Access access) {
+                             MasterDataLookup lookup, CurrentUser currentUser, Access access, TrashService trash) {
+        this.trash = trash;
         this.repository = repository;
         this.processedCases = processedCases;
         this.lookup = lookup;
@@ -132,8 +136,8 @@ public class DiePartController {
         DiePart part = find(id, access.changing(ownerOf(id)));
         String name = part.getKind().getLabel() + " " + part.getKind().format(part.getDiameter());
         try {
-            repository.delete(part);
-            redirect.addFlashAttribute("success", name + " wurde gelöscht.");
+            trash.discard(new TrashService.Ref(TrashService.Kind.DIE_PART, part.getId()), part.getOwner());
+            redirect.addFlashAttribute("success", name + " liegt jetzt im Papierkorb.");
         } catch (DataIntegrityViolationException e) {
             redirect.addFlashAttribute("error", name + " wird noch verwendet und kann nicht gelöscht werden.");
         }

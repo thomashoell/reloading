@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.entity.CartridgeBatch;
@@ -99,12 +100,15 @@ public class VelocitySeriesController {
     private final Access access;
     private final Comments comments;
 
+    private final TrashService trash;
+
     public VelocitySeriesController(VelocitySeriesRepository repository, VelocitySeriesService service,
                                     StatisticsRepository statistics,
                                     LoadRepository loadRepository, CartridgeBatchRepository batchRepository,
                                     RifleRepository rifleRepository, UserDataLookup userData,
                                     CurrentUser currentUser, Access access,
-                                    Comments comments, Connections connections) {
+                                    Comments comments, Connections connections, TrashService trash) {
+        this.trash = trash;
         this.connections = connections;
         this.repository = repository;
         this.service = service;
@@ -257,8 +261,8 @@ public class VelocitySeriesController {
     public String delete(@PathVariable UUID id, RedirectAttributes redirect) {
         VelocitySeries series = find(id, access.changing(ownerOf(id)));
         String back = back(series.getCartridgeBatch(), series.getOwner());
-        repository.delete(series);
-        redirect.addFlashAttribute("success", "Die Messreihe wurde gelöscht.");
+        trash.discard(new TrashService.Ref(TrashService.Kind.VELOCITY_SERIES, series.getId()), series.getOwner());
+        redirect.addFlashAttribute("success", "Die Messreihe liegt jetzt im Papierkorb.");
         return "redirect:" + back;
     }
 

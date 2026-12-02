@@ -58,9 +58,9 @@
     </div>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Setzstempel löschen</h2>
-        <p class="lb-lead mb-3">Das lässt sich nicht rückgängig machen. Ein Stempel, mit dem schon Patronen geladen wurden, kann nicht gelöscht werden.</p>
-        <form method="post" th:action="@{${deleteAction}}">
-            <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
+        <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Ein Stempel, mit dem schon Patronen geladen wurden, kann nicht gelöscht werden.</p>
+        <form method="post" th:action="@{${deleteAction}}" data-confirm="Setzstempel in den Papierkorb legen? Dort lässt sich der Eintrag 30 Tage lang wiederherstellen.">
+            <button type="submit" class="btn btn-outline-danger">In den Papierkorb</button>
         </form>
     </section>
 </main>

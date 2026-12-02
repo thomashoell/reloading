@@ -284,7 +284,7 @@ class LotPagesTest {
                 // products are searched, see SearchPagesTest
                 .andExpect(content().string(containsString("data-search=\"/search/casings\"")))
                 .andExpect(content().string(containsString("src=\"/js/search-select.js\"")))
-                .andExpect(content().string(not(containsString("Endgültig löschen"))));
+                .andExpect(content().string(not(containsString("In den Papierkorb"))));
     }
 
     @Test
@@ -303,7 +303,7 @@ class LotPagesTest {
                 .andExpect(content().string(containsString("Hülsen-Los bearbeiten")))
                 .andExpect(content().string(containsString("value=\"L-2026-001\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">Lapua Match 6.5 Creedmoor<")))
-                .andExpect(content().string(containsString("Endgültig löschen")));
+                .andExpect(content().string(containsString("In den Papierkorb")));
 
         mvc.perform(post("/casing-lots/" + lot.getId()).with(user("lot-user")).with(csrf())
                         .param("product", lapuaCreedmoor.toString()).param("lotNumber", " L-2026-002 "))
