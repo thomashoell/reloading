@@ -70,6 +70,8 @@ SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET=<client secret
 
 Components are split into a product and its purchased lots (`casing`/`casing_lot`, `bullet`/`bullet_lot`, `powder`/`powder_lot`, `primer`/`primer_lot`). A `processed_case` is a batch of cases of one lot that are prepared the same way, with the working steps done so far. A `load` is a recipe (case, bullet, powder, primer, charge, lengths), a `cartridge_batch` the cartridges loaded with it from one case batch and one lot of each component, and a `velocity_series` the velocities measured for a cartridge batch, shot by shot.
 
+Cases of fired factory ammunition don't need a casing of the master data: their `casing_lot` can name the manufacturer of the ammunition, its caliber and optionally what the ammunition is called (e.g. "HIT Short Rifle") instead. Loads and ladders made of such cases have no `casing`; what the cases are follows from their case batch and its lot.
+
 All measures are stored in SI base units: lengths in m, masses in kg, velocities in m/s, temperatures in K. The user interface converts to and from the units each user picks in the settings (weights in grains or grams, lengths in millimeters or inches).
 
 ## Users and permissions
