@@ -103,6 +103,7 @@
             <button type="submit" class="btn btn-outline-danger">Endgültig löschen</button>
         </form>
     </section>
+    <section th:replace="~{fragments/connections :: card(${links})}"></section>
 </main>
 <script th:replace="~{fragments/layout :: scripts}"></script>
 <script th:src="@{/js/search-select.js}" defer></script>

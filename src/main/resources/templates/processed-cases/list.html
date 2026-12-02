@@ -30,59 +30,9 @@
         <div th:if="${page.empty and status != null}" class="lb-empty">
             <p class="mb-0" th:text="${status == 'open'} ? 'Keine Charge in Bearbeitung.' : 'Noch keine Charge fertig.'">Keine Charge.</p>
         </div>
-        <div th:unless="${page.empty}" class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead>
-                <tr>
-                    <th scope="col"><span class="visually-hidden">Aktionen</span></th>
-                    <th scope="col">Code</th>
-                    <th scope="col">Begonnen</th>
-                    <th scope="col">Stand</th>
-                    <th scope="col">Hülse</th>
-                    <th scope="col" class="text-end">Anzahl</th>
-                    <th scope="col" class="text-end">Verschossen</th>
-                    <th scope="col" th:if="${scopeAll}">Von</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="row : ${page.items}">
-                    <td class="text-nowrap lb-actions">
-                        <th:block th:with="mayEdit=${canEdit and (admin or !foreignRows.contains(row.id))}">
-                        <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:href="@{/processed-cases/{id}/edit(id=${row.id})}"
-                           data-bs-toggle="tooltip"
-                           th:attr="aria-label=|Charge ${row.code} ${mayEdit ? 'bearbeiten' : 'ansehen'}|,title=${mayEdit} ? 'Bearbeiten' : 'Ansehen'">
-                            <th:block th:if="${mayEdit}"><svg th:replace="~{fragments/icons :: edit}"></svg></th:block>
-                            <th:block th:unless="${mayEdit}"><svg th:replace="~{fragments/icons :: view}"></svg></th:block>
-                        </a>
-                        </th:block>
-                        <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:href="@{/processed-cases/{id}/slip(id=${row.id})}"
-                           data-bs-toggle="tooltip" title="Laufzettel drucken"
-                           th:attr="aria-label=|Laufzettel ${row.code} drucken|">
-                            <svg th:replace="~{fragments/icons :: print}"></svg>
-                        </a>
-                    </td>
-                    <td><code class="lb-code" th:text="${row.code}">H-7K3QF</code></td>
-                    <td class="text-nowrap" th:text="${row.processedOn}">01.11.2026</td>
-                    <td>
-                        <span class="badge text-bg-success" th:if="${row.finished}" th:text="|fertig ${row.completedOn}|">fertig 05.11.2026</span>
-                        <span class="badge text-bg-warning" th:unless="${row.finished}">in Bearbeitung</span>
-                        <div class="small text-body-secondary lb-sub" th:if="${!row.finished and !row.progress.isEmpty()}" th:text="${row.progress}">Glühen am 03.11.2026</div>
-                    </td>
-                    <!-- the list keeps to what tells the batches apart; length, trimming and sizing are on the batch -->
-                    <td>
-                        <span th:text="${row.casing}">Lapua Match 6.5 Creedmoor</span>
-                        <div class="small text-body-secondary lb-sub" th:text="|Los ${row.lotNumber}|">Los C-1</div>
-                    </td>
-                    <td class="text-end" th:text="${row.quantity}">50</td>
-                    <td class="text-end">
-                        <span th:text="|${row.timesFired}×|">2×</span>
-                        <div class="small text-body-secondary lb-sub" th:unless="${#strings.isEmpty(row.rifle)}" th:text="${row.rifle}">TRG</div>
-                    </td>
-                    <td th:if="${scopeAll}" th:text="${owners[row.id]}">name</td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
         <div th:unless="${page.empty}" class="lb-tablefoot">
             <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
         </div>

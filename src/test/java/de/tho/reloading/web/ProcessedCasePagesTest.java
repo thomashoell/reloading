@@ -534,6 +534,76 @@ class ProcessedCasePagesTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void shouldTakeTheDayOfCompletionAsTypedInAndCorrectItLater() throws Exception {
+        UUID owner = register("completed-on-user");
+        UUID lot = casingLot(owner, "COMPLETED-ON-1");
+        String[] steps = {"steps[0].step", "DEPRIME", "steps[0].doneOn", "2026-11-01",
+                "steps[3].step", "SIZE", "steps[3].doneOn", "2026-11-02",
+                "steps[8].step", "PRIME", "steps[8].doneOn", "2026-11-03"};
+
+        // entered later: completed on the day typed in, not today; not before a step, not in the future
+        mvc.perform(form("/processed-cases", "completed-on-user", lot, concat(steps, "complete", "true",
+                        "completedOn", "2026-11-02")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ein Arbeitsschritt liegt nach dem Tag")));
+        mvc.perform(form("/processed-cases", "completed-on-user", lot, concat(steps, "complete", "true",
+                        "completedOn", LocalDate.now().plusDays(1).toString())))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Das Fertigstellungsdatum liegt in der Zukunft.")));
+        mvc.perform(form("/processed-cases", "completed-on-user", lot, concat(steps, "complete", "true",
+                        "completedOn", "2026-11-05")))
+                .andExpect(status().is3xxRedirection());
+        ProcessedCase batch = only(owner);
+        assertThat(batch.getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 5));
+        String url = "/processed-cases/" + batch.getId();
+        mvc.perform(get(url + "/edit").with(user("completed-on-user")))
+                .andExpect(content().string(containsString("fertig 05.11.2026")))
+                .andExpect(content().string(containsString("name=\"completedOn\" value=\"2026-11-05\"")));
+
+        // a completed batch can be corrected with the form, and saved without the day it keeps its own
+        mvc.perform(form(url, "completed-on-user", lot, concat(steps, "completedOn", "2026-11-04")))
+                .andExpect(status().is3xxRedirection());
+        assertThat(only(owner).getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 4));
+        mvc.perform(form(url, "completed-on-user", lot, steps))
+                .andExpect(status().is3xxRedirection());
+        assertThat(only(owner).getCompletedOn()).isEqualTo(LocalDate.of(2026, 11, 4));
+    }
+
+    @Test
+    void shouldCorrectTheDayOfCompletionAlsoOnceLoaded() throws Exception {
+        Bench.Setup setup = bench.setup("completed-loaded-user");
+        bench.batch(setup, bench.load(setup, "42.5"), LocalDate.of(2026, 11, 1));
+        String url = "/processed-cases/" + setup.caseBatch();
+
+        mvc.perform(get(url + "/edit").with(user("completed-loaded-user")))
+                .andExpect(content().string(containsString("action=\"" + url + "/completed-on\"")))
+                .andExpect(content().string(containsString("value=\"2026-10-02\"")));
+        mvc.perform(post(url + "/completed-on").with(user("completed-loaded-user")).with(csrf())
+                        .param("completedOn", "2026-10-05"))
+                .andExpect(redirectedUrl(url + "/edit"))
+                .andExpect(flash().attribute("success", containsString("05.10.2026")));
+        assertThat(repository.findById(setup.caseBatch()).orElseThrow().getCompletedOn())
+                .isEqualTo(LocalDate.of(2026, 10, 5));
+        mvc.perform(post(url + "/completed-on").with(user("completed-loaded-user")).with(csrf())
+                        .param("completedOn", "2026-09-01"))
+                .andExpect(flash().attribute("error", containsString("bevor sie begonnen wurde")));
+        mvc.perform(post(url + "/completed-on").with(user("completed-loaded-user")).with(csrf())
+                        .param("completedOn", LocalDate.now().plusDays(1).toString()))
+                .andExpect(flash().attribute("error", "Das Fertigstellungsdatum liegt in der Zukunft."));
+        register("completed-on-stranger");
+        mvc.perform(post(url + "/completed-on").with(user("completed-on-stranger")).with(csrf())
+                        .param("completedOn", "2026-10-03"))
+                .andExpect(status().isForbidden());
+        assertThat(repository.findById(setup.caseBatch()).orElseThrow().getCompletedOn())
+                .isEqualTo(LocalDate.of(2026, 10, 5));
+    }
+
+    private static String[] concat(String[] first, String... more) {
+        return java.util.stream.Stream.concat(java.util.Arrays.stream(first), java.util.Arrays.stream(more))
+                .toArray(String[]::new);
+    }
+
     private static String today() {
         return java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy").format(LocalDate.now());
     }

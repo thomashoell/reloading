@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -90,6 +91,7 @@ public class ProcessedCaseController {
     // more water than the biggest case holds, in grains
     private static final BigDecimal MAX_CAPACITY_GRAINS = new BigDecimal("1000");
 
+    private final Connections connections;
     private final ProcessedCaseRepository repository;
     private final ProcessedCaseService service;
     private final StatisticsRepository statistics;
@@ -112,7 +114,8 @@ public class ProcessedCaseController {
                                    CaseCapacitySeriesRepository capacitySeriesRepository, CasingRepository casingRepository,
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository, LoadRepository recipes,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
-                                   DieRepository dieRepository, DiePartRepository diePartRepository) {
+                                   DieRepository dieRepository, DiePartRepository diePartRepository, Connections connections) {
+        this.connections = connections;
         this.dieRepository = dieRepository;
         this.diePartRepository = diePartRepository;
         this.capacitySeriesRepository = capacitySeriesRepository;
@@ -169,7 +172,11 @@ public class ProcessedCaseController {
         access.describe(model, all, batches, ProcessedCase::getId, ProcessedCase::getOwner);
         Map<String, Object> filters = Access.filters(all);
         filters.put("status", filter);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
+        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters)
+                .map(ProcessedCaseController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Code"), ListView.Column.of("Begonnen"),
+                ListView.Column.of("Stand"), ListView.Column.of("Hülse"), ListView.Column.end("Anzahl"),
+                ListView.Column.end("Verschossen")));
         model.addAttribute("status", filter);
         return "processed-cases/list";
     }
@@ -212,6 +219,7 @@ public class ProcessedCaseController {
     public String create(@RequestParam(required = false) UUID batch, Model model) {
         AppUser user = currentUser.get();
         ProcessedCaseForm form = new ProcessedCaseForm();
+        form.setCompletedOn(LocalDate.now());
         if (batch != null) {
             // an id of another user is ignored
             batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(fired ->
@@ -247,6 +255,8 @@ public class ProcessedCaseController {
         form.setBushing(batch.getBushing());
         form.setExpanderDie(batch.getExpanderDie());
         form.setMandrel(batch.getMandrel());
+        // the day it was completed; for one in progress the day it would be completed if it was now
+        form.setCompletedOn(batch.getCompletedOn() != null ? batch.getCompletedOn() : LocalDate.now());
         return form(form, id, service.steps(user.getId(), id), user, model);
     }
 
@@ -261,6 +271,55 @@ public class ProcessedCaseController {
                                BindingResult result, Model model, RedirectAttributes redirect) {
         AppUser user = access.changing(ownerOf(id), model);
         return save(find(id, user), id, user, form, result, model, redirect);
+    }
+
+    /**
+     * Corrects the day a completed batch was completed, also once cartridges were loaded from it: the day tells
+     * nothing about the cases themselves.
+     */
+    @PostMapping("/{id}/completed-on")
+    public String completedOn(@PathVariable UUID id,
+                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                              LocalDate completedOn,
+                              RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        ProcessedCase batch = find(id, user);
+        String back = "redirect:" + PATH + "/" + id + "/edit";
+        if (batch.getCompletedOn() == null) {
+            redirect.addFlashAttribute("error", "Die Charge ist noch in Bearbeitung.");
+            return back;
+        }
+        if (completedOn == null) {
+            redirect.addFlashAttribute("error", "Bitte das Datum angeben, an dem die Charge fertig wurde.");
+            return back;
+        }
+        org.springframework.validation.MapBindingResult errors =
+                new org.springframework.validation.MapBindingResult(new java.util.HashMap<>(), "form");
+        LocalDate lastStep = service.steps(user.getId(), id).values().stream().max(Comparator.naturalOrder()).orElse(null);
+        if (lastStep != null && lastStep.isAfter(completedOn)) {
+            errors.reject("stepAfterCompletion", "Ein Arbeitsschritt liegt nach diesem Tag (" + DATE.format(lastStep) + ").");
+        }
+        completedOnRules(completedOn, batch.getProcessedOn(), errors);
+        if (errors.hasErrors()) {
+            redirect.addFlashAttribute("error", errors.getAllErrors().getFirst().getDefaultMessage());
+            return back;
+        }
+        batch.setCompletedOn(completedOn);
+        repository.save(batch);
+        redirect.addFlashAttribute("success", "Die Charge ist jetzt fertig seit " + DATE.format(completedOn) + ".");
+        return back;
+    }
+
+    /** The day of completion is not in the future and not before the batch was begun. */
+    private static void completedOnRules(LocalDate completedOn, LocalDate processedOn,
+                                         org.springframework.validation.Errors result) {
+        if (completedOn.isAfter(LocalDate.now())) {
+            result.rejectValue("completedOn", "future",
+                    "Das Fertigstellungsdatum liegt in der Zukunft.");
+        } else if (processedOn != null && completedOn.isBefore(processedOn)) {
+            result.rejectValue("completedOn", "beforeBegin",
+                    "Die Charge kann nicht fertig sein, bevor sie begonnen wurde (" + DATE.format(processedOn) + ").");
+        }
     }
 
     /** Back to work: a completed batch nobody has loaded from yet is in progress again. */
@@ -310,11 +369,14 @@ public class ProcessedCaseController {
         // begun on the day of the earliest step; without steps the day it was begun stays, a new batch today
         LocalDate processedOn = steps.values().stream().min(Comparator.naturalOrder())
                 .orElse(batch.getProcessedOn() != null ? batch.getProcessedOn() : LocalDate.now());
-        // completed when it is reported so, and it stays completed until it is reopened
-        LocalDate completedOn = batch.getCompletedOn() != null ? batch.getCompletedOn()
-                : form.isComplete() ? LocalDate.now() : null;
+        // completed when it is reported so, and it stays completed until it is reopened. The day can be typed in, e.g.
+        // when the steps are entered later; without one it is today, or for a completed batch the day it has
+        LocalDate completedOn = batch.getCompletedOn() == null && !form.isComplete() ? null
+                : form.getCompletedOn() != null ? form.getCompletedOn()
+                : batch.getCompletedOn() != null ? batch.getCompletedOn() : LocalDate.now();
         if (completedOn != null) {
             completion(form, steps, completedOn, result);
+            completedOnRules(completedOn, processedOn, result);
         }
         if (!result.hasErrors()) {
             // the owner comes from the login, never from the request
@@ -672,6 +734,9 @@ public class ProcessedCaseController {
         model.addAttribute("processedOn", stored == null ? null : DATE.format(stored.getProcessedOn()));
         model.addAttribute("completedOn", stored == null || stored.getCompletedOn() == null ? null
                 : DATE.format(stored.getCompletedOn()));
+        model.addAttribute("completedOnAction", stored == null || stored.getCompletedOn() == null ? null
+                : PATH + "/" + id + "/completed-on");
+        model.addAttribute("completedOnValue", stored == null ? null : stored.getCompletedOn());
         model.addAttribute("reopenAction", stored == null || stored.getCompletedOn() == null ? null
                 : PATH + "/" + id + "/reopen");
         model.addAttribute("locked", id != null && loaded(id, user.getId()));
@@ -703,6 +768,7 @@ public class ProcessedCaseController {
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         model.addAttribute("slipLink", id == null ? null : PATH + "/" + id + "/slip");
         model.addAttribute("code", id == null ? null : ShortCode.Kind.CASES.format(find(id, user).getCode()));
+        model.addAttribute("links", id == null ? null : connections.ofProcessedCase(find(id, user), user));
         return "processed-cases/form";
     }
 
@@ -779,5 +845,20 @@ public class ProcessedCaseController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(ProcessedCase::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    /** A row of the list: what tells batches apart; length, trimming and sizing are on the batch. */
+    private static ListView.Row listRow(ProcessedCaseRow row) {
+        return ListView.Row.of(row.id(), List.of(
+                        ListView.Action.open(PATH + "/" + row.id() + "/edit", "Charge " + row.code()),
+                        ListView.Action.link("print", PATH + "/" + row.id() + "/slip", "Laufzettel drucken",
+                                "Laufzettel " + row.code() + " drucken")),
+                ListView.Cell.code(row.code()).keepTogether(),
+                ListView.Cell.of(row.processedOn()).keepTogether(),
+                (row.finished() ? ListView.Cell.badge("fertig " + row.completedOn(), "success")
+                        : ListView.Cell.badge("in Bearbeitung", "warning")).sub(row.finished() ? null : row.progress()),
+                ListView.Cell.of(row.casing()).sub("Los " + row.lotNumber()),
+                ListView.Cell.of(row.quantity()).number(),
+                ListView.Cell.of(row.timesFired() + "×").number().sub(row.rifle()));
     }
 }

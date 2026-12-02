@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  how an entry is connected, see Connections: what it is made of and what was made of it, as links.
+  Nothing for null or no connections.
+-->
+<section class="lb-card lb-tablecard mt-4" th:fragment="card(links)" th:if="${links != null and !links.empty}"
+         aria-labelledby="connections-title">
+    <div class="p-3 pb-2">
+        <h2 class="lb-eyebrow d-block mb-0" id="connections-title">Verknüpfungen</h2>
+    </div>
+    <th:block th:unless="${links.madeOf.isEmpty()}">
+        <h3 class="lb-subhead px-3 mb-1">Gemacht aus</h3>
+        <div th:replace="~{fragments/list :: table(${links.columns}, ${links.madeOf})}"></div>
+    </th:block>
+    <th:block th:unless="${links.usedIn.isEmpty()}">
+        <h3 class="lb-subhead px-3 mb-1" th:classappend="${links.madeOf.isEmpty()} ? null : 'mt-3'">Verwendet in</h3>
+        <div th:replace="~{fragments/list :: table(${links.columns}, ${links.usedIn})}"></div>
+    </th:block>
+</section>
+</body>
+</html>

@@ -30,8 +30,8 @@ public class PrimerLotController extends AbstractLotController<PrimerLot> {
 
     public PrimerLotController(PrimerLotRepository repository, PrimerRepository products,
                              CartridgeBatchRepository cartridgeBatches, LoadRepository recipes, MasterDataLookup lookup,
-                             CurrentUser currentUser, Access access) {
-        super(lookup, currentUser, access);
+                             CurrentUser currentUser, Access access, Connections connections) {
+        super(lookup, currentUser, access, connections);
         this.cartridgeBatches = cartridgeBatches;
         this.recipes = recipes;
         this.repository = repository;

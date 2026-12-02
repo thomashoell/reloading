@@ -55,6 +55,9 @@ public interface ProcessedCaseRepository extends OwnedRepository<ProcessedCase> 
     /** Case batches made of the fired cases of this cartridge batch. */
     long countByOwnerAndSourceBatch(UUID owner, UUID sourceBatch);
 
+    /** The batches of cases collected from the cartridges of a batch. */
+    List<ProcessedCase> findByOwnerAndSourceBatch(UUID owner, UUID sourceBatch);
+
     long countByOwnerAndFiredFrom(UUID owner, UUID firedFrom);
 
     long countByOwnerAndSizingDie(UUID owner, UUID sizingDie);

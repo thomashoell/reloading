@@ -86,7 +86,11 @@ public class RifleController {
                 .sorted(Comparator.comparing(RifleRow::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(RifleRow::caliber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all)));
+        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
+                .map(RifleController::listRow));
+        model.addAttribute("columns", ListView.columns(ListView.Column.of("Bezeichnung"),
+                ListView.Column.of("Hersteller"), ListView.Column.of("Modell"), ListView.Column.of("Kaliber"),
+                ListView.Column.end("Lauflänge"), ListView.Column.end("Dralllänge"), ListView.Column.end("Gewicht")));
         return "rifles/list";
     }
 
@@ -193,5 +197,12 @@ public class RifleController {
     private UUID ownerOf(UUID id) {
         return repository.findById(id).map(Rifle::getOwner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static ListView.Row listRow(RifleRow row) {
+        return ListView.Row.of(row.id(), List.of(ListView.Action.open(PATH + "/" + row.id() + "/edit", row.name())),
+                ListView.Cell.of(row.name()), ListView.Cell.of(row.manufacturer()), ListView.Cell.of(row.model()),
+                ListView.Cell.of(row.caliber()), ListView.Cell.of(row.barrelLength()).number(),
+                ListView.Cell.of(row.lengthOfTwist()).number(), ListView.Cell.of(row.weight()).number());
     }
 }

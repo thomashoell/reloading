@@ -89,6 +89,12 @@ public final class PageView<T> {
                 filterQuery.toString());
     }
 
+    /** The same page with its items turned into others, e.g. into the rows of a {@link ListView}. */
+    public <R> PageView<R> map(java.util.function.Function<? super T, ? extends R> mapper) {
+        return new PageView<>(items.stream().<R>map(mapper).toList(), number, size, totalItems, totalPages, path,
+                filterQuery);
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
