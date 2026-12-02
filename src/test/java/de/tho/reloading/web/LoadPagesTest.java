@@ -232,6 +232,43 @@ class LoadPagesTest {
     }
 
     @Test
+    void shouldLoadCasesOfFactoryAmmunitionWithoutCasing() throws Exception {
+        Bench.Setup setup = bench.setup("factory-load-user");
+        UUID lot = bench.factoryLot(setup.owner(), "RWS", "6.5 Creedmoor", "Match");
+        UUID cases = bench.caseBatch(setup.owner(), lot, true, null, setup.rifle());
+
+        // offered with what the cases are
+        mvc.perform(get("/loads/new").with(user("factory-load-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("label=\"RWS Match 6.5 Creedmoor\"")));
+        // the caliber has to fit the cases all the same
+        mvc.perform(form("/loads", setup, "processedCase", cases.toString(),
+                        "caliber", bench.caliber(".308 Winchester").toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Diese Hülsencharge hat nicht das gewählte Kaliber.")));
+
+        mvc.perform(form("/loads", setup, "processedCase", cases.toString()))
+                .andExpect(redirectedUrl("/loads"));
+        Load load = only(setup.owner());
+        // no casing: the case batch says what the cases are
+        assertThat(load.getCasing()).isNull();
+        assertThat(load.getProcessedCase()).isEqualTo(cases);
+        mvc.perform(get("/loads").with(user("factory-load-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("RWS Match")));
+        mvc.perform(get("/loads/" + load.getId() + "/edit").with(user("factory-load-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("RWS Match 6.5 Creedmoor")));
+
+        mvc.perform(post("/cartridge-batches").with(user("factory-load-user")).with(csrf())
+                        .param("load", load.getId().toString())
+                        .param("quantity", "20").param("loadedOn", "2026-11-30"))
+                .andExpect(redirectedUrl("/cartridge-batches"));
+        assertThat(batches.findByOwnerAndLoad(setup.owner(), load.getId())).singleElement()
+                .satisfies(batch -> assertThat(batch.getProcessedCase()).isEqualTo(cases));
+    }
+
+    @Test
     void shouldMakeTheCartridgesOfALoadOfItsLots() throws Exception {
         Bench.Setup setup = bench.setup("lots-load-user");
         Load load = bench.loadOfLots(setup, "42.5");

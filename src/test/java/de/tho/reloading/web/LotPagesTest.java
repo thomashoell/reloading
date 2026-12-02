@@ -147,6 +147,64 @@ class LotPagesTest {
     }
 
     @Test
+    void shouldTakeFactoryAmmunitionByManufacturerAndCaliberWithoutCasing() throws Exception {
+        UUID owner = register("free-factory-lot-user");
+        UUID rws = manufacturerRepository.findByName("RWS").orElseThrow().getId();
+        UUID winchester = caliberRepository.findByName(".308 Winchester").orElseThrow().getId();
+
+        mvc.perform(get("/casing-lots/new").with(user("free-factory-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hersteller der Munition")));
+        // neither a casing nor what the ammunition was
+        mvc.perform(post("/casing-lots").with(user("free-factory-lot-user")).with(csrf())
+                        .param("kind", "FACTORY_AMMUNITION"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte eine Hülse wählen oder den Hersteller der Munition angeben.")))
+                .andExpect(content().string(containsString("Bitte eine Hülse wählen oder das Kaliber der Munition angeben.")));
+        mvc.perform(post("/casing-lots").with(user("free-factory-lot-user")).with(csrf())
+                        .param("kind", "FACTORY_AMMUNITION").param("manufacturer", UUID.randomUUID().toString())
+                        .param("caliber", winchester.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte einen Hersteller aus der Liste wählen.")));
+        // bought cases always are a casing
+        mvc.perform(post("/casing-lots").with(user("free-factory-lot-user")).with(csrf())
+                        .param("kind", "KNOWN").param("lotNumber", "X1")
+                        .param("manufacturer", rws.toString()).param("caliber", winchester.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Bitte ein Produkt wählen.")));
+        assertThat(casingLotRepository.findByOwner(owner)).isEmpty();
+
+        mvc.perform(post("/casing-lots").with(user("free-factory-lot-user")).with(csrf())
+                        .param("kind", "FACTORY_AMMUNITION").param("manufacturer", rws.toString())
+                        .param("caliber", winchester.toString()).param("designation", " HIT Short Rifle "))
+                .andExpect(redirectedUrl("/casing-lots"));
+        CasingLot lot = casingLotRepository.findByOwner(owner).getFirst();
+        assertThat(lot.getCasing()).isNull();
+        assertThat(lot.getManufacturer()).isEqualTo(rws);
+        assertThat(lot.getCaliber()).isEqualTo(winchester);
+        assertThat(lot.getDesignation()).isEqualTo("HIT Short Rifle");
+        mvc.perform(get("/casing-lots").with(user("free-factory-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("RWS HIT Short Rifle .308 Winchester")));
+        mvc.perform(get("/casing-lots/" + lot.getId() + "/edit").with(user("free-factory-lot-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("value=\"HIT Short Rifle\"")))
+                .andExpect(content().string(containsString(">.308 Winchester</option>")));
+
+        // with a casing chosen, the casing says what the cases are
+        mvc.perform(post("/casing-lots/" + lot.getId()).with(user("free-factory-lot-user")).with(csrf())
+                        .param("kind", "FACTORY_AMMUNITION").param("product", lapuaCreedmoor.toString())
+                        .param("manufacturer", rws.toString()).param("caliber", winchester.toString())
+                        .param("designation", "HIT Short Rifle"))
+                .andExpect(redirectedUrl("/casing-lots"));
+        CasingLot changed = casingLotRepository.findById(lot.getId()).orElseThrow();
+        assertThat(changed.getCasing()).isEqualTo(lapuaCreedmoor);
+        assertThat(changed.getManufacturer()).isNull();
+        assertThat(changed.getCaliber()).isNull();
+        assertThat(changed.getDesignation()).isNull();
+    }
+
+    @Test
     void shouldNeedNotesForAnUnknownLotNumber() throws Exception {
         UUID owner = register("unknown-lot-user");
 

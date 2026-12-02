@@ -1,6 +1,5 @@
 package de.tho.reloading.web;
 
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
@@ -26,8 +25,16 @@ public class LotForm {
         UNKNOWN
     }
 
-    @NotNull(message = "Bitte ein Produkt wählen.")
+    // required, but for a casing lot of factory ammunition that names manufacturer and caliber instead
     private UUID product;
+
+    // casing lots of factory ammunition without a casing: manufacturer of the ammunition, caliber and what the
+    // ammunition is called (optional)
+    private UUID manufacturer;
+
+    private UUID caliber;
+
+    private String designation;
 
     private String lotNumber;
 

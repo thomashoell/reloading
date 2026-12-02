@@ -1,0 +1,32 @@
+# cases of fired factory ammunition need no casing of the master data: the lot can name the manufacturer of the
+# ammunition, its caliber and what the ammunition is called ("HIT Short Rifle") instead. Bought cases keep their
+# casing. Loads and ladders made of such cases have no casing either; they are made of the case batch, and the
+# case batch of the lot, which says what the cases are.
+databaseChangeLog:
+  - changeSet:
+      id: 20261202-1097-casing-lot-factory-ammunition
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE casing_lot
+                ALTER COLUMN casing DROP NOT NULL,
+                ADD COLUMN manufacturer uuid CONSTRAINT fk_casing_lot_manufacturer REFERENCES manufacturer (id),
+                ADD COLUMN caliber uuid CONSTRAINT fk_casing_lot_caliber REFERENCES caliber (id),
+                ADD COLUMN designation text,
+                ADD CONSTRAINT ck_casing_lot_designation CHECK (designation <> ''),
+                ADD CONSTRAINT ck_casing_lot_product CHECK (
+                  (casing IS NOT NULL AND manufacturer IS NULL AND caliber IS NULL AND designation IS NULL)
+                  OR (casing IS NULL AND factory_ammunition AND manufacturer IS NOT NULL AND caliber IS NOT NULL));
+              CREATE INDEX ix_casing_lot_manufacturer ON casing_lot (manufacturer);
+              CREATE INDEX ix_casing_lot_caliber ON casing_lot (caliber);
+        - sql:
+            comment: "a recipe without a casing is made of a case batch"
+            sql: |
+              ALTER TABLE load
+                ALTER COLUMN casing DROP NOT NULL,
+                ADD CONSTRAINT ck_load_casing CHECK (casing IS NOT NULL OR processed_case IS NOT NULL);
+              ALTER TABLE ladder
+                ALTER COLUMN casing DROP NOT NULL,
+                ADD CONSTRAINT ck_ladder_casing CHECK (casing IS NOT NULL OR processed_case IS NOT NULL);

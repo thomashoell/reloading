@@ -5,7 +5,6 @@ import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.utility.Measures;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
-import de.tho.reloading.entity.Casing;
 import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.Powder;
@@ -18,7 +17,6 @@ import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.BulletRepository;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
-import de.tho.reloading.repository.CasingRepository;
 import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.PowderLotRepository;
 import de.tho.reloading.repository.PowderRepository;
@@ -77,7 +75,7 @@ public class SlipController {
     private final BulletLotRepository bulletLotRepository;
     private final PowderLotRepository powderLotRepository;
     private final PrimerLotRepository primerLotRepository;
-    private final CasingRepository casingRepository;
+    private final CasingProducts casingProducts;
     private final CommentThread commentThread;
     private final BulletRepository bulletRepository;
     private final PowderRepository powderRepository;
@@ -93,7 +91,7 @@ public class SlipController {
                           LoadRepository loadRepository,
                           CasingLotRepository casingLotRepository, BulletLotRepository bulletLotRepository,
                           PowderLotRepository powderLotRepository, PrimerLotRepository primerLotRepository,
-                          CasingRepository casingRepository, CommentThread commentThread, BulletRepository bulletRepository,
+                          CasingProducts casingProducts, CommentThread commentThread, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
                           MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
                           SeatingStemRepository seatingStemRepository) {
@@ -108,7 +106,7 @@ public class SlipController {
         this.bulletLotRepository = bulletLotRepository;
         this.powderLotRepository = powderLotRepository;
         this.primerLotRepository = primerLotRepository;
-        this.casingRepository = casingRepository;
+        this.casingProducts = casingProducts;
         this.bulletRepository = bulletRepository;
         this.powderRepository = powderRepository;
         this.primerRepository = primerRepository;
@@ -128,7 +126,7 @@ public class SlipController {
         Map<CaseStep, LocalDate> done = processedCaseService.steps(owner, id);
 
         List<Line> batch = List.of(
-                Line.of("Hülse", casingName(lot.getCasing())),
+                Line.of("Hülse", casingProducts.describe(lot)),
                 Line.of("Los", lot.describe()),
                 // not counted: left blank to be written in
                 Line.of("Stück", cases.getQuantity() == null ? "" : cases.getQuantity().toString()),
@@ -183,19 +181,20 @@ public class SlipController {
         CasingLot casingLot = casingLotRepository.findByIdAndOwner(cases.getCasingLot(), owner)
                 .orElseThrow(SlipController::notFound);
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
-        Casing casing = casingRepository.findById(load.getCasing()).orElseThrow(SlipController::notFound);
+        // what the cartridges were loaded into
+        CasingProducts.Product casing = casingProducts.of(casingLot);
         Bullet bullet = bulletRepository.findById(load.getBullet()).orElseThrow(SlipController::notFound);
         Powder powder = powderRepository.findById(load.getPowder()).orElseThrow(SlipController::notFound);
         Primer primer = primerRepository.findById(load.getPrimer()).orElseThrow(SlipController::notFound);
 
         List<Line> cartridge = List.of(
-                Line.of("Kaliber", lookup.caliberNames().get(casing.getCaliber())),
+                Line.of("Kaliber", casing == null ? null : lookup.caliberNames().get(casing.caliber())),
                 Line.of("Geschoss", manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + ", "
                         + unit.format(bullet.getWeight()) + " " + unit.getSymbol()),
                 Line.of("Pulver", manufacturers.get(powder.getManufacturer()) + " " + powder.getName()),
                 Line.of("Ladung", unit.format(load.getPowderCharge()) + " " + unit.getSymbol()),
                 Line.of("Zündhütchen", manufacturers.get(primer.getManufacturer()) + " " + primer.getName()),
-                Line.of("Hülse", casing.describe(manufacturers.get(casing.getManufacturer()), null) + ", " + cases.getTimesFired()
+                Line.of("Hülse", casingProducts.describeWithoutCaliber(casing) + ", " + cases.getTimesFired()
                         + "× verschossen"),
                 Line.of("Länge L6", Measures.length(load.getOverallLength())),
                 Line.of("Boden bis Ogive", load.getBaseToOgive() == null
@@ -242,11 +241,6 @@ public class SlipController {
         return "slips/slip";
     }
 
-    private String casingName(UUID casing) {
-        Casing product = casingRepository.findById(casing).orElseThrow(SlipController::notFound);
-        return product.describe(lookup.manufacturerNames().get(product.getManufacturer()),
-                lookup.caliberNames().get(product.getCaliber()));
-    }
 
     /** The name of the rifle; null, i.e. room to write, for no rifle. */
     private String rifle(AppUser user, UUID rifle) {
