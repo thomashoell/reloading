@@ -203,7 +203,7 @@ class LoadPagesTest {
                 .andExpect(content().string(containsString(">CCI BR-4</div>")))
                 .andExpect(content().string(containsString("<span>6.5 Creedmoor</span>")))
                 .andExpect(content().string(containsString(">Lapua Match</div>")))
-                .andExpect(content().string(containsString("71.12 mm (2.8 in)")))
+                .andExpect(content().string(containsString("71.12 mm (2.800 in)")))
                 .andExpect(content().string(containsString("href=\"/cartridge-batches/new?load=" + load.getId() + "\"")))
                 .andExpect(content().string(containsString("href=\"/velocity-series/new?load=" + load.getId() + "\"")))
                 .andExpect(content().string(containsString("href=\"/velocity-series?load=" + load.getId() + "\"")))

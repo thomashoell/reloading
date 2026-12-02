@@ -39,9 +39,10 @@ public class CurrentUser {
         }
         String subject;
         String username;
-        if (authentication.getPrincipal() instanceof OidcUser oidcUser) {
-            subject = oidcUser.getSubject();
-            username = oidcUser.getPreferredUsername() != null ? oidcUser.getPreferredUsername() : authentication.getName();
+        OidcUser oidc = authentication.getPrincipal() instanceof OidcUser oidcUser ? oidcUser : null;
+        if (oidc != null) {
+            subject = oidc.getSubject();
+            username = oidc.getPreferredUsername() != null ? oidc.getPreferredUsername() : authentication.getName();
         } else {
             // profile noauth and tests: the name is the only identifier
             subject = authentication.getName();
@@ -54,7 +55,10 @@ public class CurrentUser {
                 && resolved.subject().equals(subject)) {
             return resolved.user();
         }
-        AppUser user = userService.register(subject, username);
+        // the identity provider knows the names; without it (noauth, tests) they stay as they are
+        AppUser user = oidc != null
+                ? userService.register(subject, username, oidc.getGivenName(), oidc.getFamilyName())
+                : userService.register(subject, username);
         if (request != null) {
             request.setAttribute(ATTRIBUTE, new Resolved(subject, user), RequestAttributes.SCOPE_REQUEST);
         }

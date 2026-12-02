@@ -1,6 +1,8 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
+import de.tho.reloading.utility.Measures;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.BulletMeasurementSeries;
@@ -47,7 +49,8 @@ import java.util.function.Function;
 @RequestMapping("/bullet-lots")
 public class BulletLotController extends AbstractLotController<BulletLot> {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
 
     // heavier and longer than any bullet a rifle fires
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("0.2");
@@ -216,13 +219,16 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
         List<BulletMeasurementService.Series> all = measurements.series(owner.getId(), id);
         List<SeriesSection.Series> views = all.stream()
                 .map(series -> {
+                    // to edit with every digit as stored, to read with two decimal places
                     List<String> weights = series.weights().stream().map(value -> plain(weightUnit.fromSi(value))).toList();
                     List<String> lengths = series.lengths().stream().map(value -> plain(lengthUnit.fromSi(value))).toList();
+                    List<String> shownWeights = series.weights().stream().map(value -> Measures.weight(value, weightUnit)).toList();
+                    List<String> shownLengths = series.lengths().stream().map(value -> Measures.length(value, lengthUnit)).toList();
                     String action = path() + "/" + id + "/measurements/" + series.id();
                     return new SeriesSection.Series(series.id(), DATE.format(series.createdOn()),
                             Math.max(weights.size(), lengths.size()), medians(series.weights(), series.lengths(), owner),
                             List.of(String.join("\n", weights), String.join("\n", lengths)),
-                            SeriesSection.rows(List.of(weights, lengths)), action, action + "/delete");
+                            SeriesSection.rows(List.of(shownWeights, shownLengths)), action, action + "/delete");
                 })
                 .toList();
         StatisticsRepository.BulletFigures figures = statistics.ofBulletLot(owner.getId(), id);
@@ -246,10 +252,10 @@ public class BulletLotController extends AbstractLotController<BulletLot> {
     private static String medians(BigDecimal weight, BigDecimal length, AppUser units) {
         List<String> parts = new java.util.ArrayList<>();
         if (weight != null) {
-            parts.add(plain(units.getWeightUnit().fromSi(weight)) + " " + units.getWeightUnit().getSymbol());
+            parts.add(Measures.weight(weight, units.getWeightUnit()) + " " + units.getWeightUnit().getSymbol());
         }
         if (length != null) {
-            parts.add(plain(units.getLengthUnit().fromSi(length)) + " " + units.getLengthUnit().getSymbol());
+            parts.add(Measures.length(length, units.getLengthUnit()) + " " + units.getLengthUnit().getSymbol());
         }
         return parts.isEmpty() ? null : String.join(", ", parts);
     }

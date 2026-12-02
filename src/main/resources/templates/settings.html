@@ -6,9 +6,19 @@
 <main class="container" style="max-width: 40rem">
     <header class="lb-pagehead">
         <h1>Einstellungen</h1>
-        <p class="lb-lead">In diesen Einheiten gibst du Maße ein und bekommst sie angezeigt. Gespeichert wird unabhängig davon in SI-Einheiten.</p>
+        <p class="lb-lead">In diesen Einheiten und diesem Datumsformat gibst du Werte ein und bekommst sie angezeigt. Gespeichert wird unabhängig davon in SI-Einheiten.</p>
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
+    <div class="lb-card lb-formcard mb-4">
+        <h2 class="lb-eyebrow d-block mb-3">Profil</h2>
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Name</dt>
+            <dd class="col-sm-8" th:text="${user.displayName}">Thomas Höll</dd>
+            <dt class="col-sm-4">Benutzername</dt>
+            <dd class="col-sm-8 mb-0" th:text="${user.username}">thomas</dd>
+        </dl>
+        <p class="form-text mb-0">Name und Benutzername kommen aus der Anmeldung und werden dort geändert.</p>
+    </div>
     <div class="lb-card lb-formcard">
         <form method="post" th:action="@{/settings}" th:object="${form}">
             <div class="mb-3">
@@ -28,6 +38,16 @@
                     <option th:each="unit : ${lengthUnits}" th:value="${unit}" th:text="${unit.label} + ' (' + ${unit.symbol} + ')'">Millimeter (mm)</option>
                 </select>
                 <div class="invalid-feedback" id="lengthUnit-error" th:if="${#fields.hasErrors('lengthUnit')}" th:errors="*{lengthUnit}">Fehler</div>
+            </div>
+            <div class="mb-4">
+                <label for="dateFormat" class="form-label">Datum</label>
+                <select id="dateFormat" class="form-select" th:field="*{dateFormat}"
+                        th:classappend="${#fields.hasErrors('dateFormat')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('dateFormat')} ? 'dateFormat-error' : 'dateFormat-help'">
+                    <option th:each="format : ${dateFormats}" th:value="${format}" th:text="${format.label}">Deutsch (31.12.2026)</option>
+                </select>
+                <div class="invalid-feedback" id="dateFormat-error" th:if="${#fields.hasErrors('dateFormat')}" th:errors="*{dateFormat}">Fehler</div>
+                <div class="form-text" id="dateFormat-help">Gilt für Anzeigen und Datumsfelder, statt der Einstellung des Browsers.</div>
             </div>
             <button type="submit" class="btn btn-primary">Speichern</button>
         </form>

@@ -1,6 +1,7 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.repository.CommentThread;
 import org.springframework.stereotype.Component;
 import org.springframework.ui.Model;
@@ -16,7 +17,7 @@ public class Comments {
 
     /** Times are shown as they are in Germany, whatever zone the server runs in. */
     static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(ZONE);
+    private static final DateFormats.Formatter WHEN = DateFormats.dateTime(ZONE);
 
     /**
      * @param deletable whether the viewer may still take it back

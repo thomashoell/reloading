@@ -63,7 +63,7 @@ public class Access {
     public AppUser viewing(UUID owner, Model model) {
         AppUser scope = scope(owner);
         model.addAttribute("readOnly", !mayChange(owner));
-        model.addAttribute("dataOwner", currentUser.id().equals(owner) ? null : scope.getUsername());
+        model.addAttribute("dataOwner", currentUser.id().equals(owner) ? null : scope.getDisplayName());
         return scope;
     }
 
@@ -85,7 +85,7 @@ public class Access {
         return viewing(owner, model);
     }
 
-    /** This owner as the current user sees them: id and name of the owner, units of the current user. */
+    /** This owner as the current user sees them: id and names of the owner, units and date format of the current user. */
     public AppUser scope(UUID owner) {
         AppUser current = currentUser.get();
         if (current.getId().equals(owner)) {
@@ -96,8 +96,11 @@ public class Access {
         scope.setId(other.getId());
         scope.setSubject(other.getSubject());
         scope.setUsername(other.getUsername());
+        scope.setFirstName(other.getFirstName());
+        scope.setLastName(other.getLastName());
         scope.setWeightUnit(current.getWeightUnit());
         scope.setLengthUnit(current.getLengthUnit());
+        scope.setDateFormat(current.getDateFormat());
         return scope;
     }
 
@@ -127,7 +130,7 @@ public class Access {
         Set<UUID> foreign = new HashSet<>();
         for (T entry : entries) {
             UUID entryOwner = owner.apply(entry);
-            owners.put(id.apply(entry), names.computeIfAbsent(entryOwner, key -> scope(key).getUsername()));
+            owners.put(id.apply(entry), names.computeIfAbsent(entryOwner, key -> scope(key).getDisplayName()));
             if (!current.equals(entryOwner)) {
                 foreign.add(id.apply(entry));
             }

@@ -10,6 +10,10 @@
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
+    <!-- date fields in the format of the user instead of the one of the browser, see static/js/date-field.js -->
+    <meta name="lb-date-format" th:if="${dateFormat != null}"
+          th:attr="content=${dateFormat.pattern},data-placeholder=${dateFormat.placeholder}">
+    <script th:src="@{/js/date-field.js}" defer></script>
 </head>
 
 <body>
@@ -97,7 +101,7 @@
                 <button type="submit" class="btn btn-outline-light btn-sm">Öffnen</button>
             </form>
             <a class="lb-user me-lg-2" th:href="@{/settings}" title="Einstellungen">
-                <span th:text="${user.username}">benutzer</span>
+                <span th:text="${user.displayName}">benutzer</span>
                 <span class="lb-role" th:text="${role.label}">Rolle</span>
             </a>
             <form th:action="@{/logout}" method="post">

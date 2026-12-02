@@ -25,7 +25,7 @@
         <button type="submit" class="btn btn-outline-primary">Datum ändern</button>
     </form>
     <p class="lb-lead" th:if="${loadedOn != null and !(canEdit and !readOnly)}"
-       th:text="|Geladen am ${#temporals.format(loadedOn, 'dd.MM.yyyy')}|">Geladen am 30.11.2026</p>
+       th:text="|Geladen am ${#temporals.format(loadedOn, dateFormat.pattern)}|">Geladen am 30.11.2026</p>
 
     <section class="lb-card lb-tablecard mb-4" th:unless="${steps.isEmpty()}" aria-labelledby="result-title">
         <div class="p-3 pb-0">

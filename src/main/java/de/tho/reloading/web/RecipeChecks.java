@@ -1,6 +1,7 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.BulletLot;
 import de.tho.reloading.entity.Casing;
@@ -86,7 +87,8 @@ public class RecipeChecks {
     public record Choice(UUID id, String label, String calibers) {
     }
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
 
     private final MasterDataLookup lookup;
     private final CaliberCatalog caliberCatalog;

@@ -1,6 +1,8 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
+import de.tho.reloading.utility.Measures;
 import de.tho.reloading.utility.DiePartKind;
 import de.tho.reloading.repository.DiePartRepository;
 import de.tho.reloading.entity.DiePart;
@@ -82,7 +84,8 @@ import java.util.stream.Collectors;
 public class ProcessedCaseController {
 
     private static final String PATH = "/processed-cases";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
     // values of the filter of the list
     private static final String OPEN = "open";
     private static final String DONE = "done";
@@ -526,14 +529,16 @@ public class ProcessedCaseController {
     }
 
     /**
-     * A batch is only ready for loading once every step that is not optional is done, before the day it was
+     * A batch is only ready for loading once every step that is not optional is done (for new cases neither
+     * depriming nor sizing), before the day it was
      * completed, and its case length is known.
      */
     private static void completion(ProcessedCaseForm form, Map<CaseStep, LocalDate> steps, LocalDate completedOn,
                                    BindingResult result) {
         List<String> missing = new ArrayList<>();
         for (CaseStep step : CaseStep.values()) {
-            if (!step.isOptional() && !steps.containsKey(step)) {
+            // without a number of shots the cases count as fired: then everything is asked for
+            if (!step.isOptionalFor(form.getTimesFired() == null ? 1 : form.getTimesFired()) && !steps.containsKey(step)) {
                 missing.add(step.getLabel());
             }
         }
@@ -671,12 +676,15 @@ public class ProcessedCaseController {
         List<ProcessedCaseService.Series> all = service.capacitySeries(owner, id);
         List<SeriesSection.Series> views = all.stream()
                 .map(series -> {
+                    // to edit with every digit as stored, to read with two decimal places
                     List<String> values = series.values().stream()
                             .map(value -> plain(WeightUnit.GRAIN.fromSi(value))).toList();
+                    List<String> shown = series.values().stream()
+                            .map(value -> Measures.weight(value, WeightUnit.GRAIN)).toList();
                     String path = PATH + "/" + id + "/capacities/" + series.id();
                     return new SeriesSection.Series(series.id(), DATE.format(series.createdOn()), values.size(),
                             water(series.values()), List.of(String.join("\n", values)),
-                            SeriesSection.rows(List.of(values)), path, path + "/delete");
+                            SeriesSection.rows(List.of(shown)), path, path + "/delete");
                 })
                 .toList();
         List<BigDecimal> every = all.stream().flatMap(series -> series.values().stream()).toList();
@@ -687,12 +695,12 @@ public class ProcessedCaseController {
                 editable);
     }
 
-    /** The median of capacities in kilograms of water as grains, e.g. "52.5 gr H₂O"; null without any. */
+    /** The median of capacities in kilograms of water as grains, e.g. "52.50 gr H₂O"; null without any. */
     private String water(List<BigDecimal> capacities) {
         if (capacities.isEmpty()) {
             return null;
         }
-        return plain(WeightUnit.GRAIN.fromSi(statistics.median(capacities))) + " gr H₂O";
+        return Measures.weight(statistics.median(capacities), WeightUnit.GRAIN) + " gr H₂O";
     }
 
     /** e.g. "52.5": three decimal places at most, no trailing zeros. */
@@ -773,7 +781,7 @@ public class ProcessedCaseController {
     }
 
     /**
-     * The median of the measurements in the text field, e.g. "52.5 gr H₂O (Median aus 5 Messungen)";
+     * The median of the measurements in the text field, e.g. "52.50 gr H₂O (Median aus 5 Messungen)";
      * null if there are none or they can't be read.
      */
     private String capacityMedian(String text) {
@@ -787,8 +795,7 @@ public class ProcessedCaseController {
             return null;
         }
         // the database calculates it, as it does for the stored measurements
-        BigDecimal median = statistics.median(grains).stripTrailingZeros();
-        return (median.scale() < 0 ? median.setScale(0) : median).toPlainString() + " gr H₂O (Median aus "
+        return Measures.fixed(statistics.median(grains)) + " gr H₂O (Median aus "
                 + grains.size() + (grains.size() == 1 ? " Messung)" : " Messungen)");
     }
 

@@ -30,6 +30,15 @@ public class GlobalModel {
         return currentUser.get();
     }
 
+    /**
+     * The format of dates of the user, for dates formatted on the page ({@code #temporals.format(day, datePattern)})
+     * and for the date fields, see static/js/date-field.js.
+     */
+    @ModelAttribute("dateFormat")
+    public de.tho.reloading.utility.DateFormat dateFormat() {
+        return currentUser.get().getDateFormat();
+    }
+
     /** What the user may do, for the label next to the name. */
     @ModelAttribute("role")
     public UserRole role() {

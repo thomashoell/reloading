@@ -257,7 +257,7 @@ class SlipPagesTest {
                 "href=\"/cartridge-batches/" + batch.getId() + "/edit\"");
         assertThat(page).contains(
                 ">6.5 Creedmoor</span>", ">Hornady ELD Match, 140 gr</span>", ">Vihtavuori N555</span>", ">42.5 gr</span>",
-                ">CCI BR-4</span>", ">Lapua Match, 0× verschossen</span>", ">71.12 mm (2.8 in)</span>",
+                ">CCI BR-4</span>", ">Lapua Match, 0× verschossen</span>", ">71.12 mm (2.800 in)</span>",
                 ">20</span>", ">01.11.2026</span>", ">TRG label-user (6.5 Creedmoor)</span>",
                 ">B-label-user</span>", ">P-label-user</span>", ">Z-label-user</span>",
                 ">C-label-user, Charge H-" + cases(setup).getCode() + "</span>", ">Leiter, Stufe 3</span>");

@@ -996,3 +996,16 @@ fieldset > legend.form-label {
     font-weight: 600;
     color: var(--lb-muted);
 }
+
+/* the browser's date field behind the text field of date-field.js: hidden, but there for the calendar */
+.lb-date-calendar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    border: 0;
+    padding: 0;
+}

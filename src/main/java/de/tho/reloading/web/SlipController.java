@@ -1,6 +1,8 @@
 package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
+import de.tho.reloading.utility.DateFormats;
+import de.tho.reloading.utility.Measures;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Casing;
@@ -61,7 +63,8 @@ import java.util.UUID;
 @Controller
 public class SlipController {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+    // in the format of the user, see DateFormats
+    private static final DateFormats.Formatter DATE = DateFormats.DATE;
     // a value that is not empty and shows nothing: a no-break space
     private static final String NOTHING_TO_WRITE = "\u00a0";
 
@@ -154,7 +157,7 @@ public class SlipController {
         BigDecimal capacity = statistics.caseCapacity(owner, cases.getId());
         List<Line> measures = List.of(
                 Line.of("Länge L3", millimeters(cases.getCaseLength())),
-                Line.of("Volumen", capacity == null ? null : WeightUnit.GRAIN.format(capacity) + " gr H₂O"),
+                Line.of("Volumen", capacity == null ? null : Measures.weight(capacity, WeightUnit.GRAIN) + " gr H₂O"),
                 Line.of("Fertig am", cases.getCompletedOn() == null ? null : DATE.format(cases.getCompletedOn())),
                 Line.of("Notiz", null));
 
@@ -194,9 +197,9 @@ public class SlipController {
                 Line.of("Zündhütchen", manufacturers.get(primer.getManufacturer()) + " " + primer.getName()),
                 Line.of("Hülse", casing.describe(manufacturers.get(casing.getManufacturer()), null) + ", " + cases.getTimesFired()
                         + "× verschossen"),
-                Line.of("Länge L6", LengthUnit.formatMillimetersAndInches(load.getOverallLength(), 3)),
+                Line.of("Länge L6", Measures.length(load.getOverallLength())),
                 Line.of("Boden bis Ogive", load.getBaseToOgive() == null
-                        ? "–" : LengthUnit.formatMillimetersAndInches(load.getBaseToOgive(), 3)));
+                        ? "–" : Measures.length(load.getBaseToOgive())));
 
         List<Line> loaded = new ArrayList<>(List.of(
                 Line.of("Stück", batch.getQuantity().toString()),
@@ -252,7 +255,7 @@ public class SlipController {
 
     /** E.g. "48.51 mm"; null, i.e. room to write, for no value. */
     private static String millimeters(BigDecimal si) {
-        return si == null ? null : LengthUnit.MILLIMETER.format(si) + " mm";
+        return si == null ? null : Measures.length(si, LengthUnit.MILLIMETER) + " mm";
     }
 
     private static ResponseStatusException notFound() {

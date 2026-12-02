@@ -19,6 +19,7 @@ import de.tho.reloading.repository.StatisticsRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.user.CurrentUser;
 import de.tho.reloading.utility.LengthUnit;
+import de.tho.reloading.utility.Measures;
 import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -159,7 +160,7 @@ public class LoadController {
                             calibers.get(casing.getCaliber()),
                             // the caliber has a column of its own
                             casing.describe(manufacturers.get(casing.getManufacturer()), null),
-                            LengthUnit.formatMillimetersAndInches(load.getOverallLength(), 3),
+                            Measures.length(load.getOverallLength()),
                             load.getRifle() == null ? "" : rifles.get(load.getRifle()));
                 })
                 .sorted(Comparator.comparing(LoadRow::caliber, String.CASE_INSENSITIVE_ORDER)
@@ -322,10 +323,10 @@ public class LoadController {
 
         WeightUnit weightUnit = units.getWeightUnit();
         LengthUnit lengthUnit = units.getLengthUnit();
-        String text = "Geschoss: " + weightUnit.format(weight) + " " + weightUnit.getSymbol()
+        String text = "Geschoss: " + Measures.weight(weight, weightUnit) + " " + weightUnit.getSymbol()
                 + (measured.weight() != null ? " (Median aus " + measured.weights() + ")" : " (Stammdaten)");
         if (length != null) {
-            text += ", " + lengthUnit.format(length) + " " + lengthUnit.getSymbol()
+            text += ", " + Measures.length(length, lengthUnit) + " " + lengthUnit.getSymbol()
                     + (measured.length() != null ? " (Median aus " + measured.lengths() + ")" : " (Stammdaten)");
         }
         if (measured.lots() > 0) {
