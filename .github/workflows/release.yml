@@ -56,7 +56,7 @@ jobs:
       # (tag x.y.z, CHANGELOG.md, GitHub release without PR comments)
       - name: Run semantic-release
         id: release
-        uses: dreitier/shared-ci-components/semantic-release@58a8cb9e21175302f10c5254d74e55c9af22485e # v1.4.0
+        uses: dreitier/shared-ci-components/semantic-release@63f125de60784d11b85513fe89103bfc48f7f1c0 # v1.4.1
         with:
           app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -162,7 +162,7 @@ jobs:
       # keyless Sigstore signature (GitHub OIDC identity of this workflow), verifiable with `cosign verify`;
       # the provenance comes from actions/attest-build-provenance below
       - name: Sign image
-        uses: dreitier/shared-ci-components/cosign-sign@58a8cb9e21175302f10c5254d74e55c9af22485e # v1.4.0
+        uses: dreitier/shared-ci-components/cosign-sign@63f125de60784d11b85513fe89103bfc48f7f1c0 # v1.4.1
         with:
           images: ${{ env.IMAGE }}
           digest: ${{ steps.build.outputs.digest }}
@@ -177,7 +177,7 @@ jobs:
       # CycloneDX SBOM of the released image (Trivy, components only) as release asset
       - name: Generate SBOM
         id: sbom
-        uses: dreitier/shared-ci-components/sbom@58a8cb9e21175302f10c5254d74e55c9af22485e # v1.4.0
+        uses: dreitier/shared-ci-components/sbom@63f125de60784d11b85513fe89103bfc48f7f1c0 # v1.4.1
         with:
           image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
           output: reloading-${{ env.VERSION }}.cdx.json
