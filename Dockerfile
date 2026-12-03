@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # The jar is platform independent: build it once on the build platform, so multi-arch images don't need QEMU.
-# Pin the images to their digests with .github/scripts/pin-images.py; Dependabot keeps tags and digests up to date.
+# Pin the images to their digests with .github/scripts/pin-images.py; Renovate keeps tags and digests up to date.
 FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS builder
 
 # set by the release workflow (semantic-release)

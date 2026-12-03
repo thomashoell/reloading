@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "reloading: Maven dependencies, Dockerfile base images, GitHub Actions, pre-commit hooks. PR titles decide the release: build(deps) → patch release (code and image that users run), ci(deps) → none.",
+  "extends": [
+    "github>dreitier/shared-ci-components//renovate/default",
+    "github>dreitier/shared-ci-components//renovate/ci-tooling",
+    "github>dreitier/shared-ci-components//renovate/automerge-patch"
+  ],
+  "packageRules": [
+    {
+      "description": "Maven dependencies and base images end up in the application and the image → build(deps): patch release",
+      "matchManagers": [
+        "maven",
+        "dockerfile"
+      ],
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "Spring Boot (parent POM) and the libraries it manages are released together",
+      "matchManagers": [
+        "maven"
+      ],
+      "matchPackageNames": [
+        "org.springframework.boot:**"
+      ],
+      "groupName": "Spring Boot"
+    },
+    {
+      "description": "Builder and runtime image share the Java version: one PR",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "groupName": "base images"
+    }
+  ]
+}
