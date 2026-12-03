@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # single source of truth for the linter version: .pre-commit-config.yaml (updated by Dependabot)
+      # single source of truth for the linter version: .pre-commit-config.yaml (updated by Renovate)
       - name: Read actionlint version from .pre-commit-config.yaml
         id: versions
         run: |
