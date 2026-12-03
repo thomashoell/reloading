@@ -27,6 +27,14 @@
     <p class="lb-lead" th:if="${loadedOn != null and !(canEdit and !readOnly)}"
        th:text="|Geladen am ${#temporals.format(loadedOn, dateFormat.pattern)}|">Geladen am 30.11.2026</p>
 
+    <div class="alert alert-danger" role="alert" th:if="${landsWarning != null}">
+        <span th:text="${landsWarning}">Stufe 5: zu nah an den Feldern.</span>
+        <a class="alert-link" th:href="@{/lands-measurements/{id}/edit(id=${landsMeasurement})}">Messung ansehen</a>
+    </div>
+    <div class="alert alert-secondary" role="status" th:if="${landsInfo != null}">
+        <span th:text="${landsInfo}">2.10 mm Abstand zu den Feldern.</span>
+        <a class="alert-link" th:href="@{/lands-measurements/{id}/edit(id=${landsMeasurement})}">Messung ansehen</a>
+    </div>
     <section class="lb-card lb-tablecard mb-4" th:unless="${steps.isEmpty()}" aria-labelledby="result-title">
         <div class="p-3 pb-0">
             <h2 class="lb-eyebrow d-block mb-2" id="result-title">Stufen und Geschwindigkeiten</h2>
@@ -102,7 +110,12 @@
                         </form>
                     </td>
                     <td th:text="${step.number}">1</td>
-                    <td class="text-end" th:text="${step.value}">42.5</td>
+                    <td class="text-end">
+                        <span th:text="${step.value}">42.5</span>
+                        <!-- how far the bullet sits behind the lands, see LandsCheck -->
+                        <div class="small" th:if="${step.jump != null}" th:classappend="${step.tooClose} ? 'text-danger fw-semibold' : 'text-body-secondary'"
+                             th:text="|${step.jump} zu den Feldern|">1.45 mm zu den Feldern</div>
+                    </td>
                     <td class="text-end" th:text="${step.quantity}">5</td>
                     <td><code class="lb-code" th:text="${step.code}">P-4MT9X</code></td>
                     <th:block th:if="${step.figures != null}">

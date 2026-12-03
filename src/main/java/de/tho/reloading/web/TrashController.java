@@ -7,6 +7,7 @@ import de.tho.reloading.entity.CasingLot;
 import de.tho.reloading.entity.Die;
 import de.tho.reloading.entity.DiePart;
 import de.tho.reloading.entity.Ladder;
+import de.tho.reloading.entity.LandsMeasurement;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.entity.VelocitySeries;
@@ -218,6 +219,12 @@ public class TrashController {
             case VELOCITY_SERIES -> {
                 VelocitySeries series = row(ref, VelocitySeries.class);
                 yield "vom " + DATE.format(series.getMeasuredOn());
+            }
+            case LANDS_MEASUREMENT -> {
+                LandsMeasurement measurement = row(ref, LandsMeasurement.class);
+                yield text("SELECT name FROM rifle_all WHERE id = ?", measurement.getRifle()) + ", "
+                        + bullets.findById(measurement.getBullet()).map(bullet -> manufacturers.get(bullet.getManufacturer())
+                        + " " + bullet.getName()).orElse("") + ", vom " + DATE.format(measurement.getMeasuredOn());
             }
         };
     }

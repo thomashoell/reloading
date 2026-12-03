@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Feldkontakt')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Feldkontakt</h1>
+            <p class="lb-lead">Wo die Ogive eines Geschosses in einer Waffe die Felder berührt, gemessen an einer Messpatrone. Ladungen halten Abstand dazu; die jüngste Messung zählt.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="@{/lands-measurements/new}">Messung erfassen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div th:replace="~{fragments/layout :: scope}"></div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${page.empty}" class="lb-empty">
+            <p class="mb-3">Du hast noch keinen Feldkontakt gemessen.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/lands-measurements/new}">Erste Messung erfassen</a>
+        </div>
+        <th:block th:unless="${page.empty}">
+            <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>
+        </th:block>
+        <div th:unless="${page.empty}" class="lb-tablefoot">
+            <div th:replace="~{fragments/layout :: pagination(${page})}"></div>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+</body>
+</html>

@@ -102,6 +102,11 @@
         </fieldset>
         </form>
     </div>
+    <p class="mt-3" th:if="${rifleId != null}">
+        <a th:href="@{/lands-measurements/new(rifle=${rifleId})}" th:if="${canEdit and !readOnly}">Feldkontakt messen</a>
+        <span th:if="${canEdit and !readOnly}"> · </span>
+        <a th:href="@{/lands-measurements}">Messungen des Feldkontakts</a>
+    </p>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Waffe löschen</h2>
         <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Eine Waffe, die in Hülsenchargen, Ladungen oder Ergebnissen vorkommt, kann nicht gelöscht werden.</p>

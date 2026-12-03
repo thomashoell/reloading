@@ -189,6 +189,7 @@ public class RifleController {
                 : lookup.calibers().stream().filter(caliber -> caliber.getId().equals(form.getCaliber())).toList());
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
+        model.addAttribute("rifleId", id);
         return "rifles/form";
     }
 

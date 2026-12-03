@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Feldkontakt')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 40rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1 th:text="${deleteAction == null} ? 'Feldkontakt messen' : 'Feldkontakt-Messung'">Feldkontakt</h1>
+        <p class="lb-lead" th:if="${deleteAction == null}">Etwas Gewindekleber auf ein Geschoss, leicht in den Hülsenhals drücken, die Messpatrone in die Waffe laden und nach dem Aushärten herausnehmen. Dann messen.</p>
+    </header>
+    <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <section class="lb-card lb-formcard mb-4" th:if="${reference != null}" aria-labelledby="reference-title">
+        <h2 class="lb-eyebrow d-block mb-3" id="reference-title">Bezug für die Ladungsentwicklung</h2>
+        <dl class="row mb-0">
+            <th:block th:each="entry : ${reference}">
+                <dt class="col-sm-7 fw-normal text-body-secondary" th:text="${entry.key}">CBTO höchstens</dt>
+                <dd class="col-sm-5 text-sm-end" th:text="${entry.value}">56.30 mm</dd>
+            </th:block>
+        </dl>
+        <th:block th:unless="${others.isEmpty()}">
+            <h3 class="lb-eyebrow d-block mt-3 mb-2">Andere Messungen mit Waffe und Geschoss</h3>
+            <ul class="list-unstyled mb-0 small">
+                <li th:each="other : ${others}">
+                    <a th:href="@{/lands-measurements/{id}/edit(id=${other.id})}" th:text="${other.measuredOn}">01.06.2026</a>:
+                    <span th:text="${other.baseToOgive}">57.20 mm</span>,
+                    <span th:text="|diese Messung ${other.difference}|">diese Messung +0.10 mm</span>
+                </li>
+            </ul>
+        </th:block>
+    </section>
+    <div class="lb-card lb-formcard">
+        <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
+        <fieldset th:disabled="${readOnly}">
+            <div class="alert alert-danger" role="alert" th:if="${#fields.hasGlobalErrors()}">
+                <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
+            </div>
+            <h2 class="lb-eyebrow d-block mb-3">Messpatrone</h2>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Waffe</label>
+                <select id="rifle" class="form-select" th:field="*{rifle}"
+                        th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error' : null">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="entry : ${rifles}" th:value="${entry.key}" th:text="${entry.value}">TRG 22</option>
+                </select>
+                <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
+            </div>
+            <div class="mb-3">
+                <label for="bullet" class="form-label">Geschoss</label>
+                <select id="bullet" class="form-select" th:field="*{bullet}" data-search="/search/bullets"
+                        th:classappend="${#fields.hasErrors('bullet')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('bullet')} ? 'bullet-error' : 'bullet-help'">
+                    <option value="">Bitte wählen</option>
+                    <option th:each="option : ${bulletChoice}" th:value="${option.id}" th:text="${option.fullName()}">Geschoss</option>
+                </select>
+                <div class="invalid-feedback" id="bullet-error" th:if="${#fields.hasErrors('bullet')}" th:errors="*{bullet}">Fehler</div>
+                <div class="form-text" id="bullet-help">Tippen, um zu suchen, z. B. „ttsx 130“. Die Messung gilt für alle Ladungen mit Waffe und Geschoss.</div>
+            </div>
+            <div class="mb-3">
+                <label for="casingLot" class="form-label">Hülsen-Los</label>
+                <select id="casingLot" class="form-select" th:field="*{casingLot}"
+                        th:classappend="${#fields.hasErrors('casingLot')} ? 'is-invalid'"
+                        th:attr="aria-describedby=${#fields.hasErrors('casingLot')} ? 'casingLot-error' : 'casingLot-help'">
+                    <option value="">Bitte wählen</option>
+                    <optgroup th:each="group : ${lotGroups}" th:label="${group.key}">
+                        <option th:each="option : ${group.value}" th:value="${option.id}" th:text="${option.label}">Los</option>
+                    </optgroup>
+                </select>
+                <div class="invalid-feedback" id="casingLot-error" th:if="${#fields.hasErrors('casingLot')}" th:errors="*{casingLot}">Fehler</div>
+                <div class="form-text" id="casingLot-help">Die Hülse der Messpatrone. Ladungen mit anderen Hülsen bekommen einen Hinweis.</div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="timesFired" class="form-label">Hülse verschossen <span class="lb-optional">optional</span></label>
+                    <div class="input-group has-validation">
+                        <input type="number" min="0" step="1" inputmode="numeric" id="timesFired" class="form-control" th:field="*{timesFired}"
+                               th:classappend="${#fields.hasErrors('timesFired')} ? 'is-invalid'" aria-describedby="timesFired-help">
+                        <span class="input-group-text">×</span>
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('timesFired')}" th:errors="*{timesFired}">Fehler</div>
+                    </div>
+                    <div class="form-text" id="timesFired-help">0 für eine neue Hülse.</div>
+                </div>
+                <div class="col-sm-6">
+                    <label for="measuredOn" class="form-label">Gemessen am</label>
+                    <input type="date" id="measuredOn" class="form-control" th:field="*{measuredOn}"
+                           th:classappend="${#fields.hasErrors('measuredOn')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('measuredOn')}" th:errors="*{measuredOn}">Fehler</div>
+                </div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Am Feldkontakt</h2>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="baseToOgive" class="form-label">Boden bis Ogive <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip" title="Cartridge Base To Ogive, mit dem Geschoss-Komparator gemessen (z. B. Hornady Bullet Comparator). Mit demselben Einsatz messen wie die Ladungen.">CBTO</abbr></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="baseToOgive" class="form-control"
+                           th:field="*{baseToOgive}" th:classappend="${#fields.hasErrors('baseToOgive')} ? 'is-invalid'"
+                           aria-describedby="baseToOgive-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToOgive')}" th:errors="*{baseToOgive}">Fehler</div>
+                </div>
+                <div class="form-text" id="baseToOgive-help"><span class="lb-length-other" data-length-other></span> Mit dem Geschoss-Komparator, wie bei den Ladungen.</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="overallLength" class="form-label">Patronenlänge <abbr class="lb-term" tabindex="0" data-bs-toggle="tooltip" title="Cartridge Overall Length: vom Hülsenboden bis zur Geschossspitze.">COAL</abbr> <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="overallLength" class="form-control"
+                           th:field="*{overallLength}" th:classappend="${#fields.hasErrors('overallLength')} ? 'is-invalid'"
+                           aria-describedby="overallLength-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('overallLength')}" th:errors="*{overallLength}">Fehler</div>
+                </div>
+                <div class="form-text" id="overallLength-help"><span class="lb-length-other" data-length-other></span> Für Ladungen ohne CBTO; ungenauer, weil Geschossspitzen streuen.</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Hülse und Geschoss der Messpatrone</h2>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="caseLength" class="form-label">Hülsenlänge <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="caseLength" class="form-control"
+                           th:field="*{caseLength}" th:classappend="${#fields.hasErrors('caseLength')} ? 'is-invalid'"
+                           aria-describedby="caseLength-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('caseLength')}" th:errors="*{caseLength}">Fehler</div>
+                </div>
+                <div class="form-text" id="caseLength-help"><span class="lb-length-other" data-length-other></span> Mit dem Messschieber.</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="baseToShoulder" class="form-label">Boden bis Schulter <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="baseToShoulder" class="form-control"
+                           th:field="*{baseToShoulder}" th:classappend="${#fields.hasErrors('baseToShoulder')} ? 'is-invalid'"
+                           aria-describedby="baseToShoulder-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('baseToShoulder')}" th:errors="*{baseToShoulder}">Fehler</div>
+                </div>
+                <div class="form-text" id="baseToShoulder-help"><span class="lb-length-other" data-length-other></span> Mit dem Headspace-Komparator (z. B. Hornady Headspace Comparator).</div>
+            </div>
+            <div class="mb-3" data-length-field data-mm-decimals="3" th:attr="data-unit=${user.lengthUnit.symbol}">
+                <label for="bulletLength" class="form-label">Geschosslänge <span class="lb-optional">optional</span></label>
+                <div class="input-group has-validation">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="bulletLength" class="form-control"
+                           th:field="*{bulletLength}" th:classappend="${#fields.hasErrors('bulletLength')} ? 'is-invalid'"
+                           aria-describedby="bulletLength-help">
+                    <!-- becomes a button that switches the unit, see static/js/length-field.js -->
+                    <span class="input-group-text" data-length-unit>mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('bulletLength')}" th:errors="*{bulletLength}">Fehler</div>
+                </div>
+                <div class="form-text" id="bulletLength-help"><span class="lb-length-other" data-length-other></span> Des Geschosses der Messpatrone.</div>
+            </div>
+
+            <h2 class="lb-eyebrow d-block mt-4 pt-2 mb-3">Für die Ladungen</h2>
+            <div class="mb-3">
+                <label for="minJump" class="form-label">Mindestabstand zu den Feldern</label>
+                <div class="input-group has-validation" style="max-width: 16rem">
+                    <input type="number" step="any" min="0" inputmode="decimal" id="minJump" class="form-control" th:field="*{minJump}"
+                           th:classappend="${#fields.hasErrors('minJump')} ? 'is-invalid'" aria-describedby="minJump-help">
+                    <span class="input-group-text">mm</span>
+                    <div class="invalid-feedback" th:if="${#fields.hasErrors('minJump')}" th:errors="*{minJump}">Fehler</div>
+                </div>
+                <div class="form-text" id="minJump-help">Monolithische Kupfergeschosse: mindestens 1,2 mm, sonst fallen Auszieh- und Einpresswiderstand zusammen. Am präzisesten meist 1–2 mm dahinter. Eine Ladung, die näher dran ist, bekommt eine Warnung.</div>
+            </div>
+            <div class="mb-3">
+                <label for="notes" class="form-label">Notiz <span class="lb-optional">optional</span></label>
+                <textarea id="notes" class="form-control" rows="2" th:field="*{notes}"></textarea>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary" th:unless="${readOnly}">Speichern</button>
+                <a class="btn btn-link" th:href="@{/lands-measurements}">Abbrechen</a>
+            </div>
+        </fieldset>
+        </form>
+    </div>
+    <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly}" aria-labelledby="delete-title">
+        <h2 class="h6" id="delete-title">Messung löschen</h2>
+        <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Ladungen werden dann an der vorigen Messung geprüft.</p>
+        <form method="post" th:action="@{${deleteAction}}" data-confirm="Messung in den Papierkorb legen? Dort lässt sich der Eintrag 30 Tage lang wiederherstellen.">
+            <button type="submit" class="btn btn-outline-danger">In den Papierkorb</button>
+        </form>
+    </section>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+<script th:src="@{/js/search-select.js}" defer></script>
+<script th:src="@{/js/length-field.js}" defer></script>
+<script th:src="@{/js/tooltips.js}" defer></script>
+</body>
+</html>
