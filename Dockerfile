@@ -2,7 +2,7 @@
 
 # The jar is platform independent: build it once on the build platform, so multi-arch images don't need QEMU.
 # Pin the images to their digests with .github/scripts/pin-images.py; Renovate keeps tags and digests up to date.
-FROM --platform=$BUILDPLATFORM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS builder
+FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0ad9d1816e8aced6cee814c8 AS builder
 
 # set by the release workflow (semantic-release)
 ARG VERSION=0.0.0-SNAPSHOT
