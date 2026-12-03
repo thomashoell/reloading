@@ -9,6 +9,15 @@
         <h1 th:text="${deleteAction == null} ? 'Ladung anlegen' : 'Ladung bearbeiten'">Ladung</h1>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <!-- how far the bullet sits behind the lands of the rifle, see LandsCheck -->
+    <div th:if="${lands != null}" class="alert" th:classappend="|alert-${lands.level()}|"
+         th:attr="role=${lands.tooClose()} ? 'alert' : 'status'">
+        <span th:text="${lands.message()}">2.10 mm Abstand zu den Feldern.</span>
+        <a class="alert-link" th:href="@{/lands-measurements/{id}/edit(id=${lands.measurement()})}">Messung ansehen</a>
+        <ul class="mb-0 mt-1 small" th:unless="${lands.hints().isEmpty()}">
+            <li th:each="hint : ${lands.hints()}" th:text="${hint}">Hinweis</li>
+        </ul>
+    </div>
     <div class="alert alert-secondary" role="status" th:if="${locked}">
         Diese Ladung ist schon geladen oder gemessen und bleibt, wie sie ist. Für ein geändertes Rezept:
         <a class="alert-link" th:href="@{/loads/new(copy=${id})}">als Kopie anlegen</a>.

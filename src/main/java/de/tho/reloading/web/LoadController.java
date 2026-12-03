@@ -95,6 +95,8 @@ public class LoadController {
 
     private final TrashService trash;
 
+    private final LandsCheck landsCheck;
+
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingProducts casingProducts, BulletRepository bulletRepository,
@@ -102,7 +104,8 @@ public class LoadController {
                           StatisticsRepository statistics,
                           MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access,
-                          Comments comments, RecipeChecks checks, Connections connections, TrashService trash) {
+                          Comments comments, RecipeChecks checks, Connections connections, TrashService trash, LandsCheck landsCheck) {
+        this.landsCheck = landsCheck;
         this.trash = trash;
         this.connections = connections;
         this.repository = repository;
@@ -250,6 +253,11 @@ public class LoadController {
             try {
                 repository.save(load);
                 redirect.addFlashAttribute("success", "Die Ladung wurde gespeichert.");
+                // saved all the same: the user decides, the page tells
+                LandsCheck.Result lands = landsCheck.check(load);
+                if (lands != null && lands.tooClose()) {
+                    redirect.addFlashAttribute("warning", lands.message());
+                }
                 return "redirect:" + PATH;
             } catch (DuplicateKeyException e) {
                 result.reject("duplicate", "Genau diese Ladung hast du bereits angelegt.");
@@ -296,6 +304,8 @@ public class LoadController {
         model.addAttribute("locked", id != null && inUse(find(id, user)));
         // of the saved load, not of what the form holds after a rejected change
         model.addAttribute("stability", id == null ? null : stability(find(id, user), user));
+        // how far the bullet sits behind the lands of the rifle, see LandsCheck
+        model.addAttribute("lands", id == null ? null : landsCheck.check(find(id, user)));
         model.addAttribute("id", id);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");

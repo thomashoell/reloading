@@ -89,10 +89,13 @@ public class LadderController {
 
     private final TrashService trash;
 
+    private final LandsCheck landsCheck;
+
     public LadderController(LadderRepository repository, LadderService service,
                             VelocitySeriesRepository seriesRepository, ProcessedCaseRepository processedCaseRepository,
                             StatisticsRepository statistics, RecipeChecks checks, UserDataLookup userData,
-                            CurrentUser currentUser, Access access, Comments comments, Connections connections, TrashService trash) {
+                            CurrentUser currentUser, Access access, Comments comments, Connections connections, TrashService trash, LandsCheck landsCheck) {
+        this.landsCheck = landsCheck;
         this.trash = trash;
         this.connections = connections;
         this.repository = repository;
@@ -566,9 +569,15 @@ public class LadderController {
      *
      * @param removable whether it can go on its own: nothing was measured with it or collected from it
      */
+    /**
+     * A step of the table.
+     *
+     * @param jump     how far its bullet sits behind the lands, "1.45 mm"; null if not measured, see LandsCheck
+     * @param tooClose whether that is less than the minimum jump
+     */
     public record StepView(int number, String value, int quantity, String code, UUID batch, UUID load,
                            StatisticsRepository.VelocityFigures figures, String difference, List<SeriesLink> series,
-                           boolean removable) {
+                           boolean removable, String jump, boolean tooClose) {
     }
 
     /** A series of measurements of a step, to open it: its id and the day it was measured, "01.12.2026". */
@@ -584,7 +593,23 @@ public class LadderController {
         List<StepView> views = new ArrayList<>();
         List<TemperatureChart.Sample> samples = new ArrayList<>();
         BigDecimal previous = null;
+        // the step closest to the lands of those too close, for the warning above the table
+        LandsCheck.Result closest = null;
+        LandsCheck.Result first = null;
+        List<Integer> tooClose = new ArrayList<>();
+        // the steps differ in their jump only if they differ in their seating depth
+        boolean depths = ladder.getVariable() == LadderVariable.BASE_TO_OGIVE;
         for (LadderService.Stored step : steps) {
+            LandsCheck.Result lands = landsCheck.check(step.load());
+            if (first == null) {
+                first = lands;
+            }
+            if (lands != null && lands.tooClose()) {
+                tooClose.add(step.number());
+                if (closest == null || lands.jump().compareTo(closest.jump()) < 0) {
+                    closest = lands;
+                }
+            }
             StatisticsRepository.VelocityFigures measured = figures.get(step.batch().getId());
             String difference = null;
             if (measured != null) {
@@ -603,9 +628,18 @@ public class LadderController {
             views.add(new StepView(step.number(), value(ladder, step, user), step.batch().getQuantity(),
                     ShortCode.Kind.CARTRIDGES.format(step.batch().getCode()), step.batch().getId(),
                     step.load().getId(), measured, difference, series,
-                    series.isEmpty() && processedCaseRepository.countByOwnerAndSourceBatch(user.getId(), step.batch().getId()) == 0));
+                    series.isEmpty() && processedCaseRepository.countByOwnerAndSourceBatch(user.getId(), step.batch().getId()) == 0,
+                    !depths || lands == null || lands.jump() == null ? null : lands.jumpText(),
+                    lands != null && lands.tooClose()));
         }
         boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        model.addAttribute("landsWarning", closest == null ? null : (tooClose.size() == 1 ? "Stufe " : "Stufen ")
+                + tooClose.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "))
+                + ": zu nah an den Feldern. " + closest.message());
+        // for steps of one seating depth the jump once, above the table
+        model.addAttribute("landsInfo", closest != null || depths || first == null ? null : first.message());
+        model.addAttribute("landsMeasurement", closest != null ? closest.measurement()
+                : first == null ? null : first.measurement());
         WeightUnit weight = user.getWeightUnit();
         model.addAttribute("form", form);
         model.addAttribute("ladder", ladder);

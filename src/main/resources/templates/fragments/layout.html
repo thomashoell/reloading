@@ -46,6 +46,8 @@
                     <ul class="dropdown-menu">
                         <li><a class="dropdown-item" th:href="@{/rifles}" th:classappend="${currentPath == '/rifles'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/rifles'} ? 'page'">Waffen</a></li>
+                        <li><a class="dropdown-item" th:href="@{/lands-measurements}" th:classappend="${currentPath == '/lands-measurements'} ? 'active'"
+                               th:attr="aria-current=${currentPath == '/lands-measurements'} ? 'page'">Feldkontakt</a></li>
                         <li><a class="dropdown-item" th:href="@{/dies}" th:classappend="${currentPath == '/dies'} ? 'active'"
                                th:attr="aria-current=${currentPath == '/dies'} ? 'page'">Matrizen</a></li>
                         <li><a class="dropdown-item" th:href="@{/seating-stems}" th:classappend="${currentPath == '/seating-stems'} ? 'active'"
@@ -117,6 +119,7 @@
 <div th:fragment="messages">
     <div th:if="${success}" class="alert alert-success" role="alert" th:text="${success}">Gespeichert.</div>
     <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}">Fehler.</div>
+    <div th:if="${warning}" class="alert alert-warning" role="alert" th:text="${warning}">Achtung.</div>
 </div>
 
 <!-- whose data a list shows: the own (default) or everybody's; needs scopeAll, see Access.describe -->

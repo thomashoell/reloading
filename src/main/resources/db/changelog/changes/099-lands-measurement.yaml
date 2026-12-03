@@ -1,0 +1,45 @@
+# where the ogive of a bullet touches the lands of a rifle: a dummy cartridge (a bullet pushed lightly into the
+# neck with some thread locker) is chambered, taken out once the locker has set, and measured. A load keeps a
+# minimum distance to that point (jump), 1.2 mm for monolithic copper bullets: closer, the force to pull the bullet
+# out of the neck and the force to press it into the lands add up. Measured again from time to time, as the throat
+# wears; the latest measurement counts.
+# Lengths in m. Like the other user data with a trash (098): the rows are in lands_measurement_all, the view
+# lands_measurement leaves out what is deleted. A measurement goes to the trash with its rifle.
+databaseChangeLog:
+  - changeSet:
+      id: 20261203-1099-lands-measurement
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE lands_measurement_all (
+                id               uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner            uuid NOT NULL CONSTRAINT fk_lands_measurement_owner REFERENCES app_user (id),
+                rifle            uuid NOT NULL,
+                bullet           uuid NOT NULL CONSTRAINT fk_lands_measurement_bullet REFERENCES bullet (id),
+                casing_lot       uuid NOT NULL,
+                times_fired      integer CONSTRAINT ck_lands_measurement_times_fired CHECK (times_fired >= 0),
+                measured_on      date NOT NULL,
+                base_to_ogive    numeric NOT NULL CONSTRAINT ck_lands_measurement_base_to_ogive CHECK (base_to_ogive > 0),
+                overall_length   numeric CONSTRAINT ck_lands_measurement_overall_length CHECK (overall_length > 0),
+                case_length      numeric CONSTRAINT ck_lands_measurement_case_length CHECK (case_length > 0),
+                base_to_shoulder numeric CONSTRAINT ck_lands_measurement_base_to_shoulder CHECK (base_to_shoulder > 0),
+                bullet_length    numeric CONSTRAINT ck_lands_measurement_bullet_length CHECK (bullet_length > 0),
+                min_jump         numeric NOT NULL DEFAULT 0.0012 CONSTRAINT ck_lands_measurement_min_jump CHECK (min_jump >= 0),
+                notes            text CONSTRAINT ck_lands_measurement_notes CHECK (notes <> ''),
+                deleted_at       timestamptz,
+                CONSTRAINT uk_lands_measurement_id_owner UNIQUE (id, owner),
+                CONSTRAINT fk_lands_measurement_rifle FOREIGN KEY (rifle, owner) REFERENCES rifle_all (id, owner)
+                  ON DELETE CASCADE,
+                CONSTRAINT fk_lands_measurement_casing_lot FOREIGN KEY (casing_lot, owner) REFERENCES casing_lot_all (id, owner)
+              );
+              CREATE INDEX ix_lands_measurement_rifle_bullet ON lands_measurement_all (rifle, bullet, measured_on);
+              CREATE INDEX ix_lands_measurement_bullet ON lands_measurement_all (bullet);
+              CREATE INDEX ix_lands_measurement_casing_lot ON lands_measurement_all (casing_lot);
+              CREATE INDEX ix_lands_measurement_owner ON lands_measurement_all (owner);
+              CREATE INDEX ix_lands_measurement_deleted_at ON lands_measurement_all (deleted_at) WHERE deleted_at IS NOT NULL;
+              CREATE VIEW lands_measurement AS
+                SELECT id, owner, rifle, bullet, casing_lot, times_fired, measured_on, base_to_ogive, overall_length,
+                       case_length, base_to_shoulder, bullet_length, min_jump, notes
+                  FROM lands_measurement_all WHERE deleted_at IS NULL;
