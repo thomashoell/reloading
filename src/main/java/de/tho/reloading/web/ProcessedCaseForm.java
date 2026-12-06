@@ -48,8 +48,9 @@ public class ProcessedCaseForm {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate completedOn;
 
-    // the cartridge batch whose fired cases make up this batch; only taken for a new batch
-    private UUID sourceBatch;
+    // the cartridge batches whose fired cases make up this batch; only taken for a new batch, later they are
+    // linked and unlinked one by one
+    private List<UUID> sourceBatches = new ArrayList<>();
 
     @Valid
     private List<StepForm> steps = new ArrayList<>();

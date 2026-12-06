@@ -18,6 +18,11 @@
         </p>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <!-- cases of several rifles, makes or lots, see CaseSources.warnings; shown as long as it is so -->
+    <div class="alert alert-warning" role="alert" th:each="warning : ${sourceWarnings}">
+        <strong>Achtung:</strong> <span th:text="${warning}">Die Hülsen stammen aus mehreren Waffen.</span>
+    </div>
     <div class="alert alert-info" role="status" th:if="${lotGroups.isEmpty()}">
         Eine Charge gehört zu einem Hülsen-Los. Du hast noch keins.
         <a class="alert-link" th:href="@{/casing-lots/new}">Hülsen-Los anlegen</a>
@@ -32,10 +37,14 @@
                 <div th:each="message : ${#fields.globalErrors()}" th:text="${message}">Fehler</div>
             </div>
 
-            <p class="alert alert-secondary" th:if="${sourceBatch != null}">
-                Abgefeuerte Hülsen der Patronencharge <strong th:text="${sourceBatch}">Patronencharge</strong>.
-            </p>
-            <input type="hidden" th:field="*{sourceBatch}">
+            <!-- a new batch of collected cases; an existing one has its section below, see #sources -->
+            <div class="alert alert-secondary" th:if="${deleteAction == null and !sources.isEmpty()}">
+                Abgefeuerte Hülsen der <span th:text="${sources.size() == 1} ? 'Patronencharge' : 'Patronenchargen'">Patronencharge</span>:
+                <ul class="mb-0">
+                    <li th:each="source : ${sources}"><strong th:text="${source.value}">Patronencharge</strong>
+                        <input type="hidden" name="sourceBatches" th:value="${source.key}"></li>
+                </ul>
+            </div>
 
             <h2 class="lb-eyebrow d-block mb-3">Charge</h2>
             <div class="mb-3">
@@ -224,6 +233,32 @@
     <th:block th:if="${seriesSection != null}">
         <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
     </th:block>
+    <section class="lb-card lb-formcard mt-4" id="sources" th:if="${sourcesAction != null}" aria-labelledby="sources-title">
+        <h2 class="lb-eyebrow d-block mb-2" id="sources-title">Gesammelt aus Patronenchargen</h2>
+        <p class="form-text mt-0">Die Patronen, deren abgefeuerte Hülsen in dieser Charge liegen, z. B. mehrere Laborierungen aus derselben Waffe. Lässt sich jederzeit ändern.</p>
+        <p class="lb-lead mb-3" th:if="${sources.isEmpty()}">Keine.</p>
+        <ul class="list-unstyled mb-3" th:unless="${sources.isEmpty()}">
+            <li class="d-flex justify-content-between align-items-start gap-2 mb-2" th:each="source : ${sources}">
+                <a th:href="@{/cartridge-batches/{id}/edit(id=${source.key})}" th:text="${source.value}">P-4MT9X</a>
+                <form method="post" th:if="${canEdit and !readOnly}" th:action="@{|${sourcesAction}/${source.key}/delete|}"
+                      data-confirm="Die Verknüpfung mit dieser Patronencharge lösen? Beide Chargen bleiben.">
+                    <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Lösen</button>
+                </form>
+            </li>
+        </ul>
+        <form method="post" class="d-flex gap-2 align-items-end flex-wrap" th:if="${canEdit and !readOnly and !sourceChoices.isEmpty()}"
+              th:action="@{${sourcesAction}}">
+            <div class="flex-grow-1">
+                <label for="source-batch" class="form-label">Patronencharge verknüpfen</label>
+                <select id="source-batch" name="batch" class="form-select" required>
+                    <option value="">Bitte wählen</option>
+                    <option th:each="choice : ${sourceChoices}" th:value="${choice.key}" th:text="${choice.value}">P-4MT9X</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Verknüpfen</button>
+        </form>
+        <p class="form-text mb-0" th:if="${canEdit and !readOnly and sourceChoices.isEmpty()}">Es gibt keine weitere Patronencharge in diesem Kaliber.</p>
+    </section>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Hülsencharge löschen</h2>
         <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Eine Charge, die in Ladungen vorkommt, kann nicht gelöscht werden.</p>

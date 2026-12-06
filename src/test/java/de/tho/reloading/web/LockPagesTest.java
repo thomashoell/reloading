@@ -55,6 +55,9 @@ class LockPagesTest {
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
 
     @Autowired
+    private CaseSources caseSources;
+
+    @Autowired
     private WebApplicationContext context;
 
     @Autowired
@@ -151,8 +154,7 @@ class LockPagesTest {
         velocitySeriesService.save(series, List.of(new BigDecimal("812.4")));
         ProcessedCase fired = processedCaseRepository.findById(
                 bench.caseBatch(setup.owner(), setup.casingLot(), false, null, setup.rifle())).orElseThrow();
-        fired.setSourceBatch(collected.getId());
-        processedCaseRepository.save(fired);
+        caseSources.link(setup.owner(), fired.getId(), collected.getId());
 
         for (CartridgeBatch locked : List.of(measured, collected)) {
             mvc.perform(get("/cartridge-batches/" + locked.getId() + "/edit").with(user("lock-batch-user")))

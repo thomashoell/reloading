@@ -1,5 +1,6 @@
 package de.tho.reloading.repository;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.CartridgeBatch;
 import de.tho.reloading.entity.Load;
@@ -37,6 +38,9 @@ public class CartridgeBatchRepositoryTest {
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private TestData data;
@@ -159,8 +163,12 @@ public class CartridgeBatchRepositoryTest {
         ProcessedCase collected = processedCaseRepository.findByIdAndOwner(batch.getProcessedCase(), batch.getOwner())
                 .orElseThrow();
         collected.setId(null);
-        collected.setSourceBatch(batch.getId());
         collected = processedCaseRepository.save(collected);
+        jdbc.update("INSERT INTO processed_case_source (processed_case, cartridge_batch, owner) VALUES (?, ?, ?)",
+                collected.getId(), batch.getId(), batch.getOwner());
+        assertThat(processedCaseRepository.countByOwnerAndSourceBatch(batch.getOwner(), batch.getId())).isEqualTo(1);
+        assertThat(processedCaseRepository.findByOwnerAndSourceBatch(batch.getOwner(), batch.getId()))
+                .extracting(ProcessedCase::getId).containsExactly(collected.getId());
         assertThat(seriesRepository.countByOwnerAndCartridgeBatch(batch.getOwner(), batch.getId())).isEqualTo(1);
 
         // a series goes with its shots
@@ -170,8 +178,9 @@ public class CartridgeBatchRepositoryTest {
 
         // without series the batch can go; collected cases stay and forget where they came from
         sut.delete(batch);
-        assertThat(processedCaseRepository.findByIdAndOwner(collected.getId(), batch.getOwner()).orElseThrow()
-                .getSourceBatch()).isNull();
+        assertThat(processedCaseRepository.findByIdAndOwner(collected.getId(), batch.getOwner())).isPresent();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_case_source WHERE processed_case = ?",
+                Long.class, collected.getId())).isZero();
     }
 
     @Test

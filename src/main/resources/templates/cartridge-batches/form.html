@@ -156,6 +156,34 @@
         </fieldset>
         </form>
     </div>
+    <section class="lb-card lb-formcard mt-4" id="collected" th:if="${collectedAction != null}" aria-labelledby="collected-title">
+        <h2 class="lb-eyebrow d-block mb-2" id="collected-title">Gesammelte Hülsen</h2>
+        <p class="form-text mt-0">In welchen Hülsenchargen die abgefeuerten Hülsen dieser Patronen liegen. Lässt sich jederzeit ändern.</p>
+        <p class="lb-lead mb-3" th:if="${collected.isEmpty()}">Noch nicht gesammelt.</p>
+        <ul class="list-unstyled mb-3" th:unless="${collected.isEmpty()}">
+            <li class="d-flex justify-content-between align-items-start gap-2 mb-2" th:each="cases : ${collected}">
+                <a th:href="@{/processed-cases/{id}/edit(id=${cases.key})}" th:text="${cases.value}">H-7K3QF</a>
+                <form method="post" th:if="${canEdit and !readOnly}" th:action="@{|${collectedAction}/${cases.key}/delete|}"
+                      data-confirm="Die Verknüpfung mit dieser Hülsencharge lösen? Beide Chargen bleiben.">
+                    <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Lösen</button>
+                </form>
+            </li>
+        </ul>
+        <th:block th:if="${canEdit and !readOnly}">
+            <form method="post" class="d-flex gap-2 align-items-end flex-wrap mb-3" th:unless="${collectedChoices.isEmpty()}"
+                  th:action="@{${collectedAction}}">
+                <div class="flex-grow-1">
+                    <label for="collected-cases" class="form-label">Mit vorhandener Hülsencharge verknüpfen</label>
+                    <select id="collected-cases" name="cases" class="form-select" required>
+                        <option value="">Bitte wählen</option>
+                        <option th:each="choice : ${collectedChoices}" th:value="${choice.key}" th:text="${choice.value}">H-7K3QF</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-outline-primary">Verknüpfen</button>
+            </form>
+            <a class="btn btn-outline-primary btn-sm" th:href="@{${collectLink}}">Neue Hülsencharge aus diesen Hülsen</a>
+        </th:block>
+    </section>
     <section th:replace="~{fragments/connections :: card(${links})}"></section>
     <th:block th:if="${commentAction != null}">
         <section th:replace="~{fragments/comments :: thread}"></section>
