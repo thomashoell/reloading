@@ -41,8 +41,7 @@ public class ProcessedCase {
     private LocalDate processedOn;
     // the day the batch was ready for loading; null while it is in progress
     private LocalDate completedOn;
-    // the cartridge batch whose fired cases make up this batch, if any
-    private UUID sourceBatch;
+    // the cartridge batches whose fired cases make up this batch are in processed_case_source, see CaseSources
     // how often the cases of this batch have been fired so far
     private Integer timesFired;
     // rifle the cases were last fired from; required if timesFired > 0

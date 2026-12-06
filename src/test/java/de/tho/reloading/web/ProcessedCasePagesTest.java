@@ -72,6 +72,9 @@ class ProcessedCasePagesTest {
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
 
     @Autowired
+    private CaseSources caseSources;
+
+    @Autowired
     private WebApplicationContext context;
 
     @Autowired
@@ -219,7 +222,7 @@ class ProcessedCasePagesTest {
         assertThat(batch.getFiredFrom()).isNull();
         // not completed: the batch is in progress
         assertThat(batch.getCompletedOn()).isNull();
-        assertThat(batch.getSourceBatch()).isNull();
+        assertThat(caseSources.of(batch)).isEmpty();
         assertThat(batch.getCaseLength()).isEqualByComparingTo("0.04851");
         assertThat(batch.getCalibrationMethod()).isNull();
         assertThat(batch.getBushing()).isNull();
@@ -782,6 +785,21 @@ class ProcessedCasePagesTest {
         return cartridgeBatchRepository.save(batch);
     }
 
+    /** 10 more cartridges of the same load, cases and lots, loaded a day later. */
+    private CartridgeBatch another(CartridgeBatch like) {
+        CartridgeBatch batch = new CartridgeBatch();
+        batch.setOwner(like.getOwner());
+        batch.setLoad(like.getLoad());
+        batch.setProcessedCase(like.getProcessedCase());
+        batch.setBulletLot(like.getBulletLot());
+        batch.setPowderLot(like.getPowderLot());
+        batch.setPrimerLot(like.getPrimerLot());
+        batch.setQuantity(10);
+        batch.setLoadedOn(like.getLoadedOn().plusDays(1));
+        batch.setRifle(like.getRifle());
+        return cartridgeBatchRepository.save(batch);
+    }
+
     @Test
     void shouldCollectFiredCasesOfACartridgeBatchInANewBatch() throws Exception {
         UUID owner = register("collect-user");
@@ -798,9 +816,9 @@ class ProcessedCasePagesTest {
         // the case capacity from its cases
         mvc.perform(get("/processed-cases/new").param("batch", fired.getId().toString()).with(user("collect-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Abgefeuerte Hülsen der Patronencharge")))
+                .andExpect(content().string(containsString("Abgefeuerte Hülsen der <span>Patronencharge</span>")))
                 .andExpect(content().string(containsString("01.11.2026, 20 Stück, 42.5 gr Vihtavuori N555")))
-                .andExpect(content().string(containsString("name=\"sourceBatch\" value=\"" + fired.getId() + "\"")))
+                .andExpect(content().string(containsString("name=\"sourceBatches\" value=\"" + fired.getId() + "\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">COLLECT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG collect (6.5 Creedmoor)<")))
                 .andExpect(content().string(containsString("name=\"quantity\" value=\"20\"")))
@@ -811,13 +829,13 @@ class ProcessedCasePagesTest {
 
         // two cases were lost, and the capacity was measured again
         mvc.perform(form("/processed-cases", "collect-user", lot, "caseLength", "",
-                        "sourceBatch", fired.getId().toString(), "quantity", "18", "waterCapacities", "52.8",
+                        "sourceBatches", fired.getId().toString(), "quantity", "18", "waterCapacities", "52.8",
                         "timesFired", "2", "firedFrom", rifle.toString()))
                 .andExpect(status().is3xxRedirection());
 
         ProcessedCase collected = repository.findByOwner(owner).stream()
                 .filter(batch -> !batch.getId().equals(before)).findFirst().orElseThrow();
-        assertThat(collected.getSourceBatch()).isEqualTo(fired.getId());
+        assertThat(caseSources.of(collected)).extracting(CartridgeBatch::getId).containsExactly(fired.getId());
         assertThat(collected.getQuantity()).isEqualTo(18);
         assertThat(collected.getTimesFired()).isEqualTo(2);
         assertThat(collected.getCompletedOn()).isNull();
@@ -826,22 +844,102 @@ class ProcessedCasePagesTest {
         assertThat(statistics.caseCapacity(owner, before)).isEqualByComparingTo("0.003401942775");
         assertThat(service.capacities(owner, before)).hasSize(3);
 
-        // where the cases came from can't be changed afterwards
-        mvc.perform(form("/processed-cases/" + collected.getId(), "collect-user", lot, "sourceBatch", "",
+        // saving the batch leaves the links alone: they are set and taken back on their own
+        mvc.perform(form("/processed-cases/" + collected.getId(), "collect-user", lot,
                         "timesFired", "2", "firedFrom", rifle.toString()))
                 .andExpect(status().is3xxRedirection());
-        assertThat(repository.findByIdAndOwner(collected.getId(), owner).orElseThrow().getSourceBatch())
-                .isEqualTo(fired.getId());
+        assertThat(caseSources.of(collected)).extracting(CartridgeBatch::getId).containsExactly(fired.getId());
         mvc.perform(get("/processed-cases/" + collected.getId() + "/edit").with(user("collect-user")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Abgefeuerte Hülsen der Patronencharge")));
+                .andExpect(content().string(containsString("Gesammelt aus Patronenchargen")))
+                .andExpect(content().string(containsString("/cartridge-batches/" + fired.getId() + "/edit")));
+
+        // more cartridges shot from the same rifle went into the same cases: linked later, from both pages
+        CartridgeBatch other = another(fired);
+        mvc.perform(post("/processed-cases/" + collected.getId() + "/sources").param("batch", other.getId().toString())
+                        .with(user("collect-user")).with(csrf()))
+                .andExpect(redirectedUrl("/processed-cases/" + collected.getId() + "/edit#sources"));
+        assertThat(caseSources.of(collected)).extracting(CartridgeBatch::getId)
+                .containsExactlyInAnyOrder(fired.getId(), other.getId());
+        mvc.perform(get("/cartridge-batches/" + other.getId() + "/edit").with(user("collect-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Gesammelte Hülsen")))
+                .andExpect(content().string(containsString("/processed-cases/" + collected.getId() + "/edit")));
+        mvc.perform(post("/cartridge-batches/" + other.getId() + "/collected/" + collected.getId() + "/delete")
+                        .with(user("collect-user")).with(csrf()))
+                .andExpect(redirectedUrl("/cartridge-batches/" + other.getId() + "/edit#collected"));
+        assertThat(caseSources.of(collected)).extracting(CartridgeBatch::getId).containsExactly(fired.getId());
+        mvc.perform(post("/cartridge-batches/" + other.getId() + "/collected").param("cases", collected.getId().toString())
+                        .with(user("collect-user")).with(csrf()))
+                .andExpect(redirectedUrl("/cartridge-batches/" + other.getId() + "/edit#collected"));
+        assertThat(caseSources.collectedFrom(other)).extracting(ProcessedCase::getId).containsExactly(collected.getId());
+        // not the cases the cartridges were loaded into
+        mvc.perform(post("/cartridge-batches/" + other.getId() + "/collected")
+                        .param("cases", other.getProcessedCase().toString()).with(user("collect-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("In diese Hülsen sind die Patronen geladen")));
+
+        // cases of another rifle and of another lot in the batch: a warning, nothing is refused
+        UUID second = rifle(owner, "TRG second");
+        UUID otherLot = casingLot(owner, "COLLECT-2");
+        ProcessedCase otherCases = repository.findById(bench.caseBatch(owner, otherLot, true, null, null)).orElseThrow();
+        CartridgeBatch mixed = another(fired);
+        mixed.setRifle(second);
+        mixed.setProcessedCase(otherCases.getId());
+        mixed = cartridgeBatchRepository.save(mixed);
+        mvc.perform(get("/processed-cases/" + collected.getId() + "/edit").with(user("collect-user")))
+                .andExpect(content().string(not(containsString("aus mehreren Waffen"))));
+        mvc.perform(post("/processed-cases/" + collected.getId() + "/sources").param("batch", mixed.getId().toString())
+                        .with(user("collect-user")).with(csrf()))
+                .andExpect(redirectedUrl("/processed-cases/" + collected.getId() + "/edit#sources"))
+                .andExpect(flash().attribute("warning", containsString("Sie müssen vollkalibriert werden")));
+        mvc.perform(get("/processed-cases/" + collected.getId() + "/edit").with(user("collect-user")))
+                .andExpect(content().string(containsString("Die Hülsen stammen aus mehreren Waffen (TRG collect (6.5 Creedmoor), TRG second (6.5 Creedmoor))")))
+                .andExpect(content().string(containsString("Die Hülsen stammen aus unterschiedlichen Losen (COLLECT-1, COLLECT-2)")));
+        mvc.perform(get("/processed-cases/" + collected.getId() + "/slip").with(user("collect-user")))
+                .andExpect(content().string(containsString("Sie müssen vollkalibriert werden")));
+        // another make of cases
+        UUID hornadyLot = bench.casingLot(owner, bench.casing("Hornady"), "COLLECT-H");
+        ProcessedCase hornadyCases = repository.findById(bench.caseBatch(owner, hornadyLot, true, null, null)).orElseThrow();
+        CartridgeBatch otherMake = another(fired);
+        otherMake.setProcessedCase(hornadyCases.getId());
+        otherMake = cartridgeBatchRepository.save(otherMake);
+        caseSources.link(owner, collected.getId(), otherMake.getId());
+        mvc.perform(get("/processed-cases/" + collected.getId() + "/edit").with(user("collect-user")))
+                .andExpect(content().string(containsString("Die Hülsen sind von unterschiedlichen Herstellern oder Modellen")));
+        caseSources.unlink(owner, collected.getId(), otherMake.getId());
+        caseSources.unlink(owner, collected.getId(), mixed.getId());
+
+        // from the load: its cartridge batches whose cases are not collected yet
+        CartridgeBatch open = another(fired);
+        mvc.perform(get("/loads/" + open.getLoad() + "/edit").with(user("collect-user")))
+                .andExpect(content().string(containsString("href=\"/processed-cases/new?load=" + open.getLoad() + "\"")));
+        mvc.perform(get("/processed-cases/new").param("load", open.getLoad().toString()).with(user("collect-user")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"sourceBatches\" value=\"" + open.getId() + "\"")))
+                .andExpect(content().string(containsString("name=\"timesFired\" value=\"2\"")));
+
+        // cases and rifle are of one caliber, and so are cases and the cartridges they come from
+        Rifle winchester = new Rifle();
+        winchester.setOwner(owner);
+        winchester.setName("Other caliber");
+        winchester.setManufacturer(lapua);
+        winchester.setCaliber(caliberRepository.findByName(".308 Winchester").orElseThrow().getId());
+        UUID wrongRifle = rifleRepository.save(winchester).getId();
+        mvc.perform(form("/processed-cases", "collect-user", lot, "timesFired", "1", "firedFrom", wrongRifle.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Die Waffe hat nicht das Kaliber der Hülsen.")));
+        UUID winchesterLot = bench.casingLot(owner, bench.casing("Lapua", ".308 Winchester"), "COLLECT-308");
+        mvc.perform(form("/processed-cases", "collect-user", winchesterLot, "timesFired", "1",
+                        "firedFrom", wrongRifle.toString(), "sourceBatches", fired.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("hat ein anderes Kaliber als die Hülsencharge")));
 
         // the cartridge batch of another user is ignored and rejected
         UUID strangerLot = casingLot(register("collect-stranger"), "STRANGER-1");
         mvc.perform(get("/processed-cases/new").param("batch", fired.getId().toString()).with(user("collect-stranger")))
                 .andExpect(status().isOk())
-                .andExpect(content().string(not(containsString("Abgefeuerte Hülsen der Patronencharge"))));
-        mvc.perform(form("/processed-cases", "collect-stranger", strangerLot, "sourceBatch", fired.getId().toString()))
+                .andExpect(content().string(not(containsString("Abgefeuerte Hülsen der <span>Patronencharge</span>"))));
+        mvc.perform(form("/processed-cases", "collect-stranger", strangerLot, "sourceBatches", fired.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("gibt es nicht")));
     }

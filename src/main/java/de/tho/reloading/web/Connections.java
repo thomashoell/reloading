@@ -86,12 +86,15 @@ public class Connections {
     private final MasterDataLookup lookup;
     private final UserDataLookup userData;
 
+    private final CaseSources caseSources;
+
     public Connections(CartridgeBatchRepository batches, ProcessedCaseRepository cases, LoadRepository loads,
                        LadderRepository ladders, VelocitySeriesRepository series, CasingLotRepository casingLots,
                        BulletLotRepository bulletLots, PowderLotRepository powderLots,
                        PrimerLotRepository primerLots, CasingProducts casingProducts, BulletRepository bullets,
                        PowderRepository powders, PrimerRepository primers, MasterDataLookup lookup,
-                       UserDataLookup userData) {
+                       UserDataLookup userData, CaseSources caseSources) {
+        this.caseSources = caseSources;
         this.batches = batches;
         this.cases = cases;
         this.loads = loads;
@@ -132,10 +135,7 @@ public class Connections {
         List<ListView.Row> madeOf = new ArrayList<>();
         casingLots.findByIdAndOwner(batch.getCasingLot(), owner.getId())
                 .ifPresent(lot -> madeOf.add(casingLot(lot)));
-        if (batch.getSourceBatch() != null) {
-            batches.findByIdAndOwner(batch.getSourceBatch(), owner.getId())
-                    .ifPresent(source -> madeOf.add(cartridgeBatch(source, "Gesammelt aus", owner)));
-        }
+        caseSources.of(batch).forEach(source -> madeOf.add(cartridgeBatch(source, "Gesammelt aus", owner)));
         return new Links(madeOf, usedIn(Set.of(batch.getId()),
                 batches.findByOwnerAndProcessedCase(owner.getId(), batch.getId()), owner));
     }

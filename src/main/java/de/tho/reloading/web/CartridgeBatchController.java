@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
@@ -87,6 +88,8 @@ public class CartridgeBatchController {
 
     private final TrashService trash;
 
+    private final CaseSources caseSources;
+
     public CartridgeBatchController(CartridgeBatchRepository repository, LoadRepository loadRepository,
                                     ProcessedCaseRepository processedCaseRepository,
                                     RecipeChecks checks, BulletLotRepository bulletLotRepository,
@@ -94,7 +97,8 @@ public class CartridgeBatchController {
                                     RifleRepository rifleRepository,
                                     VelocitySeriesRepository velocitySeriesRepository, UserDataLookup userData,
                                     CurrentUser currentUser, Access access,
-                                    Comments comments, Connections connections, TrashService trash) {
+                                    Comments comments, Connections connections, TrashService trash, CaseSources caseSources) {
+        this.caseSources = caseSources;
         this.trash = trash;
         this.connections = connections;
         this.repository = repository;
@@ -339,6 +343,46 @@ public class CartridgeBatchController {
                 || processedCaseRepository.countByOwnerAndSourceBatch(batch.getOwner(), batch.getId()) > 0;
     }
 
+    /** The fired cases of the batch are part of this case batch as well; possible at any time. */
+    @PostMapping("/{id}/collected")
+    public String addCollected(@PathVariable UUID id, @RequestParam(required = false) UUID cases,
+                               RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        CartridgeBatch batch = find(id, user);
+        ProcessedCase collected = cases == null ? null
+                : processedCaseRepository.findByIdAndOwner(cases, user.getId()).orElse(null);
+        if (collected == null) {
+            redirect.addFlashAttribute("error", "Bitte eine Hülsencharge aus der Liste wählen.");
+        } else if (collected.getId().equals(batch.getProcessedCase())) {
+            redirect.addFlashAttribute("error", "In diese Hülsen sind die Patronen geladen. Gesammelt werden sie in "
+                    + "eine andere Hülsencharge.");
+        } else {
+            String refusal = caseSources.refusal(user.getId(), caseSources.caliberOf(collected), id);
+            if (refusal != null) {
+                redirect.addFlashAttribute("error", refusal);
+            } else {
+                caseSources.link(user.getId(), collected.getId(), id);
+                redirect.addFlashAttribute("success", "Die Hülsencharge ist verknüpft.");
+                List<String> warnings = caseSources.warnings(collected, user);
+                if (!warnings.isEmpty()) {
+                    redirect.addFlashAttribute("warning", "Hülsencharge "
+                            + ShortCode.Kind.CASES.format(collected.getCode()) + ": " + String.join(" ", warnings));
+                }
+            }
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#collected";
+    }
+
+    @PostMapping("/{id}/collected/{cases}/delete")
+    public String removeCollected(@PathVariable UUID id, @PathVariable UUID cases, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        find(id, user);
+        if (caseSources.unlink(user.getId(), cases, id)) {
+            redirect.addFlashAttribute("success", "Die Verknüpfung mit der Hülsencharge ist gelöst.");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#collected";
+    }
+
     private String form(CartridgeBatchForm form, UUID id, Load recipe, AppUser user, Model model) {
         checks.describeLots(recipe, form.getProcessedCase(), lotsOf(form), user, model);
         // a load made of lots fixes them; empty for a load from before, whose batches choose them
@@ -357,6 +401,16 @@ public class CartridgeBatchController {
         }
         // what it is made of and what was made of it, as links
         model.addAttribute("links", id == null ? null : connections.ofCartridgeBatch(find(id, user), user));
+        // the case batches its fired cases went to, and what else they could be linked with
+        if (id != null) {
+            CartridgeBatch stored = find(id, user);
+            Map<UUID, String> collected = new java.util.LinkedHashMap<>();
+            caseSources.collectedFrom(stored).forEach(cases -> collected.put(cases.getId(), caseSources.name(cases)));
+            model.addAttribute("collected", collected);
+            model.addAttribute("collectedChoices", caseSources.choicesFor(stored, user));
+            model.addAttribute("collectedAction", PATH + "/" + id + "/collected");
+            model.addAttribute("collectLink", "/processed-cases/new?batch=" + id);
+        }
         return "cartridge-batches/form";
     }
 

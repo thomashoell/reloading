@@ -313,6 +313,10 @@ public class LoadController {
             comments.describe(model, CommentThread.Target.LOAD, id, user);
         }
         model.addAttribute("links", stored == null ? null : connections.ofLoad(stored, user));
+        // the fired cases of its cartridges become a new case batch, see ProcessedCaseController.create
+        model.addAttribute("collectLink", stored == null
+                || batchRepository.findByOwnerAndLoad(user.getId(), stored.getId()).isEmpty()
+                ? null : "/processed-cases/new?load=" + stored.getId());
         return "loads/form";
     }
 

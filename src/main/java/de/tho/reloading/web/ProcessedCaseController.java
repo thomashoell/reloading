@@ -1,5 +1,6 @@
 package de.tho.reloading.web;
 
+import de.tho.reloading.entity.Rifle;
 import de.tho.reloading.service.TrashService;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.utility.DateFormats;
@@ -114,6 +115,8 @@ public class ProcessedCaseController {
 
     private final TrashService trash;
 
+    private final CaseSources caseSources;
+
     public ProcessedCaseController(ProcessedCaseRepository repository, ProcessedCaseService service,
                                    StatisticsRepository statistics,
                                    CasingLotRepository casingLotRepository,
@@ -121,7 +124,8 @@ public class ProcessedCaseController {
                                    RifleRepository rifleRepository, CartridgeBatchRepository batchRepository, LoadRepository recipes,
                                    MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
                                    DieRepository dieRepository, DiePartRepository diePartRepository, Connections connections,
-                                   CasingProducts casingProducts, TrashService trash) {
+                                   CasingProducts casingProducts, TrashService trash, CaseSources caseSources) {
+        this.caseSources = caseSources;
         this.trash = trash;
         this.casingProducts = casingProducts;
         this.connections = connections;
@@ -220,33 +224,93 @@ public class ProcessedCaseController {
     }
 
     /**
-     * @param batch optional: the cartridge batch whose fired cases are collected. The new case batch starts with
-     *              its casing lot, its number of cartridges, its rifle, one more firing and the case capacity of
-     *              the case batch before.
+     * @param batch optional: the cartridge batches whose fired cases are collected. The new case batch starts with
+     *              the casing lot of the first, the number of cartridges of all of them, their rifle, one more
+     *              firing and the case capacity of the case batch before.
+     * @param load  optional: the same for the cartridge batches of this load, those whose cases are not collected
+     *              yet
      */
     @GetMapping("/new")
-    public String create(@RequestParam(required = false) UUID batch, Model model) {
+    public String create(@RequestParam(required = false) List<UUID> batch, @RequestParam(required = false) UUID load,
+                         Model model) {
         AppUser user = currentUser.get();
+        UUID owner = user.getId();
         ProcessedCaseForm form = new ProcessedCaseForm();
         form.setCompletedOn(LocalDate.now());
+        // an id of another user is ignored
+        List<CartridgeBatch> fired = new ArrayList<>();
         if (batch != null) {
-            // an id of another user is ignored
-            batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(fired ->
-                    repository.findByIdAndOwner(fired.getProcessedCase(), user.getId()).ifPresent(before -> {
-                        form.setSourceBatch(fired.getId());
-                        form.setCasingLot(before.getCasingLot());
-                        form.setQuantity(fired.getQuantity());
-                        form.setTimesFired(before.getTimesFired() + 1);
-                        form.setFiredFrom(fired.getRifle());
-                        // same cases, so the capacity of the batch before is a good start: its median becomes
-                        // the first measurement of the new batch, and it can be changed
-                        BigDecimal capacity = statistics.caseCapacity(user.getId(), before.getId());
-                        if (capacity != null) {
-                            form.setWaterCapacities(grains(List.of(capacity)));
-                        }
-                    }));
+            batch.stream().distinct().forEach(id -> batchRepository.findByIdAndOwner(id, owner).ifPresent(fired::add));
+        }
+        if (load != null) {
+            List<CartridgeBatch> ofLoad = batchRepository.findByOwnerAndLoad(owner, load);
+            List<CartridgeBatch> open = ofLoad.stream()
+                    .filter(candidate -> repository.countByOwnerAndSourceBatch(owner, candidate.getId()) == 0).toList();
+            (open.isEmpty() ? ofLoad : open).stream()
+                    .filter(candidate -> fired.stream().noneMatch(chosen -> chosen.getId().equals(candidate.getId())))
+                    .forEach(fired::add);
+        }
+        if (!fired.isEmpty()) {
+            CartridgeBatch first = fired.getFirst();
+            repository.findByIdAndOwner(first.getProcessedCase(), owner).ifPresent(before -> {
+                form.setSourceBatches(fired.stream().map(CartridgeBatch::getId).toList());
+                form.setCasingLot(before.getCasingLot());
+                form.setQuantity(fired.stream().mapToInt(CartridgeBatch::getQuantity).sum());
+                // the cases fired most often count
+                form.setTimesFired(fired.stream()
+                        .map(cartridges -> repository.findByIdAndOwner(cartridges.getProcessedCase(), owner)
+                                .map(ProcessedCase::getTimesFired).orElse(0))
+                        .max(Comparator.naturalOrder()).orElse(0) + 1);
+                // the rifle only if all were loaded for the same one
+                form.setFiredFrom(fired.stream().map(CartridgeBatch::getRifle).distinct().count() == 1
+                        ? first.getRifle() : null);
+                // same cases, so the capacity of the batch before is a good start: its median becomes
+                // the first measurement of the new batch, and it can be changed
+                BigDecimal capacity = statistics.caseCapacity(owner, before.getId());
+                if (capacity != null) {
+                    form.setWaterCapacities(grains(List.of(capacity)));
+                }
+            });
         }
         return form(form, null, Map.of(), user, model);
+    }
+
+    /** Warnings as a flash message, see fragments/layout :: messages. */
+    private static void warn(List<String> warnings, RedirectAttributes redirect) {
+        if (!warnings.isEmpty()) {
+            redirect.addFlashAttribute("warning", String.join(" ", warnings));
+        }
+    }
+
+    /** The fired cases of a cartridge batch are part of the case batch as well; possible at any time. */
+    @PostMapping("/{id}/sources")
+    public String addSource(@PathVariable UUID id, @RequestParam(required = false) UUID batch,
+                            RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        ProcessedCase collected = find(id, user);
+        String refusal = batch == null ? "Bitte eine Patronencharge wählen."
+                : caseSources.refusal(user.getId(), caseSources.caliberOf(collected), batch);
+        if (refusal != null) {
+            redirect.addFlashAttribute("error", refusal);
+        } else if (batchRepository.findByIdAndOwner(batch, user.getId()).orElseThrow().getProcessedCase().equals(id)) {
+            redirect.addFlashAttribute("error", "Diese Patronen sind in die Hülsen dieser Charge geladen. Gesammelt "
+                    + "werden sie in eine neue Hülsencharge.");
+        } else {
+            caseSources.link(user.getId(), id, batch);
+            redirect.addFlashAttribute("success", "Die Patronencharge ist verknüpft.");
+            warn(caseSources.warnings(collected, user), redirect);
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#sources";
+    }
+
+    @PostMapping("/{id}/sources/{batch}/delete")
+    public String removeSource(@PathVariable UUID id, @PathVariable UUID batch, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        find(id, user);
+        if (caseSources.unlink(user.getId(), id, batch)) {
+            redirect.addFlashAttribute("success", "Die Verknüpfung mit der Patronencharge ist gelöst.");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#sources";
     }
 
     @GetMapping("/{id}/edit")
@@ -256,7 +320,6 @@ public class ProcessedCaseController {
         ProcessedCaseForm form = new ProcessedCaseForm();
         form.setCasingLot(batch.getCasingLot());
         form.setQuantity(batch.getQuantity());
-        form.setSourceBatch(batch.getSourceBatch());
         form.setTimesFired(batch.getTimesFired());
         form.setFiredFrom(batch.getFiredFrom());
         form.setCaseLength(LengthUnit.MILLIMETER.fromSi(batch.getCaseLength()));
@@ -394,10 +457,6 @@ public class ProcessedCaseController {
             batch.setQuantity(form.getQuantity());
             batch.setProcessedOn(processedOn);
             batch.setCompletedOn(completedOn);
-            if (id == null) {
-                // where the cases came from is fixed once the batch exists
-                batch.setSourceBatch(form.getSourceBatch());
-            }
             batch.setTimesFired(form.getTimesFired());
             batch.setFiredFrom(form.getFiredFrom());
             batch.setCaseLength(LengthUnit.MILLIMETER.toSi(form.getCaseLength()));
@@ -407,10 +466,17 @@ public class ProcessedCaseController {
             batch.setExpanderDie(form.getExpanderDie());
             batch.setMandrel(form.getMandrel());
             try {
-                service.save(batch, steps, capacities);
+                ProcessedCase saved = service.save(batch, steps, capacities);
+                if (id == null) {
+                    // later they are linked and unlinked one by one, see addSource
+                    form.getSourceBatches().stream().distinct()
+                            .forEach(source -> caseSources.link(user.getId(), saved.getId(), source));
+                }
                 redirect.addFlashAttribute("success", completedOn == null
                         ? "Die Hülsencharge wurde gespeichert. Sie ist in Bearbeitung."
                         : "Die Hülsencharge wurde gespeichert. Sie ist fertig.");
+                // saved all the same: the user decides, the page tells
+                warn(caseSources.warnings(saved, user), redirect);
                 return "redirect:" + PATH;
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
@@ -440,14 +506,23 @@ public class ProcessedCaseController {
             result.rejectValue("timesFired", "factoryAmmunition",
                     "Hülsen aus Werksmunition sind mindestens 1 mal verschossen.");
         }
-        if (form.getFiredFrom() != null && rifleRepository.findByIdAndOwner(form.getFiredFrom(), owner).isEmpty()) {
-            result.rejectValue("firedFrom", "unknown", "Bitte eine Waffe aus der Liste wählen.");
-        }
-        if (id == null && form.getSourceBatch() != null
-                && batchRepository.findByIdAndOwner(form.getSourceBatch(), owner).isEmpty()) {
-            result.reject("unknownBatch", "Die Patronencharge, aus der die Hülsen stammen sollen, gibt es nicht.");
-        }
         UUID caliber = lot == null ? null : caliberOf(lot);
+        Rifle rifle = form.getFiredFrom() == null ? null
+                : rifleRepository.findByIdAndOwner(form.getFiredFrom(), owner).orElse(null);
+        if (form.getFiredFrom() != null && rifle == null) {
+            result.rejectValue("firedFrom", "unknown", "Bitte eine Waffe aus der Liste wählen.");
+        } else if (rifle != null && caliber != null && !caliber.equals(rifle.getCaliber())) {
+            // cases can only have been fired from a rifle of their caliber
+            result.rejectValue("firedFrom", "wrongCaliber", "Die Waffe hat nicht das Kaliber der Hülsen.");
+        }
+        if (id == null) {
+            for (UUID source : form.getSourceBatches()) {
+                String refusal = caseSources.refusal(owner, caliber, source);
+                if (refusal != null) {
+                    result.reject("source", refusal);
+                }
+            }
+        }
         Die sizing = die(form.getSizingDie(), DieKind.SIZING, "sizingDie", caliber, owner, result);
         Die expander = die(form.getExpanderDie(), DieKind.EXPANDER, "expanderDie", caliber, owner, result);
         // batches from before dies were data of their own keep what they had until a die is chosen
@@ -772,7 +847,18 @@ public class ProcessedCaseController {
         model.addAttribute("bushingDies", userData.bushingDies(user));
         model.addAttribute("legacyCalibration", stored != null && stored.getSizingDie() == null
                 && stored.getCalibrationMethod() != null ? stored.getCalibrationMethod().getLabel() : null);
-        model.addAttribute("sourceBatch", sourceBatch(form.getSourceBatch(), user));
+        // a new batch: what the form holds; later the links, with what else could be linked
+        List<CartridgeBatch> sources = stored != null ? caseSources.of(stored)
+                : form.getSourceBatches().stream()
+                .flatMap(source -> batchRepository.findByIdAndOwner(source, user.getId()).stream()).toList();
+        Map<UUID, String> sourceNames = new LinkedHashMap<>();
+        sources.forEach(source -> sourceNames.put(source.getId(), caseSources.name(source, user)));
+        model.addAttribute("sources", sourceNames);
+        model.addAttribute("sourceChoices", stored == null ? Map.of() : caseSources.choicesFor(stored, user));
+        model.addAttribute("sourcesAction", id == null ? null : PATH + "/" + id + "/sources");
+        // several rifles, or several makes or lots of cases; see CaseSources.warnings
+        model.addAttribute("sourceWarnings", stored != null ? caseSources.warnings(stored, user)
+                : caseSources.warnings(form.getCasingLot(), form.getFiredFrom(), null, sources, user));
         model.addAttribute("capacityMedian", capacityMedian(form.getWaterCapacities()));
         if (id != null) {
             model.addAttribute("seriesSection", capacitySection(id, user,
@@ -803,16 +889,6 @@ public class ProcessedCaseController {
         // the database calculates it, as it does for the stored measurements
         return Measures.fixed(statistics.median(grains)) + " gr H₂O (Median aus "
                 + grains.size() + (grains.size() == 1 ? " Messung)" : " Messungen)");
-    }
-
-    /** What the cartridge batch the cases come from is called, e.g. "01.11.2026, 20 Stück, 42.5 gr ..."; null if there is none. */
-    private String sourceBatch(UUID id, AppUser user) {
-        if (id == null) {
-            return null;
-        }
-        return batchRepository.findByIdAndOwner(id, user.getId())
-                .map(batch -> userData.batches(user, List.of(batch)).get(batch.getId()))
-                .orElse(null);
     }
 
     /** What was done last, e.g. "Glühen am 12.11.2026"; of steps done on the same day the later one in working order. */

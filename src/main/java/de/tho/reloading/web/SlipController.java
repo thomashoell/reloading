@@ -86,6 +86,8 @@ public class SlipController {
     private final CurrentUser currentUser;
     private final Access access;
 
+    private final CaseSources caseSources;
+
     public SlipController(ProcessedCaseRepository processedCaseRepository, ProcessedCaseService processedCaseService,
                           StatisticsRepository statistics, CartridgeBatchRepository cartridgeBatchRepository,
                           LoadRepository loadRepository,
@@ -94,7 +96,8 @@ public class SlipController {
                           CasingProducts casingProducts, CommentThread commentThread, BulletRepository bulletRepository,
                           PowderRepository powderRepository, PrimerRepository primerRepository,
                           MasterDataLookup lookup, UserDataLookup userData, CurrentUser currentUser, Access access,
-                          SeatingStemRepository seatingStemRepository) {
+                          SeatingStemRepository seatingStemRepository, CaseSources caseSources) {
+        this.caseSources = caseSources;
         this.seatingStemRepository = seatingStemRepository;
         this.commentThread = commentThread;
         this.processedCaseRepository = processedCaseRepository;
@@ -159,13 +162,20 @@ public class SlipController {
                 Line.of("Fertig am", cases.getCompletedOn() == null ? null : DATE.format(cases.getCompletedOn())),
                 Line.of("Notiz", null));
 
-        model.addAttribute("slip", new Slip("Hülsencharge", ShortCode.Kind.CASES.format(cases.getCode()),
-                "/processed-cases/" + id + "/edit", List.of(
+        // several rifles, or several makes or lots of cases: on the bench is where it matters
+        List<Section> sections = new ArrayList<>();
+        List<String> warnings = caseSources.warnings(cases, user);
+        if (!warnings.isEmpty()) {
+            sections.add(new Section("Achtung", warnings.stream().map(warning -> Line.of("Hinweis", warning)).toList()));
+        }
+        sections.addAll(List.of(
                 new Section("Hülsen", batch),
                 new Section("Vorbereitung", steps),
                 new Section("Kalibrierung", 3, methods),
                 new Section("Matrize und Dorn", tools),
-                new Section("Maße und Abschluss", 2, measures))));
+                new Section("Maße und Abschluss", 2, measures)));
+        model.addAttribute("slip", new Slip("Hülsencharge", ShortCode.Kind.CASES.format(cases.getCode()),
+                "/processed-cases/" + id + "/edit", sections));
         return "slips/slip";
     }
 
