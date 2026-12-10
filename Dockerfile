@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     && java -Djarmode=tools -jar target/reloading.jar extract --layers --destination /out
 
 # Runtime image: JRE only, no shell, runs as UID 65532
-FROM gcr.io/distroless/java25-debian13:nonroot@sha256:4618e7a1a1f5177222985347e1ffd503076f6be5837b89c8fd02800bd8551bde
+FROM gcr.io/distroless/java25-debian13:nonroot@sha256:1824306a43ade0e23658a606e8b6bd4422778a5e5d437cfc7c4035dce32396ca
 
 LABEL org.opencontainers.image.source="https://github.com/thomashoell/reloading" \
       org.opencontainers.image.description="Digital reloading logbook: components, loads, case and cartridge batches, velocity series"
