@@ -145,7 +145,8 @@
         <p class="form-text mb-0 mt-2">Stellt
             <span th:if="${tricklers.size() == 1}" th:text="|„${tricklers[0].name}“|">Trickler</span><span th:if="${tricklers.size() > 1}">den gewählten Trickler</span>
             auf <strong th:text="|${tricklerCharge} gr|">42.500 gr</strong> ein<span th:if="${tricklers.size() == 1 and tricklers[0].profile != null}" th:text="|, mit dem Profil ${tricklers[0].profile}|">, Profil</span>.
-            Das Ladebuch prüft, ob der Wert angekommen ist. Gestartet wird am Gerät.</p>
+            Steht die Waage auf Gramm, sendet das Ladebuch den Wert in Gramm.
+            Es prüft, ob der Wert angekommen ist. Gestartet wird am Gerät.</p>
     </section>
     <p class="mt-3" th:if="${collectLink != null and canEdit and !readOnly}">
         <a class="btn btn-outline-primary btn-sm" th:href="@{${collectLink}}">Abgeschossene Hülsen sammeln</a>

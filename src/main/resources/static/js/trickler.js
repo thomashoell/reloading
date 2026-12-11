@@ -25,9 +25,13 @@
         }
         message.hidden = true;
         values.hidden = false;
-        set('[data-trickler-weight]', state.weight);
+        set('[data-trickler-weight]', state.weight ?? '–');
         set('[data-trickler-target]', state.target);
         set('[data-trickler-unit]', state.unit);
+        var unknown = card.querySelector('[data-trickler-unit-unknown]');
+        if (unknown) {
+            unknown.hidden = state.unitKnown !== false;
+        }
         set('[data-trickler-profile]', state.profile);
         var running = card.querySelector('[data-trickler-running]');
         running.textContent = state.running ? 'läuft' : 'steht';

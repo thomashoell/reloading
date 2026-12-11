@@ -42,7 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Tricklers: a user adds their own by an address the operator allows, and sends it the charge of a load. The
- * device is a small HTTP server here that answers like a Robo-Trickler with firmware 2.14.
+ * device is a small HTTP server here that answers like a Robo-Trickler: changes only by POST with a form (all
+ * firmware 2.15 takes; 2.14 takes it too), and "Value set." also for what it did not take (2.14).
  * The tests share one database and are not rolled back, so every test uses its own users.
  */
 @SpringBootTest(properties = "reloading.trickler.allowed-hosts=localhost")
@@ -74,6 +75,8 @@ class TricklerPagesTest {
     private volatile boolean running;
     // like the real one, which answers "Value set." whatever happens: here it then keeps what it had
     private volatile boolean deaf;
+    // what a firmware that names the unit of its scale says: "gn", "g" or ""; null for one that does not
+    private volatile String unit;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -81,10 +84,15 @@ class TricklerPagesTest {
         device = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         device.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            String query = exchange.getRequestURI().getQuery();
-            calls.add(path + (query == null ? "" : "?" + query));
-            String body = switch (path) {
-                case "/getTricklerState" -> "{\"weight\":0.000,\"running\":" + running + "}";
+            // what is to be changed comes as a form; told apart from what is read by the method
+            boolean post = "POST".equals(exchange.getRequestMethod());
+            String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            String query = post ? form : "";
+            calls.add(path + (query.isEmpty() ? "" : "?" + query));
+            boolean change = path.startsWith("/set") || path.startsWith("/system/");
+            String body = change != post || exchange.getRequestURI().getQuery() != null ? null : switch (path) {
+                case "/getTricklerState" -> "{\"weight\":0.000,\"running\":" + running
+                        + (unit == null ? "" : ",\"unit\":\"" + unit + "\"") + "}";
                 case "/getTarget" -> target;
                 case "/getProfile" -> profiles.get(profile);
                 case "/getProfileList" -> "[\"avg\",\"calibrate\"]";
@@ -219,6 +227,27 @@ class TricklerPagesTest {
         assertThat(calls).containsSubsequence("/getTricklerState", "/setProfile?profileNumber=0", "/getProfile",
                 "/setTarget?targetWeight=42.500", "/getTarget");
         assertThat(calls).noneMatch(call -> call.contains("start"));
+
+        // a firmware that names the unit of its scale gets the charge in that unit
+        unit = "g";
+        mvc.perform(post("/loads/" + load.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("success", containsString("Ziel 2.754 g, Profil avg.")));
+        assertThat(target).isEqualTo("2.754");
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/state").with(user("trickler-load-user")))
+                .andExpect(jsonPath("$.unit", is("g")))
+                .andExpect(jsonPath("$.unitKnown", is(true)));
+        // a unit that is neither, or none: a number would be a wrong charge, so nothing is sent
+        unit = "";
+        calls.clear();
+        mvc.perform(post("/loads/" + load.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("keine Einheit, die das Ladebuch kennt")));
+        assertThat(calls).noneMatch(call -> call.startsWith("/set"));
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/state").with(user("trickler-load-user")))
+                .andExpect(jsonPath("$.unitKnown", is(false)));
+        unit = "gn";
+        mvc.perform(post("/loads/" + load.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("success", containsString("Ziel 42.500 gr, Profil avg.")));
+        assertThat(target).isEqualTo("42.500");
 
         // the device says "Value set." but keeps what it had: not set, and said so
         deaf = true;

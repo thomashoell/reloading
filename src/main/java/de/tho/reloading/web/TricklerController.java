@@ -9,7 +9,6 @@ import de.tho.reloading.repository.TricklerRepository;
 import de.tho.reloading.service.TrashService;
 import de.tho.reloading.service.TricklerClient;
 import de.tho.reloading.user.CurrentUser;
-import de.tho.reloading.utility.WeightUnit;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -26,7 +25,6 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -125,11 +123,13 @@ public class TricklerController {
         try {
             TricklerClient.State now = client.state(trickler);
             state.put("reachable", true);
-            state.put("weight", now.weight().setScale(3, RoundingMode.HALF_UP).toPlainString());
+            state.put("weight", now.weight() == null ? null : now.weight().setScale(3, RoundingMode.HALF_UP).toPlainString());
             state.put("running", now.running());
             state.put("target", client.target(trickler).setScale(3, RoundingMode.HALF_UP).toPlainString());
             state.put("profile", client.profile(trickler));
-            state.put("unit", TricklerClient.UNIT);
+            // empty if the scale is set to something the application can't send a charge in
+            state.put("unit", now.weightUnit() == null ? "" : now.weightUnit().getSymbol());
+            state.put("unitKnown", now.weightUnit() != null);
         } catch (TricklerClient.Unreachable e) {
             state.clear();
             state.put("reachable", false);
@@ -177,11 +177,9 @@ public class TricklerController {
             redirect.addFlashAttribute("error", "Bitte einen Trickler wählen.");
             return back;
         }
-        BigDecimal grains = WeightUnit.GRAIN.fromSi(recipe.getPowderCharge()).setScale(3, RoundingMode.HALF_UP);
         try {
-            client.setUp(device, device.getProfile(), grains);
-            redirect.addFlashAttribute("success", "\"" + device.getName() + "\" ist eingestellt: Ziel "
-                    + grains.toPlainString() + " " + TricklerClient.UNIT
+            TricklerClient.Target target = client.setUp(device, device.getProfile(), recipe.getPowderCharge());
+            redirect.addFlashAttribute("success", "\"" + device.getName() + "\" ist eingestellt: Ziel " + target.text()
                     + (device.getProfile() == null ? "" : ", Profil " + device.getProfile())
                     + ". Gestartet wird am Gerät.");
         } catch (TricklerClient.Refused | TricklerClient.Unreachable e) {
