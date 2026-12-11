@@ -979,6 +979,21 @@ fieldset > legend.form-label {
     margin-bottom: .5rem;
 }
 
+/* what a batch of cases was collected from (processed-cases/form.html): one line each, the button at the end */
+.lb-sources > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .5rem;
+    padding: .25rem 0;
+}
+
+.lb-source-text {
+    margin-left: .375rem;
+    color: var(--lb-muted);
+    font-variant-numeric: tabular-nums;
+}
+
 .lb-grid {
     max-width: 28rem;
     margin-bottom: 0;

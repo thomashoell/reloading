@@ -350,6 +350,16 @@ public class ProcessedCaseController {
         return "redirect:" + PATH + "/" + id + "/edit#sources";
     }
 
+    /** Takes back the links to all steps of a ladder at once, see {@link CaseSources.LadderSources}. */
+    @PostMapping("/{id}/sources/ladder/{ladder}/delete")
+    public String removeLadder(@PathVariable UUID id, @PathVariable UUID ladder, RedirectAttributes redirect) {
+        AppUser user = access.changing(ownerOf(id));
+        if (caseSources.unlinkLadder(find(id, user), ladder) > 0) {
+            redirect.addFlashAttribute("success", "Die Verknüpfung mit der Ladeleiter ist gelöst.");
+        }
+        return "redirect:" + PATH + "/" + id + "/edit#sources";
+    }
+
     @GetMapping("/{id}/edit")
     public String edit(@PathVariable UUID id, Model model) {
         AppUser user = access.viewing(ownerOf(id), model);
@@ -893,6 +903,8 @@ public class ProcessedCaseController {
         model.addAttribute("sources", sourceNames);
         model.addAttribute("sourceChoices", stored == null ? Map.of() : caseSources.choicesFor(stored, user));
         model.addAttribute("sourcesAction", id == null ? null : PATH + "/" + id + "/sources");
+        // on its page: one line per batch, the steps of a ladder together, see CaseSources.Collected
+        model.addAttribute("collected", stored == null ? null : caseSources.collected(stored, user));
         // a new batch of collected cases: they can go into a batch that is in the works already instead
         model.addAttribute("collectInto", stored == null ? caseSources.openChoicesFor(sources, user) : Map.of());
         // several rifles, or several makes or lots of cases; see CaseSources.warnings
