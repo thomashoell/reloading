@@ -146,7 +146,8 @@ class ListPagesTest {
                     .andExpect(content().string(containsString("name=\"sort\" value=\"0\"")));
         }
         String powders = page("/powders?sort=1&dir=desc&q=vihtavuori", "lists-user");
-        assertThat(powders).contains(">N555<").doesNotContain(">Hodgdon<");
+        // the makers stay in the filter; in the table only what was searched for is left
+        assertThat(powders).contains("<td>N555</td>").doesNotContain("<td>Hodgdon</td>");
         // the calibers keep the search of their catalog, and are sorted like the others
         assertThat(page("/calibers?q=creedmoor&sort=2&dir=desc", "lists-user")).contains("6.5 Creedmoor")
                 .contains("href=\"/calibers?sort=2&amp;q=creedmoor\"");
