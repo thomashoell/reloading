@@ -23,6 +23,7 @@
                             th:selected="${option == selectedCategory}">Büchse</option>
                 </select>
             </div>
+            <input type="hidden" th:each="kept : ${page.sorting}" th:name="${kept.key}" th:value="${kept.value}">
             <div th:replace="~{fragments/layout :: pagesize(${page})}"></div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-primary">Filtern</button>
@@ -36,11 +37,11 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Art</th>
-                <th scope="col">Geschoss-Ø</th>
-                <th scope="col">Hülsenlänge</th>
-                <th scope="col">P<sub>max</sub></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(0)}"><a class="lb-sort" th:href="@{${page.sortUrl(0)}}">Name</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(1)}"><a class="lb-sort" th:href="@{${page.sortUrl(1)}}">Art</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(2)}"><a class="lb-sort" th:href="@{${page.sortUrl(2)}}">Geschoss-Ø</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(3)}"><a class="lb-sort" th:href="@{${page.sortUrl(3)}}">Hülsenlänge</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(4)}"><a class="lb-sort" th:href="@{${page.sortUrl(4)}}">P<sub>max</sub></a></th>
                 </tr>
                 </thead>
                 <tbody>

@@ -152,23 +152,13 @@ public class ProcessedCaseController {
                        @RequestParam(required = false) String status,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         UUID owner = currentUser.id();
         boolean all = Access.ALL.equals(scope);
         String filter = OPEN.equals(status) || DONE.equals(status) ? status : null;
-        int pageSize = PageView.sizeOf(size);
-        long total;
-        if (all) {
-            total = OPEN.equals(filter) ? repository.countByCompletedOnIsNull()
-                    : DONE.equals(filter) ? repository.countByCompletedOnIsNotNull()
-                    : repository.count();
-        } else {
-            total = OPEN.equals(filter) ? repository.countByOwnerAndCompletedOnIsNull(owner)
-                    : DONE.equals(filter) ? repository.countByOwnerAndCompletedOnIsNotNull(owner)
-                    : repository.countByOwner(owner);
-        }
-        int number = PageView.numberOf(page, pageSize, total);
-        PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
+        // all of them, for the search and the sort (Listing)
+        PageRequest request = PageRequest.of(0, Integer.MAX_VALUE, NEWEST_FIRST);
         List<ProcessedCase> batches;
         if (all) {
             batches = OPEN.equals(filter) ? repository.findByCompletedOnIsNull(request)
@@ -185,8 +175,8 @@ public class ProcessedCaseController {
         access.describe(model, all, batches, ProcessedCase::getId, ProcessedCase::getOwner);
         Map<String, Object> filters = Access.filters(all);
         filters.put("status", filter);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters)
-                .map(ProcessedCaseController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().map(ProcessedCaseController::listRow).toList(), query,
+                page, size, PATH, filters));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Code"), ListView.Column.of("Begonnen"),
                 ListView.Column.of("Stand"), ListView.Column.of("Hülse"), ListView.Column.end("Anzahl"),
                 ListView.Column.end("Verschossen")));
@@ -273,6 +263,53 @@ public class ProcessedCaseController {
             });
         }
         return form(form, null, Map.of(), user, model);
+    }
+
+    /**
+     * Collects the fired cases of cartridge batches into a case batch that is there already, instead of starting
+     * a new one: the choice the form for a new batch offers, see {@link CaseSources#openChoicesFor}.
+     *
+     * @param cases the case batch to collect into
+     * @param batch the cartridge batches whose cases are collected
+     */
+    @PostMapping("/collect")
+    public String collectInto(@RequestParam(required = false) UUID cases,
+                              @RequestParam(required = false) List<UUID> batch, RedirectAttributes redirect) {
+        AppUser user = currentUser.get();
+        List<UUID> fired = batch == null ? List.of() : batch.stream().distinct().toList();
+        ProcessedCase collected = cases == null ? null : repository.findByIdAndOwner(cases, user.getId()).orElse(null);
+        String back = "redirect:" + PATH + "/new" + (fired.isEmpty() ? "" : "?batch="
+                + fired.stream().map(UUID::toString).collect(Collectors.joining("&batch=")));
+        if (collected == null || fired.isEmpty()) {
+            redirect.addFlashAttribute("error", "Bitte eine Hülsencharge wählen.");
+            return back;
+        }
+        List<CartridgeBatch> sources = fired.stream()
+                .flatMap(source -> batchRepository.findByIdAndOwner(source, user.getId()).stream()).toList();
+        // only into what the form offered: a batch in the works, of the caliber of the cartridges
+        if (sources.size() == fired.size() && !caseSources.openChoicesFor(sources, user).containsKey(collected.getId())) {
+            redirect.addFlashAttribute("error", "In diese Hülsencharge lässt sich nicht sammeln: Sie ist abgeschlossen, "
+                    + "noch nicht verschossen oder hat ein anderes Kaliber.");
+            return back;
+        }
+        // all or none: the same checks as for a single link, see addSource
+        for (UUID source : fired) {
+            String refusal = caseSources.refusal(user.getId(), caseSources.caliberOf(collected), source);
+            if (refusal == null && batchRepository.findByIdAndOwner(source, user.getId()).orElseThrow()
+                    .getProcessedCase().equals(collected.getId())) {
+                refusal = "Diese Patronen sind in die Hülsen dieser Charge geladen. Gesammelt werden sie in eine "
+                        + "andere Hülsencharge.";
+            }
+            if (refusal != null) {
+                redirect.addFlashAttribute("error", refusal);
+                return back;
+            }
+        }
+        fired.forEach(source -> caseSources.link(user.getId(), collected.getId(), source));
+        redirect.addFlashAttribute("success", "Die Hülsen sind in " + ShortCode.Kind.CASES.format(collected.getCode())
+                + " gesammelt. Anzahl und Schusszahl der Charge bitte bei Bedarf anpassen.");
+        warn(caseSources.warnings(collected, user), redirect);
+        return "redirect:" + PATH + "/" + collected.getId() + "/edit#sources";
     }
 
     /** Warnings as a flash message, see fragments/layout :: messages. */
@@ -856,6 +893,8 @@ public class ProcessedCaseController {
         model.addAttribute("sources", sourceNames);
         model.addAttribute("sourceChoices", stored == null ? Map.of() : caseSources.choicesFor(stored, user));
         model.addAttribute("sourcesAction", id == null ? null : PATH + "/" + id + "/sources");
+        // a new batch of collected cases: they can go into a batch that is in the works already instead
+        model.addAttribute("collectInto", stored == null ? caseSources.openChoicesFor(sources, user) : Map.of());
         // several rifles, or several makes or lots of cases; see CaseSources.warnings
         model.addAttribute("sourceWarnings", stored != null ? caseSources.warnings(stored, user)
                 : caseSources.warnings(form.getCasingLot(), form.getFiredFrom(), null, sources, user));
@@ -946,7 +985,7 @@ public class ProcessedCaseController {
         return ListView.Row.of(row.id(), List.of(
                         ListView.Action.open(PATH + "/" + row.id() + "/edit", "Charge " + row.code()),
                         ListView.Action.link("print", PATH + "/" + row.id() + "/slip", "Laufzettel drucken",
-                                "Laufzettel " + row.code() + " drucken")),
+                                "Laufzettel " + row.code() + " drucken").inNewWindow()),
                 ListView.Cell.code(row.code()).keepTogether(),
                 ListView.Cell.of(row.processedOn()).keepTogether(),
                 (row.finished() ? ListView.Cell.badge("fertig " + row.completedOn(), "success")

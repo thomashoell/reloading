@@ -32,4 +32,7 @@ public class VelocitySeriesForm {
 
     @DecimalMin(value = "-273.15", inclusive = false, message = "Die Temperatur muss über −273,15 °C liegen.")
     private BigDecimal temperature;
+
+    /** The page the form was opened from and goes back to, see {@link Origin}; null for its usual way back. */
+    private String from;
 }

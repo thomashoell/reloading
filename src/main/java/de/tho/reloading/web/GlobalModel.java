@@ -72,6 +72,13 @@ public class GlobalModel {
         return request.getRequestURI().substring(request.getContextPath().length());
     }
 
+    /** The current page with what its address asks for, for a form that comes back to it, see {@link Origin}. */
+    @ModelAttribute("currentUrl")
+    public String currentUrl(HttpServletRequest request) {
+        String query = request.getQueryString();
+        return currentPath(request) + (query == null || query.isBlank() ? "" : "?" + query);
+    }
+
     /** Section of the navigation the current page belongs to: home, mydata, masterdata, settings or empty. */
     @ModelAttribute("navSection")
     public String navSection(HttpServletRequest request) {

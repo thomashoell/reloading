@@ -14,8 +14,10 @@
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div th:replace="~{fragments/layout :: scope}"></div>
+    <form th:replace="~{fragments/layout :: search(${page})}"></form>
     <div class="lb-card lb-tablecard">
-        <div th:if="${page.empty}" class="lb-empty">
+        <div th:replace="~{fragments/layout :: nohits(${page})}"></div>
+        <div th:if="${page.empty and !page.searched}" class="lb-empty">
             <p class="mb-3">Du hast noch keine Ladung angelegt.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/loads/new}">Erste Ladung anlegen</a>
         </div>

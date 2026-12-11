@@ -120,22 +120,20 @@ public class CartridgeBatchController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         UUID owner = currentUser.id();
         boolean all = Access.ALL.equals(scope);
-        int pageSize = PageView.sizeOf(size);
-        // the batches of ladders are shown with their ladder
-        long total = all ? repository.countByLadderIsNull() : repository.countByOwnerAndLadderIsNull(owner);
-        int number = PageView.numberOf(page, pageSize, total);
-        PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
+        // all of them, for the search and the sort (Listing); the batches of ladders are shown with their ladder
+        PageRequest request = PageRequest.of(0, Integer.MAX_VALUE, NEWEST_FIRST);
         List<CartridgeBatch> batches = all ? repository.findAllByLadderIsNull(request)
                 : repository.findByOwnerAndLadderIsNull(owner, request);
 
         List<CartridgeBatchRow> rows = access.rows(batches, CartridgeBatch::getOwner, CartridgeBatch::getId,
                 CartridgeBatchRow::id, this::rows);
         access.describe(model, all, batches, CartridgeBatch::getId, CartridgeBatch::getOwner);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, Access.filters(all))
-                .map(CartridgeBatchController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().map(CartridgeBatchController::listRow).toList(), query,
+                page, size, PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Code"), ListView.Column.of("Geladen"),
                 ListView.Column.of("Ladung"), ListView.Column.end("Anzahl")));
         return "cartridge-batches/list";
@@ -467,9 +465,9 @@ public class CartridgeBatchController {
         return ListView.Row.of(row.id(), List.of(
                         ListView.Action.open(PATH + "/" + row.id() + "/edit", "Patronencharge " + row.code()),
                         ListView.Action.link("print", PATH + "/" + row.id() + "/label", "Etikett drucken",
-                                "Etikett " + row.code() + " drucken"),
+                                "Etikett " + row.code() + " drucken").inNewWindow(),
                         ListView.Action.own("measure", "/velocity-series/new?batch=" + row.id(), "V0 erfassen",
-                                "V0 erfassen für Patronencharge " + row.code()),
+                                "V0 erfassen für Patronencharge " + row.code()).comingBack(),
                         ListView.Action.own("collect", "/processed-cases/new?batch=" + row.id(), "Hülsen sammeln",
                                 "Abgefeuerte Hülsen der Patronencharge " + row.code() + " sammeln")),
                 ListView.Cell.code(row.code()).keepTogether(),

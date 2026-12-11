@@ -42,6 +42,7 @@ public class BulletController {
                        @RequestParam(required = false) BigDecimal weight,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         AppUser user = currentUser.get();
@@ -97,7 +98,8 @@ public class BulletController {
         model.addAttribute("selectedWeight", weight == null ? null : plain(weight));
         model.addAttribute("manufacturers", lookup.manufacturers(all.stream().map(Bullet::getManufacturer).toList()));
         model.addAttribute("selectedManufacturer", manufacturer);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", Listing.items(rows, query, page, size, PATH, filters,
+                BulletRow::manufacturer, BulletRow::name, BulletRow::diameter, BulletRow::weight, BulletRow::length));
         return "masterdata/bullet-list";
     }
 

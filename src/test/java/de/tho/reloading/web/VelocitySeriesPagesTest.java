@@ -178,7 +178,7 @@ class VelocitySeriesPagesTest {
         mvc.perform(get("/velocity-series").with(user("empty-series-user")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Noch keine Messreihe.")))
-                .andExpect(content().string(containsString("href=\"/velocity-series/new\"")))
+                .andExpect(content().string(containsString("href=\"/velocity-series/new?from=/velocity-series\"")))
                 .andExpect(content().string(containsString("aria-current=\"page\">V0-Messreihen<")));
         mvc.perform(get("/velocity-series/new").with(user("empty-series-user")))
                 .andExpect(status().isOk())
@@ -526,7 +526,7 @@ class VelocitySeriesPagesTest {
                 .andExpect(content().string(containsString("Einträge 1–20 von 22")))
                 .andExpect(content().string(containsString("Nur Ladung")))
                 .andExpect(content().string(containsString("href=\"/velocity-series?page=2&amp;load=" + load.getId() + "\"")))
-                .andExpect(content().string(containsString("href=\"/velocity-series/new?load=" + load.getId() + "\"")))
+                .andExpect(content().string(containsString("href=\"/velocity-series/new?load=" + load.getId() + "&amp;from=/velocity-series")))
                 .andReturn().getResponse().getContentAsString();
         assertThat(filtered).contains("22.01.2026").doesNotContain("14.02.2026");
 

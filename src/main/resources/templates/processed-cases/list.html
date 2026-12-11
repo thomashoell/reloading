@@ -14,6 +14,7 @@
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div th:replace="~{fragments/layout :: scope}"></div>
+    <form th:replace="~{fragments/layout :: search(${page})}"></form>
     <ul class="nav nav-pills mb-3" aria-label="Chargen filtern">
         <li class="nav-item"><a class="nav-link" th:href="@{/processed-cases}" th:classappend="${status == null} ? 'active'"
                                 th:attr="aria-current=${status == null} ? 'true'">Alle</a></li>
@@ -23,11 +24,12 @@
                                 th:attr="aria-current=${status == 'done'} ? 'true'">Fertig</a></li>
     </ul>
     <div class="lb-card lb-tablecard">
-        <div th:if="${page.empty and status == null}" class="lb-empty">
+        <div th:replace="~{fragments/layout :: nohits(${page})}"></div>
+        <div th:if="${page.empty and !page.searched and status == null}" class="lb-empty">
             <p class="mb-3">Du hast noch keine Hülsencharge angelegt.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/processed-cases/new}">Erste Hülsencharge anlegen</a>
         </div>
-        <div th:if="${page.empty and status != null}" class="lb-empty">
+        <div th:if="${page.empty and !page.searched and status != null}" class="lb-empty">
             <p class="mb-0" th:text="${status == 'open'} ? 'Keine Charge in Bearbeitung.' : 'Noch keine Charge fertig.'">Keine Charge.</p>
         </div>
         <th:block th:unless="${page.empty}">

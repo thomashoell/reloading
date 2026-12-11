@@ -27,6 +27,11 @@
                             th:selected="${option.id == selectedCaliber}">Eintrag</option>
                 </select>
             </div>
+            <div class="col-auto">
+                <label for="q" class="form-label">Enthält</label>
+                <input type="search" id="q" name="q" class="form-control" th:value="${page.q}">
+            </div>
+            <input type="hidden" th:each="kept : ${page.sorting}" th:name="${kept.key}" th:value="${kept.value}">
             <div th:replace="~{fragments/layout :: pagesize(${page})}"></div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-primary">Filtern</button>
@@ -40,9 +45,9 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                <th scope="col">Hersteller</th>
-                <th scope="col">Modell</th>
-                <th scope="col">Kaliber</th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(0)}"><a class="lb-sort" th:href="@{${page.sortUrl(0)}}">Hersteller</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(1)}"><a class="lb-sort" th:href="@{${page.sortUrl(1)}}">Modell</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(2)}"><a class="lb-sort" th:href="@{${page.sortUrl(2)}}">Kaliber</a></th>
                 </tr>
                 </thead>
                 <tbody>

@@ -196,6 +196,28 @@ public class CaseSources {
     }
 
     /**
+     * The case batches of the user that fired cases of these cartridge batches can be collected into instead of
+     * starting a new one: still in the works (not completed), fired at least once, of the caliber of the
+     * cartridges, and not the cases any of them was loaded into; the latest first, id to name.
+     */
+    public Map<UUID, String> openChoicesFor(List<CartridgeBatch> fired, AppUser owner) {
+        Map<UUID, String> choices = new LinkedHashMap<>();
+        if (fired.isEmpty()) {
+            return choices;
+        }
+        UUID caliber = caliberOf(fired.getFirst());
+        Set<UUID> loadedInto = Set.copyOf(fired.stream().map(CartridgeBatch::getProcessedCase).toList());
+        cases.findByOwner(owner.getId()).stream()
+                .filter(candidate -> candidate.getCompletedOn() == null)
+                .filter(candidate -> !loadedInto.contains(candidate.getId()))
+                .filter(candidate -> candidate.getTimesFired() != null && candidate.getTimesFired() > 0)
+                .filter(candidate -> caliber != null && caliber.equals(caliberOf(candidate)))
+                .sorted(Comparator.comparing(ProcessedCase::getProcessedOn).thenComparing(ProcessedCase::getId).reversed())
+                .forEach(candidate -> choices.put(candidate.getId(), name(candidate)));
+        return choices;
+    }
+
+    /**
      * The case batches of the user the fired cases of the cartridge batch could be part of: fired at least once,
      * of its caliber and not linked yet, the latest first; id to name.
      */

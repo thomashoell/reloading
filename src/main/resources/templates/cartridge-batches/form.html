@@ -10,7 +10,7 @@
         <p class="lb-lead">Ladung: <strong th:text="${loadName}">42.5 gr Vihtavuori N555</strong></p>
         <p class="lb-lead" th:if="${labelLink != null}">
             Code <code class="lb-code" th:text="${code}">P-4MT9X</code> ·
-            <a th:href="@{${labelLink}}">Etikett drucken</a>
+            <a th:href="@{${labelLink}}" target="_blank" rel="noopener">Etikett drucken</a>
         </p>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>

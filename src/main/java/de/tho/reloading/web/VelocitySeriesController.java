@@ -128,17 +128,14 @@ public class VelocitySeriesController {
                        @RequestParam(required = false) UUID load,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         UUID current = currentUser.id();
         boolean everybody = Access.ALL.equals(scope);
         // a load brings its owner along: its series are the ones of that owner, whose ever data is asked for
         Optional<Load> filter = load == null ? Optional.empty() : loadRepository.findById(load);
-        int pageSize = PageView.sizeOf(size);
-        long total = filter.isPresent() ? repository.countByOwnerAndLoad(filter.get().getOwner(), filter.get().getId())
-                : everybody ? repository.count()
-                : repository.countByOwner(current);
-        int number = PageView.numberOf(page, pageSize, total);
-        PageRequest request = PageRequest.of(number - 1, pageSize, NEWEST_FIRST);
+        // all of them, for the search and the sort (Listing)
+        PageRequest request = PageRequest.of(0, Integer.MAX_VALUE, NEWEST_FIRST);
         List<VelocitySeries> series = filter.isPresent()
                 ? repository.findByOwnerAndLoad(filter.get().getOwner(), filter.get().getId(), request)
                 : everybody ? repository.findAllBy(request)
@@ -149,8 +146,8 @@ public class VelocitySeriesController {
         access.describe(model, everybody, series, VelocitySeries::getId, VelocitySeries::getOwner);
         Map<String, Object> filters = Access.filters(everybody);
         filters.put("load", filter.map(Load::getId).orElse(null));
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters)
-                .map(VelocitySeriesController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().map(VelocitySeriesController::listRow).toList(), query,
+                page, size, PATH, filters));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Datum"), ListView.Column.of("Charge"),
                 ListView.Column.end("Mittelwert"),
                 ListView.Column.abbreviation("SD", "Standardabweichung der Geschwindigkeit in m/s"),
@@ -201,10 +198,12 @@ public class VelocitySeriesController {
      */
     @GetMapping("/new")
     public String create(@RequestParam(required = false) UUID load, @RequestParam(required = false) UUID batch,
-                         Model model) {
+                         @RequestParam(required = false) String from, Model model) {
         AppUser user = currentUser.get();
         VelocitySeriesForm form = new VelocitySeriesForm();
         form.setMeasuredOn(LocalDate.now());
+        // back to where the user came from when the series is saved, not to the list of series
+        form.setFrom(Origin.of(from));
         // ids of another user are ignored
         if (batch != null) {
             batchRepository.findByIdAndOwner(batch, user.getId()).ifPresent(found -> {
@@ -300,7 +299,7 @@ public class VelocitySeriesController {
                 service.save(series, velocities);
                 redirect.addFlashAttribute("success",
                         "Die Messreihe wurde gespeichert. " + summary(statistics.velocities(velocities)) + ".");
-                return "redirect:" + back(form.getCartridgeBatch(), owner);
+                return "redirect:" + back(form, owner);
             } catch (DataIntegrityViolationException e) {
                 // the checks above mirror the constraints of the table; this is the safety net
                 log.warn("Velocity series of user {} was rejected by the database: {}", owner, e.getMessage());
@@ -397,7 +396,7 @@ public class VelocitySeriesController {
         model.addAttribute("velocitiesOpen", headline == null || failed);
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
-        model.addAttribute("back", back(form.getCartridgeBatch(), user.getId()));
+        model.addAttribute("back", back(form, user.getId()));
         if (id != null) {
             comments.describe(model, CommentThread.Target.VELOCITY_SERIES, id, user);
         }
@@ -406,9 +405,15 @@ public class VelocitySeriesController {
     }
 
     /**
-     * Where to go when the series is saved, deleted or not wanted: to the ladder if its cartridges are a step of
-     * one, so the steps are measured one after the other there; else to the list of series.
+     * Where to go when the series is saved, deleted or not wanted: to the page the form was opened from, if it
+     * says so ({@link Origin}). Else to the ladder if its cartridges are a step of one, so the steps are measured
+     * one after the other there; else to the list of series.
      */
+    private String back(VelocitySeriesForm form, UUID owner) {
+        String from = Origin.of(form.getFrom());
+        return from != null ? from : back(form.getCartridgeBatch(), owner);
+    }
+
     private String back(UUID batch, UUID owner) {
         return batch == null ? PATH : batchRepository.findByIdAndOwner(batch, owner)
                 .map(CartridgeBatch::getLadder).map(ladder -> "/ladders/" + ladder + "/edit").orElse(PATH);

@@ -67,6 +67,7 @@ public class SeatingStemController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         AppUser user = currentUser.get();
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
@@ -82,8 +83,8 @@ public class SeatingStemController {
                 .sorted(Comparator.comparing(SeatingStemRow::manufacturer, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(SeatingStemRow::code, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
-                .map(SeatingStemController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(SeatingStemController::listRow).toList(), query, page, size,
+                PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Hersteller"), ListView.Column.of("Code"),
                 ListView.Column.of("Für Geschosse")));
         return "seating-stems/list";

@@ -10,10 +10,11 @@
             <h1>V0-Messreihen</h1>
             <p class="lb-lead">Gemessene Geschwindigkeiten deiner Patronenchargen, von Hand oder aus einem Garmin Xero. Andere können sie ansehen, ändern kannst nur du sie.</p>
         </div>
-        <a class="btn btn-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Messreihe anlegen</a>
+        <a class="btn btn-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new(from=${currentUrl})} : @{/velocity-series/new(load=${filterLoad},from=${currentUrl})}">Messreihe anlegen</a>
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div th:replace="~{fragments/layout :: scope}"></div>
+    <form th:replace="~{fragments/layout :: search(${page})}"></form>
     <p class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2" th:if="${filterLoad != null}">
         <span>Nur Ladung <strong th:text="${filterLoadName}">42.5 gr Vihtavuori N555</strong></span>
         <a class="alert-link" th:href="@{/velocity-series}">Alle zeigen</a>
@@ -54,9 +55,10 @@
         </figure>
     </section>
     <div class="lb-card lb-tablecard">
-        <div th:if="${page.empty}" class="lb-empty">
+        <div th:replace="~{fragments/layout :: nohits(${page})}"></div>
+        <div th:if="${page.empty and !page.searched}" class="lb-empty">
             <p class="mb-3">Noch keine Messreihe.</p>
-            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new} : @{/velocity-series/new(load=${filterLoad})}">Erste Messreihe anlegen</a>
+            <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="${filterLoad == null} ? @{/velocity-series/new(from=${currentUrl})} : @{/velocity-series/new(load=${filterLoad},from=${currentUrl})}">Erste Messreihe anlegen</a>
         </div>
         <th:block th:unless="${page.empty}">
             <div th:replace="~{fragments/list :: table(${columns}, ${page.items})}"></div>

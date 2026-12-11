@@ -14,7 +14,7 @@
         </p>
         <p class="lb-lead" th:if="${slipLink != null}">
             Code <code class="lb-code" th:text="${code}">H-7K3QF</code> ·
-            <a th:href="@{${slipLink}}">Laufzettel drucken</a>
+            <a th:href="@{${slipLink}}" target="_blank" rel="noopener">Laufzettel drucken</a>
         </p>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
@@ -30,6 +30,27 @@
     <div class="alert alert-secondary" role="status" th:if="${locked}">
         Aus dieser Charge sind schon Patronen geladen. Damit sich das zurückverfolgen lässt, bleibt sie, wie sie ist.
     </div>
+    <!-- collected cases: into a batch that is in the works already, or a new one with the form below -->
+    <section class="lb-card lb-formcard mb-4" th:if="${deleteAction == null and !sources.isEmpty()}" aria-labelledby="collect-title">
+        <h2 class="lb-eyebrow d-block mb-2" id="collect-title">Wohin mit den Hülsen?</h2>
+        <p class="form-text mt-0">Abgefeuerte Hülsen der
+            <span th:text="${sources.size() == 1} ? 'Patronencharge' : 'Patronenchargen'">Patronencharge</span>
+            <strong th:text="${#strings.listJoin(sources.values(), '; ')}">P-4MT9X</strong>.</p>
+        <form method="post" class="d-flex gap-2 align-items-end flex-wrap" th:unless="${collectInto.isEmpty()}"
+              th:action="@{/processed-cases/collect}">
+            <input type="hidden" name="batch" th:each="source : ${sources}" th:value="${source.key}">
+            <div class="flex-grow-1">
+                <label for="collect-cases" class="form-label">In eine bestehende Hülsencharge sammeln</label>
+                <select id="collect-cases" name="cases" class="form-select" required>
+                    <option value="">Bitte wählen</option>
+                    <option th:each="choice : ${collectInto}" th:value="${choice.key}" th:text="${choice.value}">H-7K3QF</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Dort sammeln</button>
+        </form>
+        <p class="form-text mb-0" th:if="${collectInto.isEmpty()}">Es gibt keine offene Hülsencharge in diesem Kaliber, in die sich sammeln ließe.</p>
+        <p class="mb-0 mt-3"><strong>Oder eine neue Hülsencharge anlegen:</strong> mit dem Formular unten.</p>
+    </section>
     <div class="lb-card lb-formcard">
         <form method="post" th:action="@{${action}}" th:object="${form}" novalidate>
         <fieldset th:disabled="${readOnly or locked}">
