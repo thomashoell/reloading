@@ -159,11 +159,11 @@ public class TricklerClient {
     /** The paths are the fixed ones above; nothing of a request reaches them but a number. */
     private String get(Trickler trickler, String path) {
         // the list of the operator may have changed since the trickler was added
-        String refusal = properties.refusal(trickler.getAddress());
-        if (refusal != null) {
-            throw new Unreachable(refusal, null);
+        URI uri = properties.call(trickler.getAddress(), path);
+        if (uri == null) {
+            throw new Unreachable(properties.refusal(trickler.getAddress()), null);
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(trickler.getAddress() + path))
+        HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(4)).GET().build();
         try {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

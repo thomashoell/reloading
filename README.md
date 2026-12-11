@@ -126,9 +126,9 @@ A user can add their own powder trickler ([Robo-Trickler](https://github.com/rip
 
 | Variable | Meaning |
 | --- | --- |
-| `RELOADING_TRICKLER_ALLOWED_HOSTS` | host names a trickler may have, comma separated; exact names or `*.domain`. Default empty: the feature is off |
+| `RELOADING_TRICKLER_ALLOWED_HOSTS` | host names a trickler may have, comma separated, each written out (no patterns). Default empty: the feature is off |
 
-The server calls the address a user enters, from inside its network. So only names the operator lists are called, only `http(s)://host[:port]` without path is taken, redirects are not followed and only the fixed paths of the device are requested. List single devices rather than a whole domain.
+The server calls the address a user enters, from inside its network. So only names the operator lists are called, only `http(s)://host[:port]` without path is taken, redirects are not followed and only the fixed paths of the device are requested. The host that is called is the name from the list, not the text the user typed.
 
 What to know about the device:
 

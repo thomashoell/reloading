@@ -20,8 +20,8 @@ import java.util.Locale;
 public class TricklerProperties {
 
     /**
-     * Host names tricklers may have: exact names ("trickler01.example.internal") or everything below a domain
-     * ("*.example.internal"). Empty: no tricklers.
+     * Host names tricklers may have, each written out ("trickler01.example.internal"); no patterns. Empty: no
+     * tricklers.
      */
     private List<String> allowedHosts = new ArrayList<>();
 
@@ -47,12 +47,34 @@ public class TricklerProperties {
                 || !(uri.getPath() == null || uri.getPath().isEmpty() || uri.getPath().equals("/"))) {
             return "Nur die Adresse des Geräts, ohne Pfad: http://name";
         }
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        boolean allowed = allowedHosts.stream().map(pattern -> pattern.strip().toLowerCase(Locale.ROOT))
-                .filter(pattern -> !pattern.isEmpty())
-                .anyMatch(pattern -> pattern.startsWith("*.") ? host.endsWith(pattern.substring(1)) : host.equals(pattern));
-        return allowed ? null : "Dieser Name ist für Trickler nicht freigegeben. Freigegeben wird er vom Betreiber "
-                + "der Anwendung.";
+        return allowed(uri.getHost()) != null ? null : "Dieser Name ist für Trickler nicht freigegeben. Freigegeben "
+                + "wird er vom Betreiber der Anwendung.";
+    }
+
+    /**
+     * Where to call a trickler: one of the fixed paths of the device at its address. The host of what is called is
+     * the name as the operator wrote it, the scheme one of two, the port a number: nothing of what a user typed
+     * gets into it as text.
+     *
+     * @param path a path of the device, with what it is asked; never from a request
+     * @return null if the address is none the application may call (see {@link #refusal})
+     */
+    public URI call(String address, String path) {
+        if (refusal(address) != null) {
+            return null;
+        }
+        URI typed = URI.create(address.strip());
+        String host = allowed(typed.getHost());
+        String scheme = "https".equals(typed.getScheme()) ? "https" : "http";
+        int port = typed.getPort();
+        return URI.create(scheme + "://" + host + (port < 0 ? "" : ":" + port) + path);
+    }
+
+    /** The name from the list of the operator that this host is; null if it is none of them. */
+    private String allowed(String host) {
+        return allowedHosts.stream().map(String::strip)
+                .filter(name -> !name.isEmpty() && name.equalsIgnoreCase(host))
+                .findFirst().orElse(null);
     }
 
     /** The address as it is stored and called: scheme, host and port, no slash at the end. */

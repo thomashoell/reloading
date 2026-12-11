@@ -141,7 +141,7 @@ class TricklerPagesTest {
     void shouldOnlyTakeAddressesTheOperatorAllows() throws Exception {
         UUID owner = bench.register("trickler-address-user");
         for (String refused : List.of("http://169.254.169.254", "http://keycloak.internal:8080",
-                "http://localhost.evil.example", "ftp://localhost", "http://localhost/admin?x=1", "http://user@localhost",
+                "http://localhost.evil.example", "http://sub.localhost", "ftp://localhost", "http://localhost/admin?x=1", "http://user@localhost",
                 "nonsense")) {
             mvc.perform(post("/tricklers").with(user("trickler-address-user")).with(csrf())
                             .param("name", "Robo").param("address", refused))

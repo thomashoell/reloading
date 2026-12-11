@@ -48,7 +48,7 @@ management:
 #   RELOADING_MCP_RESOURCE=https://ladebuch.example.org/mcp   (its public address)
 # Powder tricklers (Robo-Trickler): users add their own by its address, and the application calls that address
 # from where it runs. So the operator names the hosts that may be called; without any, nobody can add a trickler.
-#   RELOADING_TRICKLER_ALLOWED_HOSTS=trickler01.example.internal,*.lab.example.internal
+#   RELOADING_TRICKLER_ALLOWED_HOSTS=trickler01.example.internal,trickler02.example.internal   (each name written out)
 reloading:
   mcp:
     enabled: false
