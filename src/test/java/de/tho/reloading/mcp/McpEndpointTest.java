@@ -83,11 +83,14 @@ class McpEndpointTest {
         mvc.perform(rpc("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", containsString(
-                        "resource_metadata=\"https://ladebuch.test/.well-known/oauth-protected-resource/mcp\"")));
+                        "resource_metadata=\"https://ladebuch.test/.well-known/oauth-protected-resource/mcp\"")))
+                .andExpect(header().string("WWW-Authenticate", containsString("scope=\"reloading.read\"")));
         mvc.perform(get("/.well-known/oauth-protected-resource/mcp"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resource", is("https://ladebuch.test/mcp")))
+                .andExpect(jsonPath("$.authorization_servers", hasSize(1)))
                 .andExpect(jsonPath("$.authorization_servers[0]", is("https://idp.invalid/realms/test")))
+                .andExpect(jsonPath("$.scopes_supported", hasSize(1)))
                 .andExpect(jsonPath("$.scopes_supported[0]", is("reloading.read")));
 
         // a token without the scope, and the login of the pages, are not enough

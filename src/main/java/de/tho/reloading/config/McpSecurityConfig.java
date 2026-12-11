@@ -85,7 +85,26 @@ public class McpSecurityConfig {
                         .jwt(jwt -> jwt
                                 .decoder(decoder(issuer, properties.requiredAudience()))
                                 .jwtAuthenticationConverter(converter(clientId)))
-                        .authenticationEntryPoint(entryPoint(properties.metadataUrl())));
+                        // Spring Security answers the metadata paths itself, before any controller; by default
+                        // with the address of the request and no issuer. Here is what clients have to be told.
+                        .protectedResourceMetadata(metadata -> metadata.protectedResourceMetadataCustomizer(builder -> builder
+                                .resource(properties.getResource())
+                                .authorizationServers(servers -> {
+                                    servers.clear();
+                                    servers.add(issuer);
+                                })
+                                .scopes(scopes -> {
+                                    scopes.clear();
+                                    scopes.add(properties.getScope());
+                                })
+                                .bearerMethods(methods -> {
+                                    methods.clear();
+                                    methods.add("header");
+                                })
+                                // plain bearer tokens: nothing binds them to a client certificate
+                                .tlsClientCertificateBoundAccessTokens(false)
+                                .resourceName("Ladebuch")))
+                        .authenticationEntryPoint(entryPoint(properties.metadataUrl(), properties.getScope())));
         return http.build();
     }
 
@@ -148,13 +167,13 @@ public class McpSecurityConfig {
         return converter;
     }
 
-    /** 401 with the address of the metadata, from which a client finds the identity provider. */
-    private static AuthenticationEntryPoint entryPoint(String metadataUrl) {
+    /** 401 with the address of the metadata, from which a client finds the identity provider, and the scope to ask for. */
+    private static AuthenticationEntryPoint entryPoint(String metadataUrl, String scope) {
         return (request, response, exception) -> {
             // a token was sent and refused, or none was sent
             boolean refused = request.getHeader("Authorization") != null;
             response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + metadataUrl + "\""
-                    + (refused ? ", error=\"invalid_token\"" : ""));
+                    + ", scope=\"" + scope + "\"" + (refused ? ", error=\"invalid_token\"" : ""));
             response.setStatus(401);
         };
     }

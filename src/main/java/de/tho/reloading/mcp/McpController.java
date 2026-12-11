@@ -99,7 +99,11 @@ public class McpController {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header(HttpHeaders.ALLOW, "POST").build();
     }
 
-    /** The endpoint as a protected resource (RFC 9728): who issues tokens for it, and which scope they need. */
+    /**
+     * The endpoint as a protected resource (RFC 9728): who issues tokens for it, and which scope they need. Only
+     * reached with the profile noauth: otherwise Spring Security answers these paths itself, with the same content,
+     * see {@link de.tho.reloading.config.McpSecurityConfig}.
+     */
     @GetMapping(path = {"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"},
             produces = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> metadata() {
