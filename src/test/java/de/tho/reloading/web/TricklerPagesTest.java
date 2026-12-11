@@ -46,7 +46,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * firmware 2.15 takes; 2.14 takes it too), and "Value set." also for what it did not take (2.14).
  * The tests share one database and are not rolled back, so every test uses its own users.
  */
-@SpringBootTest(properties = "reloading.trickler.allowed-hosts=localhost")
+@SpringBootTest(properties = {
+        "reloading.trickler.allowed-hosts=localhost",
+        "reloading.mcp.enabled=true",
+        "reloading.mcp.resource=https://ladebuch.test/mcp",
+        "reloading.mcp.issuer=https://idp.invalid/realms/test"})
 @Testcontainers
 @Import(Bench.class)
 class TricklerPagesTest {
@@ -96,6 +100,8 @@ class TricklerPagesTest {
                 case "/getTarget" -> target;
                 case "/getProfile" -> profiles.get(profile);
                 case "/getProfileList" -> "[\"avg\",\"calibrate\"]";
+                case "/profiles/avg.txt" -> "{\"general\":{\"tolerance\":0.000},\"trickleMap\":[{\"diffWeight\":0.030,"
+                        + "\"measurements\":15,\"stepper\":{\"id\":1,\"steps\":7}}]}";
                 case "/setTarget" -> {
                     String value = query.substring("targetWeight=".length());
                     if (!deaf && Double.parseDouble(value) > 0) {
@@ -283,5 +289,60 @@ class TricklerPagesTest {
                         .param("trickler", trickler.getId().toString()))
                 .andExpect(flash().attribute("error", "Bitte einen Trickler wählen."));
         assertThat(target).isEqualTo("42.500");
+    }
+
+    /** A tool of the MCP endpoint, called with a token of this user. */
+    private org.springframework.test.web.servlet.ResultActions tool(String subject, String name, String arguments)
+            throws Exception {
+        return mvc.perform(post("/mcp").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .accept(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name
+                        + "\",\"arguments\":" + arguments + "}}")
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+                        .jwt(token -> token.subject(subject).claim("preferred_username", subject))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                                "SCOPE_reloading.read"))));
+    }
+
+    @Test
+    void shouldLetTheAssistantOfTheOwnerReadTheDeviceAndChangeNothing() throws Exception {
+        Trickler trickler = create("trickler-mcp-user", "avg");
+        unit = "g";
+        calls.clear();
+        String id = "{\"id\":\"" + trickler.getId() + "\"}";
+
+        tool("trickler-mcp-user", "list_tricklers", "{}")
+                .andExpect(jsonPath("$.result.structuredContent.tricklers[0].id", is(trickler.getId().toString())))
+                .andExpect(jsonPath("$.result.structuredContent.tricklers[0].selected_profile", is("avg")))
+                // where the device is in the network is nothing an assistant needs
+                .andExpect(content().string(not(containsString("localhost"))));
+        tool("trickler-mcp-user", "get_trickler_state", id)
+                .andExpect(jsonPath("$.result.isError", is(false)))
+                .andExpect(jsonPath("$.result.structuredContent.reachable", is(true)))
+                .andExpect(jsonPath("$.result.structuredContent.unit", is("grams")))
+                .andExpect(jsonPath("$.result.structuredContent.target", is(40.0)))
+                .andExpect(jsonPath("$.result.structuredContent.running", is(false)))
+                .andExpect(jsonPath("$.result.structuredContent.active_profile", is("calibrate")))
+                .andExpect(jsonPath("$.result.structuredContent.profiles[0]", is("avg")));
+        tool("trickler-mcp-user", "get_trickler_profile", "{\"id\":\"" + trickler.getId() + "\",\"profile\":\"avg\"}")
+                .andExpect(jsonPath("$.result.structuredContent.content.trickleMap[0].stepper.steps", is(7)));
+        // a name the device does not list never becomes a path
+        tool("trickler-mcp-user", "get_trickler_profile",
+                "{\"id\":\"" + trickler.getId() + "\",\"profile\":\"../config\"}")
+                .andExpect(jsonPath("$.result.isError", is(true)));
+        // only read: nothing was set, started or stopped
+        assertThat(calls).allMatch(call -> call.startsWith("/get") || call.equals("/profiles/avg.txt"));
+
+        // nobody else's
+        bench.register("trickler-mcp-stranger");
+        tool("trickler-mcp-stranger", "list_tricklers", "{}")
+                .andExpect(jsonPath("$.result.structuredContent.tricklers").isEmpty());
+        tool("trickler-mcp-stranger", "get_trickler_state", id)
+                .andExpect(jsonPath("$.result.isError", is(true)));
+
+        // gone: told, not an error
+        device.stop(0);
+        tool("trickler-mcp-user", "get_trickler_state", id)
+                .andExpect(jsonPath("$.result.structuredContent.reachable", is(false)));
     }
 }
