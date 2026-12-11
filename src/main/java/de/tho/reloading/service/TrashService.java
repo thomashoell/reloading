@@ -55,7 +55,8 @@ public class TrashService {
         LADDER("ladder", "Ladeleiter", "/ladders"),
         CARTRIDGE_BATCH("cartridge_batch", "Patronencharge", "/cartridge-batches"),
         VELOCITY_SERIES("velocity_series", "Messreihe", "/velocity-series"),
-        LANDS_MEASUREMENT("lands_measurement", "Feldkontakt-Messung", "/lands-measurements");
+        LANDS_MEASUREMENT("lands_measurement", "Feldkontakt-Messung", "/lands-measurements"),
+        TRICKLER("trickler", "Trickler", "/tricklers");
 
         private final String table;
         private final String label;
