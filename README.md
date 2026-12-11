@@ -122,7 +122,7 @@ What the ingress needs: route only `/mcp` and `/.well-known/oauth-protected-reso
 
 ## Trickler
 
-A user can add their own powder trickler ([Robo-Trickler](https://github.com/ripper121/RoboTrickler), checked against firmware 2.14) under "Trickler" and send it the powder charge of a load, also of a ladder step. The application sets the profile and the target and shows weight and state; it can stop the trickler but **never starts it**: that is done at the device.
+A user can add their own powder trickler ([Robo-Trickler](https://github.com/ripper121/RoboTrickler), firmware 2.14 and 2.15) under "Trickler" and send it the powder charge of a load, also of a ladder step. The application sets the profile and the target and shows weight and state; it can stop the trickler but **never starts it**: that is done at the device.
 
 | Variable | Meaning |
 | --- | --- |
@@ -133,8 +133,8 @@ The server calls the address a user enters, from inside its network. So only nam
 What to know about the device:
 
 - It has no login. Whoever reaches it in the network can operate it; keep it in a network only the application and you reach.
-- It knows no unit. The application sends grains, so the scale must be set to grains.
-- It answers "Value set." also when it did not take a value. The application reads profile and target back and reports a mismatch.
+- Target and weight are in the unit the scale is set to. A firmware that reports it (`unit` in `/getTricklerState`) is sent the charge in that unit, grains or grams; with any other unit, or none, the application sends nothing. A firmware without the field is sent grains, so its scale must be set to grains.
+- Up to firmware 2.14 it answers "Value set." also when it did not take a value. The application reads profile and target back and reports a mismatch.
 - Profiles are kept on the device. Per trickler the application stores which one to use and selects it before it sends a target.
 
 A trickler is visible to its owner only, also for administrators, and is not part of the MCP endpoint.
