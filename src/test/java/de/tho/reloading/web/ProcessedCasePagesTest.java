@@ -821,7 +821,8 @@ class ProcessedCasePagesTest {
                 .andExpect(content().string(containsString("name=\"sourceBatches\" value=\"" + fired.getId() + "\"")))
                 .andExpect(content().string(containsString("selected=\"selected\">COLLECT-1<")))
                 .andExpect(content().string(containsString("selected=\"selected\">TRG collect (6.5 Creedmoor)<")))
-                .andExpect(content().string(containsString("name=\"quantity\" value=\"20\"")))
+                // how many cases came back is counted later
+                .andExpect(content().string(containsString("name=\"quantity\" value=\"\"")))
                 .andExpect(content().string(containsString("name=\"timesFired\" value=\"2\"")))
                 // only the median of the three measurements of the batch before, as one measurement
                 .andExpect(content().string(containsString(">52.5</textarea>")))
