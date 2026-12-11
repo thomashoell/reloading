@@ -188,6 +188,26 @@ public class UserDataLookup {
         return names;
     }
 
+    /**
+     * Names a recipe by powder and bullet only: "Vihtavuori N555, Hornady ELD Match 140 gr". For a place where the
+     * cases are the same for all that is listed, e.g. the cartridges a batch of cases was collected from.
+     */
+    public Function<Recipe, String> powderAndBullet(AppUser user) {
+        WeightUnit unit = user.getWeightUnit();
+        Map<UUID, String> manufacturers = lookup.manufacturerNames();
+        Map<UUID, Powder> powders = powderRepository.findAll().stream()
+                .collect(Collectors.toMap(Powder::getId, Function.identity()));
+        Map<UUID, Bullet> bullets = bulletRepository.findAll().stream()
+                .collect(Collectors.toMap(Bullet::getId, Function.identity()));
+        return recipe -> {
+            Powder powder = powders.get(recipe.getPowder());
+            Bullet bullet = bullets.get(recipe.getBullet());
+            return manufacturers.get(powder.getManufacturer()) + " " + powder.getName() + ", "
+                    + manufacturers.get(bullet.getManufacturer()) + " " + bullet.getName() + " "
+                    + unit.formatBullet(bullet.getWeight());
+        };
+    }
+
     /** Names a recipe by its products: "Vihtavuori N555, Hornady ELD Match 140 gr, Lapua 6.5 Creedmoor". */
     private Function<Recipe, String> products(AppUser user) {
         WeightUnit unit = user.getWeightUnit();

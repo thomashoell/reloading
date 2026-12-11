@@ -135,7 +135,14 @@ public class Connections {
         List<ListView.Row> madeOf = new ArrayList<>();
         casingLots.findByIdAndOwner(batch.getCasingLot(), owner.getId())
                 .ifPresent(lot -> madeOf.add(casingLot(lot)));
-        caseSources.of(batch).forEach(source -> madeOf.add(cartridgeBatch(source, "Gesammelt aus", owner)));
+        // one is named; more are listed in their own section of the page (#sources), not twice
+        List<CartridgeBatch> sources = caseSources.of(batch);
+        if (sources.size() == 1) {
+            madeOf.add(cartridgeBatch(sources.getFirst(), "Gesammelt aus", owner));
+        } else if (!sources.isEmpty()) {
+            madeOf.add(row("Gesammelt aus", ListView.Cell.of(caseSources.collected(batch, owner).figures())
+                    .link("#sources").sub("Einzeln oben unter „Gesammelt aus Patronenchargen“.")));
+        }
         return new Links(madeOf, usedIn(Set.of(batch.getId()),
                 batches.findByOwnerAndProcessedCase(owner.getId(), batch.getId()), owner));
     }
@@ -317,6 +324,8 @@ public class Connections {
     }
 
     private static ListView.Row row(String kind, ListView.Cell entry) {
-        return ListView.Row.of(null, List.of(), Stream.of(ListView.Cell.of(kind).keepTogether(), entry).toList());
+        // an entry may be a long name, e.g. a lot without a number: it breaks instead of widening the card
+        return ListView.Row.of(null, List.of(), Stream.of(ListView.Cell.of(kind).keepTogether(), entry.breakable())
+                .toList());
     }
 }

@@ -254,20 +254,51 @@
     <th:block th:if="${seriesSection != null}">
         <details th:replace="~{fragments/series :: section(${seriesSection})}"></details>
     </th:block>
-    <section class="lb-card lb-formcard mt-4" id="sources" th:if="${sourcesAction != null}" aria-labelledby="sources-title">
-        <h2 class="lb-eyebrow d-block mb-2" id="sources-title">Gesammelt aus Patronenchargen</h2>
+    <!--
+      what the cases were collected from, see CaseSources.Collected: folded once the list gets long; opened by
+      static/js/fold.js when the page is called with #sources, e.g. after a link was set or taken back
+    -->
+    <details class="lb-card lb-formcard mt-4 lb-series-section" id="sources" th:if="${sourcesAction != null}"
+             th:open="${collected.size() <= 4}">
+        <summary class="lb-series-summary">
+            <span class="lb-eyebrow">Gesammelt aus Patronenchargen</span>
+            <span class="lb-series-figures" th:text="${collected.figures}">3 Patronenchargen, 2 Ladeleitern · 131 Patronen</span>
+        </summary>
+        <div class="mt-3">
         <p class="form-text mt-0">Die Patronen, deren abgefeuerte Hülsen in dieser Charge liegen, z. B. mehrere Laborierungen aus derselben Waffe. Lässt sich jederzeit ändern.</p>
-        <p class="lb-lead mb-3" th:if="${sources.isEmpty()}">Keine.</p>
-        <ul class="list-unstyled mb-3" th:unless="${sources.isEmpty()}">
-            <li class="d-flex justify-content-between align-items-start gap-2 mb-2" th:each="source : ${sources}">
-                <a th:href="@{/cartridge-batches/{id}/edit(id=${source.key})}" th:text="${source.value}">P-4MT9X</a>
-                <form method="post" th:if="${canEdit and !readOnly}" th:action="@{|${sourcesAction}/${source.key}/delete|}"
+        <ul class="list-unstyled lb-sources mb-3" th:unless="${collected.batches.isEmpty()}">
+            <li th:each="source : ${collected.batches}">
+                <span><a th:href="@{${source.href}}"><code class="lb-code" th:text="${source.code}">P-4MT9X</code></a>
+                    <span class="lb-source-text" th:text="${source.text}">01.11.2026 · 20 Stück · 42.5 gr Vihtavuori N555</span></span>
+                <form method="post" th:if="${canEdit and !readOnly}" th:action="@{|${sourcesAction}/${source.id}/delete|}"
                       data-confirm="Die Verknüpfung mit dieser Patronencharge lösen? Beide Chargen bleiben.">
                     <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Lösen</button>
                 </form>
             </li>
         </ul>
-        <form method="post" class="d-flex gap-2 align-items-end flex-wrap" th:if="${canEdit and !readOnly and !sourceChoices.isEmpty()}"
+        <!-- the steps of a ladder together: a ladder is shot in one go -->
+        <details class="lb-series" th:each="ladder : ${collected.ladders}">
+            <summary>
+                <a th:href="@{${ladder.href}}" th:text="${ladder.title}">Ladeleiter · Vihtavuori N555, Hornady ELD Match 140 gr</a>
+                <span class="lb-source-text" th:text="${ladder.text}">Stufen 1–5 · 20 Stück · 11.12.2026</span>
+            </summary>
+            <ul class="list-unstyled lb-sources mb-2">
+                <li th:each="step : ${ladder.steps}">
+                    <span><code class="lb-code" th:text="${step.code}">P-4MT9X</code>
+                        <span class="lb-source-text" th:text="${step.text}">Stufe 1 · 42.5 gr · 4 Stück</span></span>
+                    <form method="post" th:if="${canEdit and !readOnly}" th:action="@{|${sourcesAction}/${step.id}/delete|}"
+                          data-confirm="Die Verknüpfung mit dieser Stufe lösen? Beide Chargen bleiben.">
+                        <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Lösen</button>
+                    </form>
+                </li>
+            </ul>
+            <form method="post" th:if="${canEdit and !readOnly and ladder.steps.size() > 1}"
+                  th:action="@{|${sourcesAction}/ladder/${ladder.ladder}/delete|}"
+                  data-confirm="Die Verknüpfung mit allen Stufen dieser Ladeleiter lösen? Leiter und Hülsencharge bleiben.">
+                <button type="submit" class="btn btn-outline-danger btn-sm">Ganze Ladeleiter lösen</button>
+            </form>
+        </details>
+        <form method="post" class="d-flex gap-2 align-items-end flex-wrap mt-3" th:if="${canEdit and !readOnly and !sourceChoices.isEmpty()}"
               th:action="@{${sourcesAction}}">
             <div class="flex-grow-1">
                 <label for="source-batch" class="form-label">Patronencharge verknüpfen</label>
@@ -278,8 +309,9 @@
             </div>
             <button type="submit" class="btn btn-outline-primary">Verknüpfen</button>
         </form>
-        <p class="form-text mb-0" th:if="${canEdit and !readOnly and sourceChoices.isEmpty()}">Es gibt keine weitere Patronencharge in diesem Kaliber.</p>
-    </section>
+        <p class="form-text mb-0 mt-3" th:if="${canEdit and !readOnly and sourceChoices.isEmpty()}">Es gibt keine weitere Patronencharge in diesem Kaliber.</p>
+        </div>
+    </details>
     <section class="lb-card lb-formcard lb-danger mt-4" th:if="${deleteAction != null and !readOnly and !locked}" aria-labelledby="delete-title">
         <h2 class="h6" id="delete-title">Hülsencharge löschen</h2>
         <p class="lb-lead mb-3">Der Eintrag kommt in den Papierkorb und lässt sich dort 30 Tage lang wiederherstellen. Eine Charge, die in Ladungen vorkommt, kann nicht gelöscht werden.</p>
@@ -295,5 +327,6 @@
 <script th:src="@{/js/factory-lot.js}" defer></script>
 <script th:src="@{/js/die-part-maker.js}" defer></script>
 <script th:src="@{/js/series-grid.js}" defer></script>
+<script th:src="@{/js/fold.js}" defer></script>
 </body>
 </html>

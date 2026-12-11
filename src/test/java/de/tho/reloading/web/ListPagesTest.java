@@ -248,6 +248,19 @@ class ListPagesTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM processed_case_source WHERE processed_case = ? "
                 + "AND cartridge_batch = ?", Integer.class, open, batch.getId())).isEqualTo(1);
 
+        // its page lists what the cases were collected from once, in short: the cases are the same for all
+        CartridgeBatch second = bench.batch(setup, bench.loadOfLots(setup, "43.1"), LocalDate.of(2026, 12, 2));
+        mvc.perform(post("/processed-cases/" + open + "/sources").with(user("collect-user")).with(csrf())
+                        .param("batch", second.getId().toString()))
+                .andExpect(redirectedUrl("/processed-cases/" + open + "/edit#sources"));
+        String collected = page("/processed-cases/" + open + "/edit", "collect-user");
+        assertThat(collected).contains("id=\"sources\" open=\"open\"")
+                .contains(">2 Patronenchargen · 40 Patronen</span>")
+                .contains(">30.11.2026 · 20 Stück · 42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g)</span>")
+                // in the connections only a pointer to the section, not the list again
+                .contains("<a href=\"#sources\"><span>2 Patronenchargen · 40 Patronen</span></a>");
+        assertThat(collected.split("/cartridge-batches/" + second.getId() + "/edit", -1)).hasSize(2);
+
         // nobody else's
         bench.register("collect-stranger");
         mvc.perform(post("/processed-cases/collect").with(user("collect-stranger")).with(csrf())

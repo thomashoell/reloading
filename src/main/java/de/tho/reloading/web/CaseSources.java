@@ -2,13 +2,16 @@ package de.tho.reloading.web;
 
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.CartridgeBatch;
+import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
 import de.tho.reloading.repository.CartridgeBatchRepository;
 import de.tho.reloading.repository.CasingLotRepository;
+import de.tho.reloading.repository.LoadRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.utility.Calibration;
 import de.tho.reloading.utility.DateFormats;
 import de.tho.reloading.utility.ShortCode;
+import de.tho.reloading.utility.WeightUnit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -38,9 +41,12 @@ public class CaseSources {
     private final CasingLotRepository casingLots;
     private final CasingProducts casingProducts;
     private final UserDataLookup userData;
+    private final LoadRepository loads;
 
     public CaseSources(JdbcTemplate jdbc, CartridgeBatchRepository batches, ProcessedCaseRepository cases,
-                       CasingLotRepository casingLots, CasingProducts casingProducts, UserDataLookup userData) {
+                       CasingLotRepository casingLots, CasingProducts casingProducts, UserDataLookup userData,
+                       LoadRepository loads) {
+        this.loads = loads;
         this.jdbc = jdbc;
         this.batches = batches;
         this.cases = cases;
@@ -57,6 +63,137 @@ public class CaseSources {
                 .flatMap(id -> batches.findByIdAndOwner(id, collected.getOwner()).stream())
                 .sorted(Comparator.comparing(CartridgeBatch::getLoadedOn).thenComparing(CartridgeBatch::getId))
                 .toList();
+    }
+
+    /**
+     * A cartridge batch the cases were collected from, as one line.
+     *
+     * @param code  "P-4MT9X"
+     * @param text  "01.11.2026 · 20 Stück · 42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr"; for a step of a
+     *              ladder "Stufe 3 · 42.5 gr · 4 Stück"
+     * @param href  its page; null for a step of a ladder, which has none of its own
+     */
+    public record Source(UUID id, String code, String text, String href) {
+    }
+
+    /**
+     * The steps of one ladder the cases were collected from, as one entry: a ladder is shot in one go, and its
+     * steps would fill the page.
+     *
+     * @param title "Ladeleiter · Vihtavuori N555, Hornady ELD Match 140 gr"
+     * @param text  "Stufen 1–5 · 20 Stück · 11.12.2026"
+     */
+    public record LadderSources(UUID ladder, String title, String text, String href, List<Source> steps) {
+    }
+
+    /**
+     * What the cases of a batch were collected from, for its page: batches of their own one by one, the steps of
+     * a ladder together.
+     *
+     * @param figures "3 Patronenchargen, 2 Ladeleitern · 131 Patronen"; "keine" if there are none
+     */
+    public record Collected(List<Source> batches, List<LadderSources> ladders, String figures) {
+
+        public boolean isEmpty() {
+            return batches.isEmpty() && ladders.isEmpty();
+        }
+
+        /** How many lines the list has when all is unfolded. */
+        public int size() {
+            return batches.size() + ladders.stream().mapToInt(ladder -> ladder.steps().size()).sum();
+        }
+    }
+
+    /** See {@link Collected}; the latest first. */
+    public Collected collected(ProcessedCase batch, AppUser owner) {
+        List<CartridgeBatch> sources = of(batch);
+        if (sources.isEmpty()) {
+            return new Collected(List.of(), List.of(), "keine");
+        }
+        Map<UUID, Load> recipes = new HashMap<>();
+        loads.findByOwnerAndIdIn(owner.getId(), sources.stream().map(CartridgeBatch::getLoad).distinct().toList())
+                .forEach(load -> recipes.put(load.getId(), load));
+        java.util.function.Function<de.tho.reloading.entity.Recipe, String> products = userData.powderAndBullet(owner);
+        WeightUnit unit = owner.getWeightUnit();
+        java.util.function.Function<Load, String> charge =
+                load -> unit.format(load.getPowderCharge()) + " " + unit.getSymbol();
+        Comparator<CartridgeBatch> latestFirst =
+                Comparator.comparing(CartridgeBatch::getLoadedOn).thenComparing(CartridgeBatch::getId).reversed();
+
+        List<Source> single = sources.stream().filter(source -> source.getLadder() == null).sorted(latestFirst)
+                .map(source -> {
+                    Load load = recipes.get(source.getLoad());
+                    return new Source(source.getId(), ShortCode.Kind.CARTRIDGES.format(source.getCode()),
+                            DATE.format(source.getLoadedOn()) + " · " + source.getQuantity() + " Stück"
+                                    + (load == null ? "" : " · " + charge.apply(load) + " " + products.apply(load)),
+                            "/cartridge-batches/" + source.getId() + "/edit");
+                }).toList();
+
+        Map<UUID, List<CartridgeBatch>> byLadder = new LinkedHashMap<>();
+        sources.stream().filter(source -> source.getLadder() != null).sorted(latestFirst)
+                .forEach(source -> byLadder.computeIfAbsent(source.getLadder(), id -> new java.util.ArrayList<>()).add(source));
+        List<LadderSources> ladders = new java.util.ArrayList<>();
+        byLadder.forEach((ladder, steps) -> {
+            Comparator<CartridgeBatch> byStep = Comparator.comparing(step -> stepOf(recipes.get(step.getLoad())));
+            List<CartridgeBatch> ordered = steps.stream().sorted(byStep).toList();
+            // the charge tells the steps apart, or the seating depth if the charge is the same for all
+            boolean sameCharge = ordered.stream().map(step -> recipes.get(step.getLoad()))
+                    .filter(java.util.Objects::nonNull).map(Load::getPowderCharge).distinct().count() <= 1;
+            List<Source> lines = ordered.stream().map(step -> {
+                Load load = recipes.get(step.getLoad());
+                String value = load == null ? "" : sameCharge && load.getBaseToOgive() != null
+                        ? " · CBTO " + de.tho.reloading.utility.Measures.length(load.getBaseToOgive())
+                        : " · " + charge.apply(load);
+                return new Source(step.getId(), ShortCode.Kind.CARTRIDGES.format(step.getCode()),
+                        "Stufe " + (load == null ? "?" : stepOf(load)) + value + " · " + step.getQuantity() + " Stück",
+                        null);
+            }).toList();
+            Load first = recipes.get(ordered.getFirst().getLoad());
+            ladders.add(new LadderSources(ladder,
+                    "Ladeleiter" + (first == null ? "" : " · " + products.apply(first)),
+                    steps(ordered.stream().map(step -> stepOf(recipes.get(step.getLoad()))).toList()) + " · "
+                            + ordered.stream().mapToInt(CartridgeBatch::getQuantity).sum() + " Stück · "
+                            + DATE.format(ordered.getFirst().getLoadedOn()),
+                    "/ladders/" + ladder + "/edit", lines));
+        });
+
+        int cartridges = sources.stream().mapToInt(CartridgeBatch::getQuantity).sum();
+        List<String> counts = new java.util.ArrayList<>();
+        if (!single.isEmpty()) {
+            counts.add(single.size() == 1 ? "1 Patronencharge" : single.size() + " Patronenchargen");
+        }
+        if (!ladders.isEmpty()) {
+            counts.add(ladders.size() == 1 ? "1 Ladeleiter" : ladders.size() + " Ladeleitern");
+        }
+        return new Collected(single, ladders, String.join(", ", counts) + " · " + cartridges + " Patronen");
+    }
+
+    private static int stepOf(Load load) {
+        return load == null || load.getLadderStep() == null ? 0 : load.getLadderStep();
+    }
+
+    /** "Stufe 3", "Stufen 1–5" for steps in a row, else "Stufen 1, 2, 4". */
+    private static String steps(List<Integer> numbers) {
+        if (numbers.size() == 1) {
+            return "Stufe " + numbers.getFirst();
+        }
+        boolean inARow = true;
+        for (int i = 1; i < numbers.size(); i++) {
+            inARow &= numbers.get(i) == numbers.get(i - 1) + 1;
+        }
+        return "Stufen " + (inARow ? numbers.getFirst() + "–" + numbers.getLast()
+                : String.join(", ", numbers.stream().map(String::valueOf).toList()));
+    }
+
+    /** Takes back the links to all steps of a ladder at once; how many there were. */
+    public int unlinkLadder(ProcessedCase collected, UUID ladder) {
+        int unlinked = 0;
+        for (CartridgeBatch source : of(collected)) {
+            if (ladder.equals(source.getLadder()) && unlink(collected.getOwner(), collected.getId(), source.getId())) {
+                unlinked++;
+            }
+        }
+        return unlinked;
     }
 
     /** The case batches collected from the cartridges of the batch. */
