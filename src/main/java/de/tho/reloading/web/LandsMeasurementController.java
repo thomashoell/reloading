@@ -103,6 +103,7 @@ public class LandsMeasurementController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         AppUser user = currentUser.get();
         boolean all = Access.ALL.equals(scope);
@@ -127,8 +128,8 @@ public class LandsMeasurementController {
                         .thenComparing(Row::bullet, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(Row::measuredOn, Comparator.reverseOrder()))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
-                .map(LandsMeasurementController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(LandsMeasurementController::listRow).toList(), query, page, size,
+                PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Gemessen am"), ListView.Column.of("Waffe"),
                 ListView.Column.of("Geschoss"), ListView.Column.end("CBTO Feldkontakt"),
                 ListView.Column.end("CBTO höchstens"), ListView.Column.end("CBTO 1–2 mm dahinter")));

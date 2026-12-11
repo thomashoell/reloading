@@ -43,14 +43,13 @@ public class CaliberController {
                        @RequestParam(required = false) String category,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         String search = q == null ? "" : q.strip();
         CaliberCategory selected = category(category);
 
-        int pageSize = PageView.sizeOf(size);
-        long total = catalog.count(search, selected);
-        int number = PageView.numberOf(page, pageSize, total);
-        List<CaliberRow> rows = catalog.page(search, selected, pageSize, (long) (number - 1) * pageSize).stream()
+        // all that the catalog finds (it knows more names of a caliber than the list shows), for the sort
+        List<CaliberRow> rows = catalog.page(search, selected, Integer.MAX_VALUE, 0).stream()
                 .map(caliber -> new CaliberRow(caliber.id(), caliber.name(),
                         caliber.category() == null ? "" : caliber.category().getLabel(),
                         LengthUnit.formatDiameter(caliber.bulletDiameter()),
@@ -64,7 +63,11 @@ public class CaliberController {
         model.addAttribute("q", search);
         model.addAttribute("categories", CaliberCategory.values());
         model.addAttribute("selectedCategory", selected);
-        model.addAttribute("page", PageView.ofPage(rows, number, pageSize, total, PATH, filters));
+        // the search is the one of the catalog, so only the sort is left to Listing
+        ListQuery sortOnly = new ListQuery(null, query.sort(), query.dir());
+        model.addAttribute("page", Listing.items(rows, sortOnly, page, size, PATH, filters,
+                CaliberRow::name, CaliberRow::category, CaliberRow::bulletDiameter, CaliberRow::caseLength,
+                CaliberRow::maxPressure));
         return "masterdata/caliber-list";
     }
 

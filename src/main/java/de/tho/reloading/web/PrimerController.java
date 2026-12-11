@@ -33,6 +33,7 @@ public class PrimerController {
     public String list(@RequestParam(required = false) UUID manufacturer,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         List<Primer> all = repository.findAll();
@@ -48,7 +49,8 @@ public class PrimerController {
         filters.put("manufacturer", manufacturer);
         model.addAttribute("manufacturers", lookup.manufacturers(all.stream().map(Primer::getManufacturer).toList()));
         model.addAttribute("selectedManufacturer", manufacturer);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", Listing.items(rows, query, page, size, PATH, filters,
+                PrimerRow::manufacturer, PrimerRow::name, PrimerRow::size));
         return "masterdata/primer-list";
     }
 }

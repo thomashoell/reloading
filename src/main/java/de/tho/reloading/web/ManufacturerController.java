@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** Master data is immutable (it comes with changesets), so there is only a list. */
@@ -27,23 +26,22 @@ public class ManufacturerController {
     }
 
     @GetMapping
-    public String list(@RequestParam(required = false) String q,
-                       @RequestParam(required = false) Integer page,
+    public String list(@RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
-        String search = q == null ? "" : q.strip().toLowerCase(Locale.ROOT);
         List<NamedItem> items = repository.findAll().stream()
                 .map(entity -> new NamedItem(entity.getId(), entity.getName()))
-                .filter(item -> item.name().toLowerCase(Locale.ROOT).contains(search))
                 .sorted(Comparator.comparing(NamedItem::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
 
         Map<String, Object> filters = new LinkedHashMap<>();
-        filters.put("q", search);
         model.addAttribute("title", "Hersteller");
         model.addAttribute("path", PATH);
-        model.addAttribute("q", search);
-        model.addAttribute("page", PageView.of(items, page, size, PATH, filters));
+        model.addAttribute("q", query.text());
+        // searched and sorted like every list, see Listing
+        model.addAttribute("page", Listing.items(items, query, page, size, PATH, filters,
+                NamedItem::name));
         return "masterdata/named-list";
     }
 }

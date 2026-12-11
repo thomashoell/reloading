@@ -117,6 +117,7 @@ public class LadderController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         boolean all = Access.ALL.equals(scope);
         List<Ladder> ladders = (all ? repository.findAll() : repository.findByOwner(currentUser.id())).stream()
@@ -125,8 +126,8 @@ public class LadderController {
                 .toList();
         List<LadderRow> rows = access.rows(ladders, Ladder::getOwner, Ladder::getId, LadderRow::id, this::rows);
         access.describe(model, all, ladders, Ladder::getId, Ladder::getOwner);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
-                .map(LadderController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(LadderController::listRow).toList(), query, page, size,
+                PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Geladen"), ListView.Column.of("Rezept"),
                 ListView.Column.of("Stufen")));
         return "ladders/list";

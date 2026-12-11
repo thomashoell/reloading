@@ -8,7 +8,8 @@
 <body class="lb-slippage">
 <div class="lb-noprint lb-sliptools">
     <button type="button" class="btn btn-primary" data-print>Drucken</button>
-    <a class="btn btn-link" th:href="@{${slip.back}}">Zurück</a>
+    <!-- the slip opens in a window of its own: closes it; where that is not allowed, goes to the entry -->
+    <a class="btn btn-link" th:href="@{${slip.back}}" data-close>Schließen</a>
     <span class="lb-lead">A4, Hochformat, ohne Skalierung. Vier gleiche Zettel zum Auseinanderschneiden.</span>
 </div>
 <main class="lb-slips">

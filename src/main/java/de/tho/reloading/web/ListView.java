@@ -63,29 +63,42 @@ public final class ListView {
      * @param title   the tooltip; for "open" it is "Bearbeiten" or "Ansehen"
      * @param label   what a screen reader says; for "open" what is opened, "bearbeiten"/"ansehen" is added
      * @param post    a form that sends a POST to href instead of a link
-     * @param variant the Bootstrap colour of the button: primary, secondary, danger
+     * @param variant   the Bootstrap colour of the button: primary, secondary, danger
+     * @param newWindow opens in a new window, e.g. a slip to print: the list stays where it is
+     * @param returning leads to a form that comes back to this list when it is done: the address of the list is
+     *                  sent along as "from", see {@link Origin}
      */
     public record Action(String icon, String href, String title, String label, boolean post, String variant,
-                         Show show) {
+                         Show show, boolean newWindow, boolean returning) {
 
         /** Opens the entry: to edit it for who may, else to look at it. */
         public static Action open(String href, String what) {
-            return new Action(null, href, null, what, false, "primary", Show.ALWAYS);
+            return new Action(null, href, null, what, false, "primary", Show.ALWAYS, false, false);
         }
 
         /** A link that everybody gets. */
         public static Action link(String icon, String href, String title, String label) {
-            return new Action(icon, href, title, label, false, "secondary", Show.ALWAYS);
+            return new Action(icon, href, title, label, false, "secondary", Show.ALWAYS, false, false);
         }
 
         /** A link for the owner of the entry only. */
         public static Action own(String icon, String href, String title, String label) {
-            return new Action(icon, href, title, label, false, "secondary", Show.OWN);
+            return new Action(icon, href, title, label, false, "secondary", Show.OWN, false, false);
         }
 
         /** Sends a POST to the link instead of following it. */
         public Action asPost() {
-            return new Action(icon, href, title, label, true, variant, show);
+            return new Action(icon, href, title, label, true, variant, show, newWindow, returning);
+        }
+
+        /** Opens in a new window, so the list stays where it is. */
+        public Action inNewWindow() {
+            return new Action(icon, href, title, label, post, variant, show, true, returning);
+        }
+
+        /** The form it leads to comes back to this list when it is done. */
+        public Action comingBack() {
+            return new Action(icon, href, title, label, post, variant, show, newWindow, true);
         }
     }
 

@@ -139,6 +139,24 @@
     <span th:unless="${readOnly}">Du änderst ihn als Administrator; er bleibt bei seinem Besitzer.</span>
 </p>
 
+<!--
+  the search field of a list: looks in all columns, see Listing. page is a PageView; what else the address of the
+  list says (scope, tab, sort) is sent along. Not shown for a list that has no entries at all.
+-->
+<form th:fragment="search(page)" th:if="${!page.empty or page.searched}" method="get" th:action="@{${page.path}}"
+      class="lb-search mb-3" role="search">
+    <input type="hidden" th:each="kept : ${page.kept}" th:name="${kept.key}" th:value="${kept.value}">
+    <input type="search" name="q" class="form-control" th:value="${page.q}" placeholder="Suchen …"
+           aria-label="Liste durchsuchen" autocomplete="off">
+    <button type="submit" class="btn btn-outline-primary">Suchen</button>
+    <a class="btn btn-link" th:if="${page.searched}" th:href="@{${page.unsearchedUrl}}">Zurücksetzen</a>
+</form>
+
+<!-- instead of the table of a list that was searched and has no hit -->
+<div th:fragment="nohits(page)" th:if="${page.empty and page.searched}" class="lb-empty">
+    <p class="mb-0">Kein Eintrag passt zu „<span th:text="${page.q}">lapua</span>“.</p>
+</div>
+
 <!-- page size selector of the filter forms; page is a PageView -->
 <div th:fragment="pagesize(page)" class="col-auto">
     <label for="size" class="form-label">Pro Seite</label>

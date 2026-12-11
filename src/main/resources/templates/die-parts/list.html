@@ -14,6 +14,7 @@
     </header>
     <div th:replace="~{fragments/layout :: messages}"></div>
     <div th:replace="~{fragments/layout :: scope}"></div>
+    <form th:replace="~{fragments/layout :: search(${page})}"></form>
     <ul class="nav nav-tabs" aria-label="Nach Art">
         <li class="nav-item" th:each="item : ${kinds}">
             <a class="nav-link" th:href="@{/die-parts(kind=${item}, scope=${scopeAll} ? 'all' : null)}"
@@ -24,7 +25,8 @@
         </li>
     </ul>
     <div class="lb-card lb-tablecard lb-tabbed">
-        <div th:if="${page.empty}" class="lb-empty">
+        <div th:replace="~{fragments/layout :: nohits(${page})}"></div>
+        <div th:if="${page.empty and !page.searched}" class="lb-empty">
             <p class="mb-3" th:text="|Keine ${kind.plural}.|">Keine Bushings.</p>
             <a class="btn btn-outline-primary" th:if="${canEdit}" th:href="@{/die-parts/new(kind=${kind})}" th:text="|${kind.label} anlegen|">Bushing anlegen</a>
         </div>

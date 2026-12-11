@@ -34,6 +34,7 @@ public class CasingController {
                        @RequestParam(required = false) UUID caliber,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
@@ -55,7 +56,8 @@ public class CasingController {
         model.addAttribute("selectedCaliber", caliber);
         model.addAttribute("manufacturers", lookup.manufacturers(all.stream().map(Casing::getManufacturer).toList()));
         model.addAttribute("selectedManufacturer", manufacturer);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", Listing.items(rows, query, page, size, PATH, filters,
+                CasingRow::manufacturer, CasingRow::model, CasingRow::caliber));
         return "masterdata/casing-list";
     }
 }

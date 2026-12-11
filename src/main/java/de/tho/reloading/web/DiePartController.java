@@ -69,6 +69,7 @@ public class DiePartController {
                        @RequestParam(required = false) DiePartKind kind,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         boolean all = Access.ALL.equals(scope);
@@ -90,7 +91,8 @@ public class DiePartController {
                 .toList();
         Map<String, Object> filters = Access.filters(all);
         filters.put("kind", tab.name());
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters).map(DiePartController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(DiePartController::listRow).toList(), query, page, size,
+                PATH, filters));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Hersteller"),
                 ListView.Column.end("Durchmesser"), ListView.Column.of("Bezeichnung")));
         model.addAttribute("kinds", DiePartKind.values());

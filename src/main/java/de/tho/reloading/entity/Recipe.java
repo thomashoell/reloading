@@ -18,6 +18,9 @@ public interface Recipe {
 
     UUID getProcessedCase();
 
+    /** The rifle the recipe is for; may be null. */
+    UUID getRifle();
+
     UUID getBulletLot();
 
     UUID getPowderLot();

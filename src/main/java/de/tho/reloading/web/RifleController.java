@@ -69,6 +69,7 @@ public class RifleController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         AppUser user = currentUser.get();
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
@@ -90,8 +91,8 @@ public class RifleController {
                 .sorted(Comparator.comparing(RifleRow::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(RifleRow::caliber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
-                .map(RifleController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(RifleController::listRow).toList(), query, page, size,
+                PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Bezeichnung"),
                 ListView.Column.of("Hersteller"), ListView.Column.of("Modell"), ListView.Column.of("Kaliber"),
                 ListView.Column.end("Lauflänge"), ListView.Column.end("Dralllänge"), ListView.Column.end("Gewicht")));

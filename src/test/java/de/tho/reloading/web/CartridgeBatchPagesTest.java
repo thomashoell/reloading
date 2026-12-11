@@ -168,7 +168,7 @@ class CartridgeBatchPagesTest {
                 .andExpect(content().string(containsString("01.11.2026")))
                 .andExpect(content().string(containsString("<span>42.5 gr Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g), Lapua Match 6.5 Creedmoor</span>")))
                 .andExpect(content().string(containsString(">Geschoss B-batch-user, Pulver P-batch-user, Zündhütchen Z-batch-user</div>")))
-                .andExpect(content().string(containsString("href=\"/velocity-series/new?batch=" + batch.getId() + "\"")))
+                .andExpect(content().string(containsString("href=\"/velocity-series/new?batch=" + batch.getId() + "&amp;from=/cartridge-batches\"")))
                 .andExpect(content().string(containsString("href=\"/processed-cases/new?batch=" + batch.getId() + "\"")))
                 .andExpect(content().string(containsString("Einträge 1–1 von 1")));
     }

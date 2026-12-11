@@ -208,6 +208,7 @@ public abstract class AbstractLotController<L extends Lot> {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         AppUser user = currentUser.get();
         Map<UUID, String> names = products(user).stream()
@@ -223,7 +224,8 @@ public abstract class AbstractLotController<L extends Lot> {
                         .thenComparing(LotRow::product, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LotRow::lotNumber, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, path(), Access.filters(all)).map(this::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(this::listRow).toList(), query, page, size,
+                path(), Access.filters(all)));
         java.util.List<ListView.Column> columns = new java.util.ArrayList<>(List.of(ListView.Column.of(productLabel()),
                 ListView.Column.of("Losnummer"), ListView.Column.end("Gebinde")));
         if (lotNumberOptional()) {

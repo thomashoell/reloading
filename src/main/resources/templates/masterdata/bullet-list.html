@@ -35,6 +35,11 @@
                             th:selected="${option.value == selectedWeight}">140 gr</option>
                 </select>
             </div>
+            <div class="col-auto">
+                <label for="q" class="form-label">Enthält</label>
+                <input type="search" id="q" name="q" class="form-control" th:value="${page.q}">
+            </div>
+            <input type="hidden" th:each="kept : ${page.sorting}" th:name="${kept.key}" th:value="${kept.value}">
             <div th:replace="~{fragments/layout :: pagesize(${page})}"></div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-primary">Filtern</button>
@@ -48,11 +53,11 @@
             <table class="table table-hover align-middle">
                 <thead>
                 <tr>
-                <th scope="col">Hersteller</th>
-                <th scope="col">Bezeichnung</th>
-                <th scope="col" class="text-end">Durchmesser</th>
-                <th scope="col" class="text-end">Gewicht (<span th:text="${user.weightUnit.symbol}">gr</span>)</th>
-                <th scope="col" class="text-end">Länge (<span th:text="${user.lengthUnit.symbol}">mm</span>)</th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(0)}"><a class="lb-sort" th:href="@{${page.sortUrl(0)}}">Hersteller</a></th>
+                <th scope="col" th:attr="aria-sort=${page.sorted(1)}"><a class="lb-sort" th:href="@{${page.sortUrl(1)}}">Bezeichnung</a></th>
+                <th scope="col" class="text-end" th:attr="aria-sort=${page.sorted(2)}"><a class="lb-sort" th:href="@{${page.sortUrl(2)}}">Durchmesser</a></th>
+                <th scope="col" class="text-end" th:attr="aria-sort=${page.sorted(3)}"><a class="lb-sort" th:href="@{${page.sortUrl(3)}}">Gewicht (<span th:text="${user.weightUnit.symbol}">gr</span>)</a></th>
+                <th scope="col" class="text-end" th:attr="aria-sort=${page.sorted(4)}"><a class="lb-sort" th:href="@{${page.sortUrl(4)}}">Länge (<span th:text="${user.lengthUnit.symbol}">mm</span>)</a></th>
                 </tr>
                 </thead>
                 <tbody>

@@ -73,6 +73,7 @@ public class DieController {
                        @RequestParam(required = false) DieKind kind,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         Map<UUID, String> calibers = lookup.caliberNames();
@@ -98,7 +99,8 @@ public class DieController {
         Map<String, Object> filters = Access.filters(all);
         filters.put("kind", tab.name());
         boolean detail = tab == DieKind.SIZING || tab == DieKind.SEATING;
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters).map(row -> listRow(row, detail)));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(row -> listRow(row, detail)).toList(), query, page, size,
+                PATH, filters));
         java.util.List<ListView.Column> columns = new java.util.ArrayList<>(List.of(ListView.Column.of("Hersteller"),
                 ListView.Column.of("Bezeichnung"), ListView.Column.of("Kaliber")));
         if (detail) {

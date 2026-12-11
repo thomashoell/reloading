@@ -132,6 +132,7 @@ public class LoadController {
     public String list(@RequestParam(required = false) String scope,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         AppUser user = currentUser.get();
         WeightUnit unit = user.getWeightUnit();
@@ -175,8 +176,8 @@ public class LoadController {
                         .thenComparing(LoadRow::bullet, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(LoadRow::powder, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, Access.filters(all))
-                .map(LoadController::listRow));
+        model.addAttribute("page", Listing.rows(rows.stream().<ListView.Row>map(LoadController::listRow).toList(), query, page, size,
+                PATH, Access.filters(all)));
         model.addAttribute("columns", ListView.columns(ListView.Column.of("Kaliber"), ListView.Column.of("Geschoss"),
                 ListView.Column.of("Pulver"), ListView.Column.end("Ladung"), ListView.Column.end("Patronenlänge"),
                 ListView.Column.of("Waffe")));
@@ -400,7 +401,7 @@ public class LoadController {
                         ListView.Action.own("cartridge", "/cartridge-batches/new?load=" + row.id(), "Patronen laden",
                                 "Patronen laden mit " + name),
                         ListView.Action.own("measure", "/velocity-series/new?load=" + row.id(), "V0 erfassen",
-                                "V0 erfassen für " + name),
+                                "V0 erfassen für " + name).comingBack(),
                         ListView.Action.link("chart", "/velocity-series?load=" + row.id(), "Messreihen",
                                 "Messreihen zu " + name)),
                 ListView.Cell.of(row.caliber()).sub(row.casing()),

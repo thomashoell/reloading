@@ -141,7 +141,7 @@ public class RecipeChecks {
      * The case batch and the lots must belong to the user, the case batch must be completed and the lots not used
      * up, unless the stored recipe is made of them already. The case batch must have the caliber chosen first, the
      * bullet must fit the caliber of the cases. Cases that are sized for one rifle only don't go with a recipe for
-     * another one. The rifle must belong to the user.
+     * another one. The rifle must belong to the user and be of the caliber of the recipe.
      *
      * @param stored the recipe as it is stored; null for a new one
      * @return the products of the lots; null if one of them is missing
@@ -182,6 +182,12 @@ public class RecipeChecks {
             if (caliber == null) {
                 caliber = casesCaliber;
             }
+        }
+        // the rifle shoots the caliber of the recipe; one that is stored with another stays as it is
+        if (caliber != null && form.getRifle() != null && rifleKnown
+                && !(stored != null && form.getRifle().equals(stored.getRifle()))
+                && !caliber.equals(rifleRepository.findByIdAndOwner(form.getRifle(), owner).orElseThrow().getCaliber())) {
+            result.rejectValue("rifle", "wrongCaliber", "Diese Waffe hat ein anderes Kaliber als die Ladung.");
         }
         Set<UUID> kept = stored == null || !stored.hasLots() ? Set.of()
                 : Set.of(stored.getBulletLot(), stored.getPowderLot(), stored.getPrimerLot());
@@ -330,6 +336,11 @@ public class RecipeChecks {
         }
         model.addAttribute("primerLots", sorted(primerLots));
         model.addAttribute("rifles", rifles);
+        // a rifle is offered for a recipe of its caliber only, see static/js/load-caliber.js
+        Map<UUID, String> rifleCalibers = new java.util.HashMap<>();
+        rifleRepository.findByOwner(owner).forEach(rifle -> rifleCalibers.put(rifle.getId(),
+                rifle.getCaliber().toString()));
+        model.addAttribute("rifleCalibers", rifleCalibers);
     }
 
     /**

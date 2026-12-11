@@ -290,6 +290,39 @@ h1, h2, h3, .h1, .h2, .h3 {
     padding: .625rem 1rem;
 }
 
+/* a column head that sorts by its column; the arrow shows which way the list is sorted */
+.lb-tablecard thead th .lb-sort {
+    color: inherit;
+    text-decoration: none;
+}
+
+.lb-tablecard thead th .lb-sort:hover,
+.lb-tablecard thead th .lb-sort:focus-visible {
+    color: var(--lb-ink);
+    text-decoration: underline;
+}
+
+.lb-tablecard thead th[aria-sort] .lb-sort {
+    color: var(--lb-ink);
+}
+
+.lb-tablecard thead th[aria-sort="ascending"] .lb-sort::after {
+    content: " ▲";
+    font-size: .625rem;
+}
+
+.lb-tablecard thead th[aria-sort="descending"] .lb-sort::after {
+    content: " ▼";
+    font-size: .625rem;
+}
+
+/* the search field of a list */
+.lb-search {
+    display: flex;
+    gap: .5rem;
+    max-width: 32rem;
+}
+
 /* units in a column head keep their own case (gr, mm, in) */
 .lb-tablecard thead th span {
     text-transform: none;

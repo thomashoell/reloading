@@ -5,17 +5,19 @@
   a table of entries, see ListView: actions as icons first, then the cells. On list pages Access.describe puts
   canEdit, admin, foreignRows, scopeAll and owners into the model: they decide the actions of a row and add the
   column "Von". Elsewhere they may be missing; then a row counts as the viewer's own. Pages that use it load
-  static/js/tooltips.js.
+  static/js/tooltips.js. On a list page (page is a PageView) a column head sorts by its column, see Listing.
 -->
 <div class="table-responsive" th:fragment="table(columns, rows)"
-     th:with="withActions=${!rows.?[!actions.isEmpty()].isEmpty()}, withOwners=${scopeAll == true}">
+     th:with="withActions=${!rows.?[!actions.isEmpty()].isEmpty()}, withOwners=${scopeAll == true},
+              sortable=${page != null and page.items == rows}">
     <table class="table table-hover align-middle mb-0">
         <thead>
         <tr>
             <th scope="col" th:if="${withActions}"><span class="visually-hidden">Aktionen</span></th>
-            <th scope="col" th:each="column : ${columns}" th:class="${column.end} ? 'text-end' : null">
-                <abbr th:if="${column.title != null}" th:title="${column.title}" th:text="${column.label}">SD</abbr>
-                <th:block th:if="${column.title == null}" th:text="${column.label}">Spalte</th:block>
+            <th scope="col" th:each="column, each : ${columns}" th:class="${column.end} ? 'text-end' : null"
+                th:attr="aria-sort=${sortable} ? ${page?.sorted(each.index)}">
+                <a th:remove="${sortable} ? none : tag" class="lb-sort" th:href="@{${page?.sortUrl(each.index)}}"
+                   th:attr="title=|Nach ${column.title != null ? column.title : column.label} sortieren|"><abbr th:if="${column.title != null}" th:title="${column.title}" th:text="${column.label}">SD</abbr><th:block th:if="${column.title == null}" th:text="${column.label}">Spalte</th:block></a>
             </th>
             <th scope="col" th:if="${withOwners}">Von</th>
         </tr>
@@ -32,7 +34,9 @@
                                    title=${action.icon != null ? action.title : (editable ? 'Bearbeiten' : 'Ansehen')},
                                    label=${action.icon != null ? action.label : action.label + (editable ? ' bearbeiten' : ' ansehen')}">
                     <a th:unless="${action.post}" class="btn btn-sm lb-iconbtn" th:classappend="|btn-outline-${action.variant}|"
-                       th:href="@{${action.href}}" data-bs-toggle="tooltip" th:title="${title}" th:attr="aria-label=${label}">
+                       th:href="${action.returning} ? @{${action.href}(from=${currentUrl})} : @{${action.href}}"
+                       th:target="${action.newWindow} ? '_blank'" th:rel="${action.newWindow} ? 'noopener'"
+                       data-bs-toggle="tooltip" th:title="${title}" th:attr="aria-label=${label}">
                         <svg th:replace="~{fragments/icons :: __${icon}__}"></svg>
                     </a>
                     <form th:if="${action.post}" method="post" class="d-inline" th:action="@{${action.href}}">

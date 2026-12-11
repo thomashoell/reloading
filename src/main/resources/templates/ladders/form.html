@@ -84,11 +84,11 @@
                 <tr th:each="step : ${steps}">
                     <td class="text-nowrap lb-actions">
                         <a class="btn btn-outline-primary btn-sm lb-iconbtn" th:if="${canEdit and !readOnly}"
-                           th:href="@{/velocity-series/new(batch=${step.batch})}" data-bs-toggle="tooltip" title="V0 erfassen"
+                           th:href="@{/velocity-series/new(batch=${step.batch},from=${currentUrl})}" data-bs-toggle="tooltip" title="V0 erfassen"
                            th:attr="aria-label=|V0 der Stufe ${step.number} erfassen|">
                             <svg th:replace="~{fragments/icons :: measure}"></svg>
                         </a>
-                        <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}"
+                        <a class="btn btn-outline-secondary btn-sm lb-iconbtn" th:href="@{/cartridge-batches/{id}/label(id=${step.batch})}" target="_blank" rel="noopener"
                            data-bs-toggle="tooltip" title="Etikett drucken"
                            th:attr="aria-label=|Etikett der Stufe ${step.number} drucken|">
                             <svg th:replace="~{fragments/icons :: print}"></svg>

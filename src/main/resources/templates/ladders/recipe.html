@@ -72,11 +72,12 @@
             </div>
             <div class="mb-3">
                 <label for="rifle" class="form-label">Für Waffe <span class="lb-optional">optional</span></label>
-                <select id="rifle" class="form-select" th:field="*{rifle}"
+                <select id="rifle" class="form-select" th:field="*{rifle}" data-caliber-of="caliber"
                         th:classappend="${#fields.hasErrors('rifle')} ? 'is-invalid'"
                         th:attr="aria-describedby=${#fields.hasErrors('rifle')} ? 'rifle-error'">
                     <option value="">Keine Waffe</option>
-                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}">Eintrag</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}"
+                            th:attr="data-calibers=${rifleCalibers[item.key]}">Eintrag</option>
                 </select>
                 <div class="invalid-feedback" id="rifle-error" th:if="${#fields.hasErrors('rifle')}" th:errors="*{rifle}">Fehler</div>
             </div>

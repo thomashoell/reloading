@@ -33,6 +33,7 @@ public class PowderController {
     public String list(@RequestParam(required = false) UUID manufacturer,
                        @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size,
+                       ListQuery query,
                        Model model) {
         Map<UUID, String> manufacturers = lookup.manufacturerNames();
         List<Powder> all = repository.findAll();
@@ -47,7 +48,8 @@ public class PowderController {
         filters.put("manufacturer", manufacturer);
         model.addAttribute("manufacturers", lookup.manufacturers(all.stream().map(Powder::getManufacturer).toList()));
         model.addAttribute("selectedManufacturer", manufacturer);
-        model.addAttribute("page", PageView.of(rows, page, size, PATH, filters));
+        model.addAttribute("page", Listing.items(rows, query, page, size, PATH, filters,
+                PowderRow::manufacturer, PowderRow::name));
         return "masterdata/powder-list";
     }
 }
