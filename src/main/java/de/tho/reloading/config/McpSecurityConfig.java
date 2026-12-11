@@ -78,8 +78,11 @@ public class McpSecurityConfig {
                         // tells where tokens come from; nothing secret
                         .requestMatchers(METADATA, METADATA + "/**").permitAll()
                         .anyRequest().hasAuthority("SCOPE_" + properties.getScope()))
-                // no cookies, so nothing a foreign page could ride on
-                .csrf(csrf -> csrf.disable())
+                // CSRF protection guards what a browser sends along by itself, a session cookie. This path has
+                // none: only a bearer token counts, and no foreign page can add that. With the check, a request
+                // without a token would get 403 for the missing CSRF token instead of the 401 that tells where to
+                // log in. Only the endpoint is exempt, not the chain.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/mcp"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .oauth2ResourceServer(server -> server
                         .jwt(jwt -> jwt
@@ -116,7 +119,8 @@ public class McpSecurityConfig {
         http
                 .securityMatcher(PATHS)
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
-                .csrf(csrf -> csrf.disable())
+                // an MCP client has no CSRF token to send; the endpoint only reads
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/mcp"))
                 .addFilterBefore(new NoAuthUserFilter(), AnonymousAuthenticationFilter.class);
         return http.build();
     }
