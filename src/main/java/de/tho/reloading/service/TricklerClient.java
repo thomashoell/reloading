@@ -137,6 +137,24 @@ public class TricklerClient {
     }
 
     /**
+     * A profile as the device keeps it: how fast and how far it turns for which remaining weight.
+     *
+     * @param name one of {@link #profiles}
+     * @return the content of its file; null if the device has no such profile
+     */
+    public Object profileContent(Trickler trickler, String name) {
+        // the name that goes into the path is the one the device listed, and only a plain one
+        String listed = profiles(trickler).stream()
+                .filter(candidate -> candidate.equals(name) && candidate.matches("[A-Za-z0-9_-]{1,32}"))
+                .findFirst().orElse(null);
+        if (listed == null) {
+            return null;
+        }
+        JsonNode content = parse(get(trickler, "/profiles/" + listed + ".txt"));
+        return json.treeToValue(content, Object.class);
+    }
+
+    /**
      * Sets up the trickler for a charge: the profile first (the target belongs to it), then the target. Not while
      * it is running.
      *

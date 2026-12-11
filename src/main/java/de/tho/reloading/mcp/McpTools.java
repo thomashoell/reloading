@@ -1,5 +1,6 @@
 package de.tho.reloading.mcp;
 
+import de.tho.reloading.config.TricklerProperties;
 import de.tho.reloading.entity.AppUser;
 import de.tho.reloading.entity.Bullet;
 import de.tho.reloading.entity.CartridgeBatch;
@@ -7,6 +8,7 @@ import de.tho.reloading.entity.Ladder;
 import de.tho.reloading.entity.LandsMeasurement;
 import de.tho.reloading.entity.Load;
 import de.tho.reloading.entity.ProcessedCase;
+import de.tho.reloading.entity.Trickler;
 import de.tho.reloading.entity.VelocitySeries;
 import de.tho.reloading.repository.BulletLotRepository;
 import de.tho.reloading.repository.BulletRepository;
@@ -22,8 +24,10 @@ import de.tho.reloading.repository.PrimerRepository;
 import de.tho.reloading.repository.ProcessedCaseRepository;
 import de.tho.reloading.repository.RifleRepository;
 import de.tho.reloading.repository.StatisticsRepository;
+import de.tho.reloading.repository.TricklerRepository;
 import de.tho.reloading.repository.VelocitySeriesRepository;
 import de.tho.reloading.service.LadderService;
+import de.tho.reloading.service.TricklerClient;
 import de.tho.reloading.service.VelocitySeriesService;
 import de.tho.reloading.utility.LadderVariable;
 import de.tho.reloading.utility.LengthUnit;
@@ -49,7 +53,8 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 
 /**
- * The tools of the MCP endpoint. All of them only read, and only the data of the user who asks: the owner is the
+ * The tools of the MCP endpoint. All of them only read (the trickler tools read from the user's device, and
+ * change nothing on it), and only the data of the user who asks: the owner is the
  * user of the token, never an argument. What other users have is not offered, unlike in the pages; so no text
  * somebody else wrote reaches the assistant of this user.
  * <p>
@@ -101,6 +106,8 @@ public class McpTools {
     private final LandsCheck landsCheck;
     private final RecipeChecks recipeChecks;
     private final CaseSources caseSources;
+    private final TricklerRepository tricklers;
+    private final TricklerClient tricklerClient;
 
     public McpTools(RifleRepository rifles, CasingLotRepository casingLots, BulletLotRepository bulletLots,
                     PowderLotRepository powderLots, PrimerLotRepository primerLots, BulletRepository bullets,
@@ -110,7 +117,8 @@ public class McpTools {
                     StatisticsRepository statistics, VelocitySeriesService velocityService,
                     LadderService ladderService, MasterDataLookup lookup, UserDataLookup userData,
                     CasingProducts casingProducts, LandsCheck landsCheck, RecipeChecks recipeChecks,
-                    CaseSources caseSources) {
+                    CaseSources caseSources, TricklerRepository tricklers, TricklerClient tricklerClient,
+                    TricklerProperties tricklerProperties) {
         this.rifles = rifles;
         this.casingLots = casingLots;
         this.bulletLots = bulletLots;
@@ -134,6 +142,8 @@ public class McpTools {
         this.landsCheck = landsCheck;
         this.recipeChecks = recipeChecks;
         this.caseSources = caseSources;
+        this.tricklers = tricklers;
+        this.tricklerClient = tricklerClient;
 
         Map<String, Object> limit = property("integer", "How many at most, 1 to " + MAX_LIMIT + "; default " + DEFAULT_LIMIT + ".");
         Map<String, Object> id = property("string", "The id (UUID) as returned by a list tool.");
@@ -181,6 +191,23 @@ public class McpTools {
                         + "printed on its slip or label.",
                 schema(Map.of("code", property("string", "The code, e.g. \"H-7K3QF\" or \"P-4MT9X\".")), "code"),
                 this::findByCode);
+        // only where the operator lets the application call tricklers at all
+        if (tricklerProperties.enabled()) {
+            add("list_tricklers", "Trickler", "The powder tricklers (Robo-Trickler) of the user: name and the "
+                            + "profile the application selects on it before it sends a charge.",
+                    schema(Map.of()), this::listTricklers);
+            add("get_trickler_state", "Trickler: Stand", "What a trickler of the user says right now, read from "
+                            + "the device: the weight on its scale, the target weight, the unit both are in (grains or "
+                            + "grams, as the scale is set), whether it is running, the active profile and the profiles "
+                            + "it has. Nothing on the device is changed.",
+                    schema(Map.of("id", id), "id"), this::getTricklerState);
+            add("get_trickler_profile", "Trickler: Profil", "A powder profile as the trickler keeps it, read from "
+                            + "the device: tolerance, alarm threshold, weight per revolution, and the trickle map "
+                            + "(for which remaining weight it turns how many steps at what speed, and how many scale "
+                            + "readings it waits for). Weights are in the unit of the scale, see get_trickler_state.",
+                    schema(Map.of("id", id, "profile", property("string", "The name of the profile; default: the "
+                            + "active one.")), "id"), this::getTricklerProfile);
+        }
     }
 
     /** The tools as tools/list tells them. */
@@ -496,6 +523,56 @@ public class McpTools {
             }
         }
         throw new Refused("There is no batch with this code.");
+    }
+
+    private Map<String, Object> listTricklers(AppUser user, Map<?, ?> arguments) {
+        return Map.of("tricklers", tricklers.findByOwner(user.getId()).stream()
+                .sorted(Comparator.comparing(Trickler::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(trickler -> row("id", trickler.getId(), "name", trickler.getName(),
+                        "selected_profile", trickler.getProfile()))
+                .toList());
+    }
+
+    private Map<String, Object> getTricklerState(AppUser user, Map<?, ?> arguments) {
+        Trickler trickler = trickler(user, arguments);
+        try {
+            TricklerClient.State state = tricklerClient.state(trickler);
+            WeightUnit unit = state.weightUnit();
+            return row("id", trickler.getId(), "name", trickler.getName(), "reachable", true,
+                    "weight", state.weight(), "target", tricklerClient.target(trickler),
+                    // a firmware that does not say is taken to be in grains, as when a charge is sent
+                    "unit", unit == null ? "unknown" : unit == WeightUnit.GRAM ? "grams" : "grains",
+                    "unit_reported_by_device", state.unit() != null,
+                    "running", state.running(),
+                    "active_profile", tricklerClient.profile(trickler),
+                    "profiles", tricklerClient.profiles(trickler));
+        } catch (TricklerClient.Unreachable e) {
+            return row("id", trickler.getId(), "name", trickler.getName(), "reachable", false);
+        }
+    }
+
+    private Map<String, Object> getTricklerProfile(AppUser user, Map<?, ?> arguments) {
+        Trickler trickler = trickler(user, arguments);
+        try {
+            String name = text(arguments, "profile");
+            if (name == null) {
+                name = tricklerClient.profile(trickler);
+            }
+            Object content = tricklerClient.profileContent(trickler, name.strip());
+            if (content == null) {
+                throw new Refused("The trickler has no profile of this name. It has: "
+                        + String.join(", ", tricklerClient.profiles(trickler)));
+            }
+            return row("id", trickler.getId(), "profile", name.strip(), "content", content);
+        } catch (TricklerClient.Unreachable e) {
+            throw new Refused("The trickler can't be reached right now.");
+        }
+    }
+
+    /** The trickler of this user with the id of the arguments. */
+    private Trickler trickler(AppUser user, Map<?, ?> arguments) {
+        return tricklers.findByIdAndOwner(id(arguments, "id"), user.getId())
+                .orElseThrow(() -> new Refused("No trickler of yours has this id."));
     }
 
     // ---- helpers

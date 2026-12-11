@@ -132,6 +132,9 @@ class McpEndpointTest {
         mvc.perform(rpc("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}").with(token("mcp-protocol")))
                 .andExpect(jsonPath("$.result.tools[*].name", hasItems("list_loads", "get_load", "list_rifles",
                         "list_cartridge_batches", "get_ladder", "find_by_code")))
+                // no tricklers where the operator allows none
+                .andExpect(jsonPath("$.result.tools[*].name", org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem("get_trickler_state"))))
                 .andExpect(jsonPath("$.result.tools[*].annotations.readOnlyHint", everyItem(is(true))))
                 .andExpect(jsonPath("$.result.tools[0].inputSchema.type", is("object")));
         mvc.perform(rpc(call("delete_everything", "{}")).with(token("mcp-protocol")))

@@ -101,7 +101,7 @@ With the profile `noauth` every request runs as the fixed user `developer`, who 
 
 With `RELOADING_MCP_ENABLED=true` the application serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` (Streamable HTTP, stateless, JSON answers), through which an assistant such as Claude reads the data of the user who authorized it. It is **read only**, and unlike the pages it only returns the user's own data. All figures say their unit in the field name (grains, mm, m/s).
 
-Tools: `list_rifles`, `list_lots`, `list_case_batches`, `list_loads`, `get_load`, `list_cartridge_batches`, `list_velocity_series`, `get_velocity_series`, `list_ladders`, `get_ladder`, `list_lands_measurements`, `find_by_code`.
+Tools: `list_rifles`, `list_lots`, `list_case_batches`, `list_loads`, `get_load`, `list_cartridge_batches`, `list_velocity_series`, `get_velocity_series`, `list_ladders`, `get_ladder`, `list_lands_measurements`, `find_by_code`; where tricklers are allowed (see "Trickler") also `list_tricklers`, `get_trickler_state` and `get_trickler_profile`, which read from the user's device and change nothing on it.
 
 | Variable | Meaning |
 | --- | --- |
@@ -137,7 +137,7 @@ What to know about the device:
 - Up to firmware 2.14 it answers "Value set." also when it did not take a value. The application reads profile and target back and reports a mismatch.
 - Profiles are kept on the device. Per trickler the application stores which one to use and selects it before it sends a target.
 
-A trickler is visible to its owner only, also for administrators, and is not part of the MCP endpoint.
+A trickler is visible to its owner only, also for administrators. The MCP endpoint lets the owner's assistant read its state and its profiles; it can't set, start or stop anything.
 
 ## Contributing
 
