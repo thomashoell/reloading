@@ -91,10 +91,13 @@ public class LadderController {
 
     private final LandsCheck landsCheck;
 
+    private final de.tho.reloading.repository.TricklerRepository tricklerRepository;
+
     public LadderController(LadderRepository repository, LadderService service,
                             VelocitySeriesRepository seriesRepository, ProcessedCaseRepository processedCaseRepository,
                             StatisticsRepository statistics, RecipeChecks checks, UserDataLookup userData,
-                            CurrentUser currentUser, Access access, Comments comments, Connections connections, TrashService trash, LandsCheck landsCheck) {
+                            CurrentUser currentUser, Access access, Comments comments, Connections connections, TrashService trash, LandsCheck landsCheck, de.tho.reloading.repository.TricklerRepository tricklerRepository) {
+        this.tricklerRepository = tricklerRepository;
         this.landsCheck = landsCheck;
         this.trash = trash;
         this.connections = connections;
@@ -633,6 +636,10 @@ public class LadderController {
                     lands != null && lands.tooClose()));
         }
         boolean charges = ladder.getVariable() == LadderVariable.POWDER_CHARGE;
+        // the user's own trickler, to send it a step (TricklerController.send): with one there is nothing to choose
+        List<de.tho.reloading.entity.Trickler> tricklers = ladder.getOwner().equals(currentUser.id())
+                ? tricklerRepository.findByOwner(ladder.getOwner()) : List.of();
+        model.addAttribute("trickler", charges && tricklers.size() == 1 ? tricklers.getFirst() : null);
         model.addAttribute("landsWarning", closest == null ? null : (tooClose.size() == 1 ? "Stufe " : "Stufen ")
                 + tooClose.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "))
                 + ": zu nah an den Feldern. " + closest.message());

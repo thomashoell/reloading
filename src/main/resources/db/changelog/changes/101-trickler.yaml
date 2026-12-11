@@ -1,0 +1,26 @@
+# powder tricklers (Robo-Trickler) of the users, reached over the network: the application sets the charge of a
+# load as target and shows what the scale says. A trickler is the user's own device; profile is the powder profile
+# of the device to use (kept on the device, null: whichever is active there).
+# Like the other user data with a trash (098): the rows are in trickler_all, the view trickler leaves out what is
+# deleted. A name is taken once per user among the tricklers that are not in the trash.
+databaseChangeLog:
+  - changeSet:
+      id: 20261211-1101-trickler
+      author: tho
+
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE trickler_all (
+                id         uuid PRIMARY KEY DEFAULT uuidv7(),
+                owner      uuid NOT NULL CONSTRAINT fk_trickler_owner REFERENCES app_user (id),
+                name       text NOT NULL CONSTRAINT ck_trickler_name CHECK (btrim(name) <> ''),
+                address    text NOT NULL CONSTRAINT ck_trickler_address CHECK (address ~ '^https?://[^/?#@]+$'),
+                profile    text CONSTRAINT ck_trickler_profile CHECK (profile <> ''),
+                deleted_at timestamptz,
+                CONSTRAINT uk_trickler_id_owner UNIQUE (id, owner)
+              );
+              CREATE UNIQUE INDEX uk_trickler_owner_name ON trickler_all (owner, lower(name)) WHERE deleted_at IS NULL;
+              CREATE INDEX ix_trickler_deleted_at ON trickler_all (deleted_at) WHERE deleted_at IS NOT NULL;
+              CREATE VIEW trickler AS
+                SELECT id, owner, name, address, profile FROM trickler_all WHERE deleted_at IS NULL;

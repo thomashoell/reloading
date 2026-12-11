@@ -120,6 +120,25 @@ What the identity provider (Keycloak) needs:
 
 What the ingress needs: route only `/mcp` and `/.well-known/oauth-protected-resource` to port 8080 in addition to what is public already, with a rate limit. The management port stays inside.
 
+## Trickler
+
+A user can add their own powder trickler ([Robo-Trickler](https://github.com/ripper121/RoboTrickler), checked against firmware 2.14) under "Trickler" and send it the powder charge of a load, also of a ladder step. The application sets the profile and the target and shows weight and state; it can stop the trickler but **never starts it**: that is done at the device.
+
+| Variable | Meaning |
+| --- | --- |
+| `RELOADING_TRICKLER_ALLOWED_HOSTS` | host names a trickler may have, comma separated, each written out (no patterns). Default empty: the feature is off |
+
+The server calls the address a user enters, from inside its network. So only names the operator lists are called, only `http(s)://host[:port]` without path is taken, redirects are not followed and only the fixed paths of the device are requested. The host that is called is the name from the list, not the text the user typed.
+
+What to know about the device:
+
+- It has no login. Whoever reaches it in the network can operate it; keep it in a network only the application and you reach.
+- It knows no unit. The application sends grains, so the scale must be set to grains.
+- It answers "Value set." also when it did not take a value. The application reads profile and target back and reports a mismatch.
+- Profiles are kept on the device. Per trickler the application stores which one to use and selects it before it sends a target.
+
+A trickler is visible to its owner only, also for administrators, and is not part of the MCP endpoint.
+
 ## Contributing
 
 Changes go through pull requests against `main`, which are squash-merged. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`); it becomes the commit message and decides the next version.

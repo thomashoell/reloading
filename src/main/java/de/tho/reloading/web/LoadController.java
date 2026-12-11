@@ -97,6 +97,8 @@ public class LoadController {
 
     private final LandsCheck landsCheck;
 
+    private final de.tho.reloading.repository.TricklerRepository tricklerRepository;
+
     public LoadController(LoadRepository repository, CartridgeBatchRepository batchRepository,
                           VelocitySeriesRepository seriesRepository, RifleRepository rifleRepository,
                           CasingProducts casingProducts, BulletRepository bulletRepository,
@@ -104,7 +106,8 @@ public class LoadController {
                           StatisticsRepository statistics,
                           MasterDataLookup lookup,
                           UserDataLookup userData, CurrentUser currentUser, Access access,
-                          Comments comments, RecipeChecks checks, Connections connections, TrashService trash, LandsCheck landsCheck) {
+                          Comments comments, RecipeChecks checks, Connections connections, TrashService trash, LandsCheck landsCheck, de.tho.reloading.repository.TricklerRepository tricklerRepository) {
+        this.tricklerRepository = tricklerRepository;
         this.landsCheck = landsCheck;
         this.trash = trash;
         this.connections = connections;
@@ -313,6 +316,12 @@ public class LoadController {
             comments.describe(model, CommentThread.Target.LOAD, id, user);
         }
         model.addAttribute("links", stored == null ? null : connections.ofLoad(stored, user));
+        // the user's own tricklers, to send them the charge as target (TricklerController.send); nobody else's
+        model.addAttribute("tricklers", stored == null || !stored.getOwner().equals(currentUser.id()) ? List.of()
+                : tricklerRepository.findByOwner(stored.getOwner()).stream()
+                .sorted(Comparator.comparing(de.tho.reloading.entity.Trickler::getName, String.CASE_INSENSITIVE_ORDER)).toList());
+        model.addAttribute("tricklerCharge", stored == null ? null
+                : WeightUnit.GRAIN.fromSi(stored.getPowderCharge()).setScale(3, java.math.RoundingMode.HALF_UP).toPlainString());
         // the fired cases of its cartridges become a new case batch, see ProcessedCaseController.create
         model.addAttribute("collectLink", stored == null
                 || batchRepository.findByOwnerAndLoad(user.getId(), stored.getId()).isEmpty()

@@ -220,6 +220,7 @@ public class TrashController {
                 VelocitySeries series = row(ref, VelocitySeries.class);
                 yield "vom " + DATE.format(series.getMeasuredOn());
             }
+            case TRICKLER -> text("SELECT name FROM trickler_all WHERE id = ?", id);
             case LANDS_MEASUREMENT -> {
                 LandsMeasurement measurement = row(ref, LandsMeasurement.class);
                 yield text("SELECT name FROM rifle_all WHERE id = ?", measurement.getRifle()) + ", "

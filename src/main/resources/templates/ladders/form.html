@@ -99,6 +99,17 @@
                            th:attr="aria-label=|Stufe ${step.number} als Ladung übernehmen|">
                             <svg th:replace="~{fragments/icons :: copy}"></svg>
                         </a>
+                        <!-- sets the trickler up for the charge of the step; it is started at the device -->
+                        <form method="post" class="d-inline" th:if="${canEdit and !readOnly and trickler != null}"
+                              th:action="@{/loads/{load}/trickler(load=${step.load})}">
+                            <input type="hidden" name="trickler" th:value="${trickler.id}">
+                            <input type="hidden" name="ladder" th:value="${ladder.id}">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm lb-iconbtn" data-bs-toggle="tooltip"
+                                    th:title="|An Trickler „${trickler.name}“ senden|"
+                                    th:attr="aria-label=|Stufe ${step.number} an den Trickler senden|">
+                                <svg th:replace="~{fragments/icons :: send}"></svg>
+                            </button>
+                        </form>
                         <!-- a step nothing was measured with goes on its own; the steps above move down -->
                         <form method="post" class="d-inline" th:if="${canEdit and !readOnly and canRemoveSteps and step.removable}"
                               th:action="@{|/ladders/${ladder.id}/steps/${step.number}/delete|}"

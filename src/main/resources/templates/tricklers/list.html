@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Trickler')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container">
+    <header class="lb-pagehead lb-pagehead-actions">
+        <div>
+            <span class="lb-eyebrow">Meine Daten</span>
+            <h1>Trickler</h1>
+            <p class="lb-lead">Deine Pulverdosierer (Robo-Trickler). Das Ladebuch stellt Ziel und Profil ein und zeigt, was die Waage misst. Gestartet wird am Gerät. Nur du siehst deine Trickler.</p>
+        </div>
+        <a class="btn btn-primary" th:if="${canEdit and enabled}" th:href="@{/tricklers/new}">Trickler anlegen</a>
+    </header>
+    <div th:replace="~{fragments/layout :: messages}"></div>
+    <div class="alert alert-secondary" role="status" th:unless="${enabled}">
+        Trickler sind in dieser Installation nicht freigeschaltet. Der Betreiber gibt dafür die Namen der Geräte frei.
+    </div>
+    <div class="lb-card lb-tablecard">
+        <div th:if="${tricklers.isEmpty()}" class="lb-empty">
+            <p class="mb-3">Du hast noch keinen Trickler angelegt.</p>
+            <a class="btn btn-outline-primary" th:if="${canEdit and enabled}" th:href="@{/tricklers/new}">Ersten Trickler anlegen</a>
+        </div>
+        <div class="table-responsive" th:unless="${tricklers.isEmpty()}">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th scope="col">Bezeichnung</th>
+                    <th scope="col">Adresse</th>
+                    <th scope="col">Profil</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="trickler : ${tricklers}">
+                    <td><a th:href="@{/tricklers/{id}/edit(id=${trickler.id})}" th:text="${trickler.name}">Trickler</a></td>
+                    <td th:text="${trickler.address}">http://trickler01</td>
+                    <td th:text="${trickler.profile != null} ? ${trickler.profile} : 'wie am Gerät'">avg</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

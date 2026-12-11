@@ -1,0 +1,258 @@
+package de.tho.reloading.web;
+
+import com.sun.net.httpserver.HttpServer;
+import de.tho.reloading.entity.Load;
+import de.tho.reloading.entity.Trickler;
+import de.tho.reloading.repository.TricklerRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static de.tho.reloading.Logins.user;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Tricklers: a user adds their own by an address the operator allows, and sends it the charge of a load. The
+ * device is a small HTTP server here that answers like a Robo-Trickler with firmware 2.14.
+ * The tests share one database and are not rolled back, so every test uses its own users.
+ */
+@SpringBootTest(properties = "reloading.trickler.allowed-hosts=localhost")
+@Testcontainers
+@Import(Bench.class)
+class TricklerPagesTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private Bench bench;
+
+    @Autowired
+    private TricklerRepository repository;
+
+    private MockMvc mvc;
+
+    // the device
+    private HttpServer device;
+    private final List<String> profiles = List.of("avg", "calibrate");
+    private final List<String> calls = new ArrayList<>();
+    private volatile int profile = 1;
+    private volatile String target = "40.000";
+    private volatile boolean running;
+    // like the real one, which answers "Value set." whatever happens: here it then keeps what it had
+    private volatile boolean deaf;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        device = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        device.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String query = exchange.getRequestURI().getQuery();
+            calls.add(path + (query == null ? "" : "?" + query));
+            String body = switch (path) {
+                case "/getTricklerState" -> "{\"weight\":0.000,\"running\":" + running + "}";
+                case "/getTarget" -> target;
+                case "/getProfile" -> profiles.get(profile);
+                case "/getProfileList" -> "[\"avg\",\"calibrate\"]";
+                case "/setTarget" -> {
+                    String value = query.substring("targetWeight=".length());
+                    if (!deaf && Double.parseDouble(value) > 0) {
+                        target = String.format(java.util.Locale.ROOT, "%.3f", Double.parseDouble(value));
+                    }
+                    yield "<html><body>Value set.</body></html>";
+                }
+                case "/setProfile" -> {
+                    profile = Integer.parseInt(query.substring("profileNumber=".length()));
+                    yield "<html><body>Value set.</body></html>";
+                }
+                case "/system/stop" -> {
+                    running = false;
+                    yield "<html><body>Stopped...</body></html>";
+                }
+                default -> null;
+            };
+            byte[] bytes = (body == null ? "not found" : body).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(body == null ? 404 : 200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        device.start();
+    }
+
+    @AfterEach
+    void tearDown() {
+        device.stop(0);
+    }
+
+    private String address() {
+        return "http://localhost:" + device.getAddress().getPort();
+    }
+
+    private Trickler create(String subject, String profileName) throws Exception {
+        UUID owner = bench.register(subject);
+        mvc.perform(post("/tricklers").with(user(subject)).with(csrf())
+                        .param("name", "Robo " + subject).param("address", address() + "/"))
+                .andExpect(status().is3xxRedirection());
+        Trickler trickler = repository.findByOwner(owner).getFirst();
+        if (profileName != null) {
+            mvc.perform(post("/tricklers/" + trickler.getId()).with(user(subject)).with(csrf())
+                            .param("name", trickler.getName()).param("address", trickler.getAddress())
+                            .param("profile", profileName))
+                    .andExpect(status().is3xxRedirection());
+        }
+        return repository.findById(trickler.getId()).orElseThrow();
+    }
+
+    @Test
+    void shouldOnlyTakeAddressesTheOperatorAllows() throws Exception {
+        UUID owner = bench.register("trickler-address-user");
+        for (String refused : List.of("http://169.254.169.254", "http://keycloak.internal:8080",
+                "http://localhost.evil.example", "http://sub.localhost", "ftp://localhost", "http://localhost/admin?x=1", "http://user@localhost",
+                "nonsense")) {
+            mvc.perform(post("/tricklers").with(user("trickler-address-user")).with(csrf())
+                            .param("name", "Robo").param("address", refused))
+                    .andExpect(status().isOk());
+        }
+        assertThat(repository.findByOwner(owner)).isEmpty();
+        // nothing was called to find that out
+        assertThat(calls).isEmpty();
+
+        Trickler trickler = create("trickler-address-user", null);
+        // stored without the slash
+        assertThat(trickler.getAddress()).isEqualTo(address());
+        assertThat(trickler.getProfile()).isNull();
+    }
+
+    @Test
+    void shouldShowWhatTheDeviceSaysToItsOwnerOnly() throws Exception {
+        Trickler trickler = create("trickler-owner", "avg");
+
+        mvc.perform(get("/tricklers").with(user("trickler-owner")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Robo trickler-owner")));
+        // the profiles come from the device
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/edit").with(user("trickler-owner")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<option value=\"calibrate\">calibrate</option>")))
+                .andExpect(content().string(containsString("selected=\"selected\">avg</option>")));
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/state").with(user("trickler-owner")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reachable", is(true)))
+                .andExpect(jsonPath("$.weight", is("0.000")))
+                .andExpect(jsonPath("$.running", is(false)))
+                .andExpect(jsonPath("$.target", is("40.000")))
+                .andExpect(jsonPath("$.profile", is("calibrate")));
+
+        // nobody else: not in the list, not by its id
+        bench.register("trickler-stranger");
+        mvc.perform(get("/tricklers").with(user("trickler-stranger")))
+                .andExpect(content().string(not(containsString("Robo trickler-owner"))));
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/edit").with(user("trickler-stranger")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/state").with(user("trickler-stranger")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/tricklers/" + trickler.getId() + "/stop").with(user("trickler-stranger")).with(csrf()))
+                .andExpect(status().isNotFound());
+
+        // a device that is gone is told, not an error
+        device.stop(0);
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/state").with(user("trickler-owner")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reachable", is(false)));
+        mvc.perform(get("/tricklers/" + trickler.getId() + "/edit").with(user("trickler-owner")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Die Profile lassen sich gerade nicht lesen.")));
+    }
+
+    @Test
+    void shouldSetUpTheTricklerForALoadAndCheckThatItArrived() throws Exception {
+        Bench.Setup setup = bench.setup("trickler-load-user");
+        Load load = bench.loadOfLots(setup, "42.5");
+        Trickler trickler = create("trickler-load-user", "avg");
+        calls.clear();
+
+        mvc.perform(get("/loads/" + load.getId() + "/edit").with(user("trickler-load-user")))
+                .andExpect(content().string(containsString("An Trickler senden")))
+                .andExpect(content().string(containsString("42.500 gr")));
+
+        // the profile first, then the charge in grains, each read back; never a start
+        mvc.perform(post("/loads/" + load.getId() + "/trickler").with(user("trickler-load-user")).with(csrf())
+                        .param("trickler", trickler.getId().toString()))
+                .andExpect(redirectedUrl("/loads/" + load.getId() + "/edit"))
+                .andExpect(flash().attribute("success", containsString("Ziel 42.500 gr, Profil avg. Gestartet wird am Gerät.")));
+        assertThat(profile).isZero();
+        assertThat(target).isEqualTo("42.500");
+        assertThat(calls).containsSubsequence("/getTricklerState", "/setProfile?profileNumber=0", "/getProfile",
+                "/setTarget?targetWeight=42.500", "/getTarget");
+        assertThat(calls).noneMatch(call -> call.contains("start"));
+
+        // the device says "Value set." but keeps what it had: not set, and said so
+        deaf = true;
+        Load other = bench.loadOfLots(setup, "43.1");
+        mvc.perform(post("/loads/" + other.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("hat das Ziel nicht übernommen")))
+                .andExpect(flash().attribute("error", containsString("42.500 gr statt 43.100 gr")));
+        deaf = false;
+
+        // not while it runs
+        running = true;
+        calls.clear();
+        mvc.perform(post("/loads/" + other.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("läuft gerade")));
+        assertThat(calls).noneMatch(call -> call.startsWith("/set"));
+        mvc.perform(post("/tricklers/" + trickler.getId() + "/stop").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("success", containsString("ist gestoppt")));
+        assertThat(running).isFalse();
+
+        // a profile that is gone from the device
+        trickler.setProfile("n140");
+        repository.save(trickler);
+        mvc.perform(post("/loads/" + other.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(flash().attribute("error", containsString("gibt es auf dem Trickler nicht")));
+        assertThat(target).isEqualTo("42.500");
+
+        // somebody else's load, and somebody else's trickler
+        Bench.Setup stranger = bench.setup("trickler-load-stranger");
+        Load foreign = bench.loadOfLots(stranger, "41.0");
+        mvc.perform(post("/loads/" + foreign.getId() + "/trickler").with(user("trickler-load-user")).with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/loads/" + foreign.getId() + "/trickler").with(user("trickler-load-stranger")).with(csrf())
+                        .param("trickler", trickler.getId().toString()))
+                .andExpect(flash().attribute("error", "Bitte einen Trickler wählen."));
+        assertThat(target).isEqualTo("42.500");
+    }
+}
