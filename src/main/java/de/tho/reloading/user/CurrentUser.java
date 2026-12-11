@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -40,9 +41,15 @@ public class CurrentUser {
         String subject;
         String username;
         OidcUser oidc = authentication.getPrincipal() instanceof OidcUser oidcUser ? oidcUser : null;
+        // the MCP endpoint: an access token of the same identity provider, so the same subject as with the login
+        Jwt token = authentication.getPrincipal() instanceof Jwt jwt ? jwt : null;
         if (oidc != null) {
             subject = oidc.getSubject();
             username = oidc.getPreferredUsername() != null ? oidc.getPreferredUsername() : authentication.getName();
+        } else if (token != null) {
+            subject = token.getSubject();
+            // may be missing: then the name the user has stays, see UserService.register
+            username = token.getClaimAsString("preferred_username");
         } else {
             // profile noauth and tests: the name is the only identifier
             subject = authentication.getName();
@@ -58,6 +65,7 @@ public class CurrentUser {
         // the identity provider knows the names; without it (noauth, tests) they stay as they are
         AppUser user = oidc != null
                 ? userService.register(subject, username, oidc.getGivenName(), oidc.getFamilyName())
+                // a token need not carry the names: what is known from the login stays
                 : userService.register(subject, username);
         if (request != null) {
             request.setAttribute(ATTRIBUTE, new Resolved(subject, user), RequestAttributes.SCOPE_REQUEST);
