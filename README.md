@@ -97,6 +97,29 @@ In Keycloak, client roles are only added to the access token by default. Switch 
 
 With the profile `noauth` every request runs as the fixed user `developer`, who may do everything.
 
+## MCP endpoint
+
+With `RELOADING_MCP_ENABLED=true` the application serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` (Streamable HTTP, stateless, JSON answers), through which an assistant such as Claude reads the data of the user who authorized it. It is **read only**, and unlike the pages it only returns the user's own data. All figures say their unit in the field name (grains, mm, m/s).
+
+Tools: `list_rifles`, `list_lots`, `list_case_batches`, `list_loads`, `get_load`, `list_cartridge_batches`, `list_velocity_series`, `get_velocity_series`, `list_ladders`, `get_ladder`, `list_lands_measurements`, `find_by_code`.
+
+| Variable | Meaning |
+| --- | --- |
+| `RELOADING_MCP_ENABLED` | `true` switches the endpoint on (default off: then there is no `/mcp`) |
+| `RELOADING_MCP_RESOURCE` | public address of the endpoint, e.g. `https://ladebuch.example.org/mcp`; required |
+| `RELOADING_MCP_AUDIENCE` | audience a token must have; default: the resource |
+| `RELOADING_MCP_SCOPE` | scope a token must have; default `reloading.read` |
+| `RELOADING_MCP_ISSUER` | issuer of the tokens; default: the identity provider of the login |
+
+Authorization follows the MCP specification (OAuth 2.1): the endpoint is a resource server. Without a token it answers `401` with `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"`; that document (RFC 9728) names the identity provider, where the client sends the user to log in. A token is accepted if it is signed by the issuer, not expired, has the audience and the scope. The user is the `sub` of the token, the same as with the login. There are no sessions or cookies on this path.
+
+What the identity provider (Keycloak) needs:
+
+- a client scope `reloading.read` with an audience mapper that adds the resource (`https://ladebuch.example.org/mcp`) to `aud` of the access token, and, if roles matter later, the client roles of the application;
+- a client for each MCP client (public, authorization code with PKCE, its redirect URI, the scope `reloading.read` as optional scope), or dynamic client registration restricted to the hosts of the clients you trust.
+
+What the ingress needs: route only `/mcp` and `/.well-known/oauth-protected-resource` to port 8080 in addition to what is public already, with a rate limit. The management port stays inside.
+
 ## Contributing
 
 Changes go through pull requests against `main`, which are squash-merged. The PR title must be a [Conventional Commit](https://www.conventionalcommits.org/) (e.g. `feat: add primer entity`); it becomes the commit message and decides the next version.

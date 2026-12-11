@@ -96,6 +96,15 @@ class MasterDataPagesTest {
     }
 
     @Test
+    void shouldHaveNoMcpEndpointUnlessItIsSwitchedOn() throws Exception {
+        mvc.perform(post("/mcp").with(user(USER)).with(csrf()).contentType("application/json")
+                        .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+                .andExpect(status().is4xxClientError());
+        mvc.perform(get("/.well-known/oauth-protected-resource").with(user(USER)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void shouldServeBootstrap() throws Exception {
         mvc.perform(get("/webjars/bootstrap/css/bootstrap.min.css").with(user(USER)))
                 .andExpect(status().isOk());

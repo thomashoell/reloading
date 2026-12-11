@@ -57,7 +57,8 @@ public class UserService {
 
         AppUser user = new AppUser();
         user.setSubject(subject);
-        user.setUsername(username);
+        // an access token need not name the user: then the subject has to do until the first login
+        user.setUsername(username != null ? username : subject);
         if (names) {
             user.setFirstName(blankToNull(firstName));
             user.setLastName(blankToNull(lastName));

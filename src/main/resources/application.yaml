@@ -41,6 +41,16 @@ management:
 #    # If you want to see exactly how it's reading your YAML/XML files
 #    liquibase.changelog: DEBUG
 
+# The MCP endpoint /mcp, through which an assistant (e.g. Claude) reads the data of the user who authorized it.
+# Off by default. It takes access tokens of the identity provider of the login (another one: RELOADING_MCP_ISSUER)
+# that are issued for the resource (audience, another one: RELOADING_MCP_AUDIENCE) and have the scope.
+#   RELOADING_MCP_ENABLED=true
+#   RELOADING_MCP_RESOURCE=https://ladebuch.example.org/mcp   (its public address)
+reloading:
+  mcp:
+    enabled: false
+    scope: reloading.read
+
 ---
 # Login with OAuth2/OIDC (default). Issuer and client credentials come from the environment:
 #   SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI
