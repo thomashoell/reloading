@@ -215,8 +215,8 @@ public class ProcessedCaseController {
 
     /**
      * @param batch optional: the cartridge batches whose fired cases are collected. The new case batch starts with
-     *              the casing lot of the first, the number of cartridges of all of them, their rifle, one more
-     *              firing and the case capacity of the case batch before.
+     *              the casing lot of the first, their rifle, one more firing and the case capacity of the case
+     *              batch before. The number of cases stays open: not every case comes back.
      * @param load  optional: the same for the cartridge batches of this load, those whose cases are not collected
      *              yet
      */
@@ -245,7 +245,7 @@ public class ProcessedCaseController {
             repository.findByIdAndOwner(first.getProcessedCase(), owner).ifPresent(before -> {
                 form.setSourceBatches(fired.stream().map(CartridgeBatch::getId).toList());
                 form.setCasingLot(before.getCasingLot());
-                form.setQuantity(fired.stream().mapToInt(CartridgeBatch::getQuantity).sum());
+                // how many cases came back is counted at the bench: left open here and on the slip
                 // the cases fired most often count
                 form.setTimesFired(fired.stream()
                         .map(cartridges -> repository.findByIdAndOwner(cartridges.getProcessedCase(), owner)
