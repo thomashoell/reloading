@@ -97,6 +97,10 @@ In Keycloak, client roles are only added to the access token by default. Switch 
 
 With the profile `noauth` every request runs as the fixed user `developer`, who may do everything.
 
+## Sighting-in targets
+
+Under "Anschussscheibe" a user makes a target to print on A4: a grid in the clicks of the scope (1/10 MIL or 1/4 MOA) for a distance of 100 to 1000 m, with a diamond to aim at. One cell is one click at that distance. At 100 m there are two more small targets and the line 4 cm high (GEE); beyond, only the target in the middle, grown as far as the sheet takes it, and dashed lines that keep the width of a click at 100 m. Rifle, caliber and the code of the cartridges can be taken from a cartridge batch or a rifle. For a ladder the sheet has one small target per step, as many per sheet as fit. Nothing is stored. Print without scaling; the sheet carries a 50 mm rule to check.
+
 ## MCP endpoint
 
 With `RELOADING_MCP_ENABLED=true` the application serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` (Streamable HTTP, stateless, JSON answers), through which an assistant such as Claude reads the data of the user who authorized it. It is **read only**, and unlike the pages it only returns the user's own data. All figures say their unit in the field name (grains, mm, m/s).

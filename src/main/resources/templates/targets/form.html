@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Anschussscheibe')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container" style="max-width: 44rem">
+    <header class="lb-pagehead">
+        <span class="lb-eyebrow">Meine Daten</span>
+        <h1>Anschussscheibe</h1>
+        <p class="lb-lead">Eine Scheibe zum Ausdrucken auf A4: das Raster in den Klicks deines Zielfernrohrs, passend zur Entfernung. Gespeichert wird nichts.</p>
+    </header>
+    <!-- takes rifle, caliber and load from what there is: calls this page again with the choice -->
+    <section class="lb-card lb-formcard mb-4" aria-labelledby="take-title">
+        <h2 class="lb-eyebrow d-block mb-2" id="take-title">Aus dem Bestand übernehmen</h2>
+        <form method="get" th:action="@{/targets}" class="d-flex gap-2 align-items-end flex-wrap mb-3" th:unless="${batches.isEmpty()}">
+            <div class="flex-grow-1">
+                <label for="take-batch" class="form-label">Patronencharge</label>
+                <select id="take-batch" name="batch" class="form-select" required>
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${batches}" th:value="${item.key}" th:text="${item.value}"
+                            th:selected="${item.key == chosenBatch}">P-4MT9X</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Übernehmen</button>
+        </form>
+        <form method="get" th:action="@{/targets}" class="d-flex gap-2 align-items-end flex-wrap mb-3" th:unless="${rifles.isEmpty()}">
+            <div class="flex-grow-1">
+                <label for="take-rifle" class="form-label">Waffe</label>
+                <select id="take-rifle" name="rifle" class="form-select" required>
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${rifles}" th:value="${item.key}" th:text="${item.value}"
+                            th:selected="${item.key == chosenRifle}">Waffe</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Übernehmen</button>
+        </form>
+        <form method="get" th:action="@{/targets}" class="d-flex gap-2 align-items-end flex-wrap" th:unless="${ladders.isEmpty()}">
+            <div class="flex-grow-1">
+                <label for="take-ladder" class="form-label">Ladeleiter <span class="lb-optional">je Stufe ein kleines Ziel</span></label>
+                <select id="take-ladder" name="ladder" class="form-select" required>
+                    <option value="">Bitte wählen</option>
+                    <option th:each="item : ${ladders}" th:value="${item.key}" th:text="${item.value}"
+                            th:selected="${item.key == form.ladder}">Ladeleiter</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-outline-primary">Übernehmen</button>
+        </form>
+        <p class="form-text mb-0" th:if="${batches.isEmpty() and rifles.isEmpty() and ladders.isEmpty()}">Noch nichts da. Die Felder unten lassen sich auch von Hand füllen oder leer lassen.</p>
+    </section>
+    <div class="lb-card lb-formcard">
+        <!-- the sheet opens in a window of its own, so the form stays for another distance -->
+        <form method="get" th:action="@{/targets/sheet}" th:object="${form}" target="_blank">
+            <input type="hidden" th:field="*{ladder}">
+            <div class="alert alert-secondary" role="status" th:if="${form.ladder != null}">
+                Scheibe für die Ladeleiter <strong th:text="${ladderName}">Vihtavuori N555, Hornady ELD Match 140 gr</strong>:
+                je Stufe ein kleines Ziel, so viele auf einem Blatt, wie gut Platz haben.
+                <a class="alert-link" th:href="@{/targets}">Einzelne Scheibe stattdessen</a>
+            </div>
+            <h2 class="lb-eyebrow d-block mb-3">Scheibe</h2>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6">
+                    <label for="raster" class="form-label">Raster <span class="lb-optional">ein Klick</span></label>
+                    <select id="raster" class="form-select" th:field="*{raster}">
+                        <option th:each="item : ${rasters}" th:value="${item}" th:text="${item.label}">1/10 MIL</option>
+                    </select>
+                </div>
+                <div class="col-sm-6">
+                    <label for="distance" class="form-label">Entfernung</label>
+                    <select id="distance" class="form-select" th:field="*{distance}" aria-describedby="distance-help">
+                        <option th:each="item : ${distances}" th:value="${item}" th:text="|${item} m|">100 m</option>
+                    </select>
+                </div>
+            </div>
+            <p class="form-text mt-0" id="distance-help">Ein Kästchen ist ein Klick auf diese Entfernung. Ab 200 m steht nur noch das Ziel in der Mitte auf dem Blatt; gestrichelte Linien zeigen dann die Breite eines Klicks auf 100 m.</p>
+            <h2 class="lb-eyebrow d-block mb-3 mt-4">Beschriftung <span class="lb-optional">leer bleibt eine Zeile zum Ausfüllen</span></h2>
+            <div class="mb-3">
+                <label for="rifle" class="form-label">Waffe</label>
+                <input type="text" id="rifle" class="form-control" th:field="*{rifle}" maxlength="120">
+            </div>
+            <div class="mb-3">
+                <label for="caliber" class="form-label">Kaliber</label>
+                <input type="text" id="caliber" class="form-control" th:field="*{caliber}" maxlength="120">
+            </div>
+            <div class="mb-3">
+                <label for="cartridges" class="form-label">Patronencharge <span class="lb-optional">der Code vom Etikett</span></label>
+                <input type="text" id="cartridges" class="form-control" th:field="*{cartridges}" maxlength="120"
+                       placeholder="P-4MT9X" autocapitalize="characters" spellcheck="false">
+            </div>
+            <div class="mb-3">
+                <label for="shooter" class="form-label">Schütze</label>
+                <input type="text" id="shooter" class="form-control" th:field="*{shooter}" maxlength="120">
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">Scheibe erzeugen</button>
+            </div>
+        </form>
+    </div>
+</main>
+<script th:replace="~{fragments/layout :: scripts}"></script>
+</body>
+</html>

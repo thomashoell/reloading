@@ -11,7 +11,8 @@
             Stufen der <strong th:text="${variable}">Pulverladung</strong> ·
             <span th:text="${fixed}">COAL 71.12 mm</span><span th:if="${rifle != null}" th:text="| · ${rifle}|"> · TRG</span>
         </p>
-        <p class="lb-lead"><a th:href="@{${recipeLink}}" th:text="${locked or readOnly} ? 'Rezept ansehen' : 'Rezept ändern'">Rezept ändern</a></p>
+        <p class="lb-lead"><a th:href="@{${recipeLink}}" th:text="${locked or readOnly} ? 'Rezept ansehen' : 'Rezept ändern'">Rezept ändern</a>
+            <th:block th:if="${targetLink != null}"> · <a th:href="@{${targetLink}}">Anschussscheibe mit einem Ziel je Stufe</a></th:block></p>
     </header>
     <p th:replace="~{fragments/layout :: ownernote}"></p>
     <div th:replace="~{fragments/layout :: messages}"></div>

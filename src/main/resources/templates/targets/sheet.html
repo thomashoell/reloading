@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<!--
+  A page to print: sighting-in targets on A4, see de.tho.reloading.web.TargetSheet for the geometry (millimeters).
+  No navigation; the bar with the buttons is not printed. The box with the fields lies over the drawing as text,
+  so long names break.
+-->
+<head th:replace="~{fragments/layout :: head(${title})}"></head>
+<body class="lb-slippage">
+<div class="lb-noprint lb-sliptools">
+    <button type="button" class="btn btn-primary" data-print>Drucken</button>
+    <a class="btn btn-link" th:href="@{${back}}" data-close>Schließen</a>
+    <span class="lb-lead">A4, Hochformat, <strong>ohne Skalierung</strong> (100 %, nicht „an Seite anpassen“). Das Kontrollmaß auf dem Blatt muss 50 mm lang sein.</span>
+</div>
+<main>
+    <article class="lb-target" th:each="page, each : ${pages}">
+        <svg xmlns="http://www.w3.org/2000/svg" class="lb-target-drawing" role="img" th:attr="viewBox=|0 0 ${sheetWidth} ${sheetHeight}|, aria-label=${title}">
+            <text class="lb-target-title" x="102" y="9" th:text="${title}">Anschussscheibe</text>
+            <text class="lb-target-pageno" x="190" y="9" th:if="${pages.size() > 1}" th:text="|Blatt ${each.count} von ${pages.size()}|">Blatt 1 von 2</text>
+            <line th:each="line : ${page.lines}" th:class="|lb-target-${line.kind}|"
+                  th:attr="x1=${line.x1},y1=${line.y1},x2=${line.x2},y2=${line.y2}"/>
+            <rect class="lb-target-frame" x="14" y="16" width="176" height="236"/>
+            <circle th:each="circle : ${page.circles}" th:if="${circle.kind == 'ring'}" class="lb-target-ring"
+                    th:attr="cx=${circle.cx},cy=${circle.cy},r=${circle.r}"/>
+            <path th:each="path : ${page.paths}" th:class="|lb-target-${path.kind}|" fill-rule="evenodd" th:attr="d=${path.d}"/>
+            <circle th:each="circle : ${page.circles}" th:if="${circle.kind == 'dot'}" class="lb-target-dot"
+                    th:attr="cx=${circle.cx},cy=${circle.cy},r=${circle.r}"/>
+            <!-- the title of the upright axis is turned to read from below -->
+            <text th:each="label : ${page.labels}" th:class="|lb-target-label lb-target-label-${label.kind}|"
+                  th:attr="x=${label.x},y=${label.y},transform=${label.kind == 'axisy'} ? |rotate(-90 ${label.x} ${label.y})|"
+                  th:text="${label.text}">+3</text>
+            <text class="lb-target-foot" x="102" y="264.5" th:text="${legend}">1 Kästchen = 1 Klick</text>
+            <text class="lb-target-foot" x="102" y="268.5" th:if="${subLegend != null}" th:text="${subLegend}">Gestrichelt: 10 mm</text>
+            <!-- to check the print: 50 mm, with a tick every 10 -->
+            <g class="lb-target-ruler">
+                <line x1="77" y1="274" x2="127" y2="274"/>
+                <line th:each="tick : ${#numbers.sequence(0, 5)}" y1="272" y2="276" th:attr="x1=${77 + tick * 10},x2=${77 + tick * 10}"/>
+            </g>
+            <text class="lb-target-foot" x="102" y="279.5">Kontrollmaß 50 mm · ohne Skalierung drucken</text>
+        </svg>
+        <dl class="lb-target-box">
+            <th:block th:each="field : ${fields}">
+                <dt th:text="|${field.key}:|">Waffe:</dt>
+                <dd th:text="${field.value}" th:classappend="${#strings.isEmpty(field.value)} ? 'lb-target-blank'">TRG</dd>
+            </th:block>
+        </dl>
+    </article>
+</main>
+<script th:src="@{/js/print.js}" defer></script>
+</body>
+</html>

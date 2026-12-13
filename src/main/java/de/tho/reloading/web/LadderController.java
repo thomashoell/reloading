@@ -680,6 +680,9 @@ public class LadderController {
         model.addAttribute("noLots", !ladder.hasLots());
         checks.describeDies(ladder, form.getSeatingDie(), form.getCrimpDie(), form.getSeatingStem(), user, model);
         model.addAttribute("recipeLink", PATH + "/" + id + "/recipe");
+        // a sheet with a target for each step, see TargetController; of the user's own ladders
+        model.addAttribute("targetLink", !steps.isEmpty() && ladder.getOwner().equals(currentUser.id())
+                ? "/targets?ladder=" + id : null);
         // the day the steps were loaded on; it can be corrected on its own, see loadedOn
         model.addAttribute("loadedOn", steps.isEmpty() ? null : steps.getFirst().batch().getLoadedOn());
         model.addAttribute("loadedOnAction", PATH + "/" + id + "/loaded-on");
