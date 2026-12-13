@@ -75,7 +75,7 @@ class TargetPagesTest {
                 // of the cartridges only their code
                 .andExpect(content().string(containsString("name=\"cartridges\" value=\"P-")))
                 .andExpect(content().string(not(containsString("Vihtavuori N555, Hornady ELD Match 140 gr (9.1 g) &middot; P-"))))
-                .andExpect(content().string(not(containsString("Zielfernrohr"))));
+                .andExpect(content().string(not(containsString("Visierung"))));
         mvc.perform(get("/targets").param("rifle", setup.rifle().toString()).with(user("target-user")))
                 .andExpect(content().string(containsString("name=\"rifle\" value=\"TRG target-user\"")))
                 .andExpect(content().string(containsString("name=\"caliber\" value=\"6.5 Creedmoor\"")))
@@ -106,7 +106,7 @@ class TargetPagesTest {
                 .andExpect(content().string(containsString("<dd>TRG &lt;b&gt;22&lt;/b&gt;</dd>")))
                 .andExpect(content().string(containsString("<dt>Patronencharge:</dt>")))
                 .andExpect(content().string(containsString("<dd>P-4MT9X</dd>")))
-                .andExpect(content().string(not(containsString("Zielfernrohr"))))
+                .andExpect(content().string(not(containsString("Visierung"))))
                 .andExpect(content().string(containsString("<dd>100 m</dd>")))
                 .andExpect(content().string(containsString("<dd class=\"lb-target-blank\"></dd>")))
                 .andExpect(content().string(containsString("Kontrollmaß 50 mm")));
