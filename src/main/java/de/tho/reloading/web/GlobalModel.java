@@ -92,7 +92,8 @@ public class GlobalModel {
         if (path.startsWith("/rifles") || path.contains("-lots") || path.startsWith("/processed-cases")
                 || path.startsWith("/loads") || path.startsWith("/cartridge-batches")
                 || path.startsWith("/velocity-series") || path.startsWith("/trash")
-                || path.startsWith("/lands-measurements") || path.startsWith("/tricklers")) {
+                || path.startsWith("/lands-measurements") || path.startsWith("/tricklers")
+                || path.startsWith("/targets")) {
             return "mydata";
         }
         return MASTER_DATA_PATHS.stream().anyMatch(path::startsWith) ? "masterdata" : "";

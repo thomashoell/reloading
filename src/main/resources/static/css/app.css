@@ -863,6 +863,189 @@ fieldset > legend.form-label {
     .lb-slips {
         box-shadow: none;
     }
+
+    .lb-target {
+        margin: 0;
+    }
+}
+
+/* ---------- sighting-in targets to print (targets/sheet.html, TargetSheet): millimeters on A4 ---------- */
+
+/* a sheet: the printable part of A4, white whatever the theme; the drawing fills it, the box lies over it */
+.lb-target {
+    position: relative;
+    width: 194mm;
+    height: 281mm;
+    margin: 0 auto 1rem;
+    background: #fff;
+    color: #000;
+    break-after: page;
+    overflow: hidden;
+}
+
+.lb-target:last-child {
+    break-after: auto;
+    margin-bottom: 0;
+}
+
+.lb-target-drawing {
+    display: block;
+    width: 194mm;
+    height: 281mm;
+    font-family: inherit;
+}
+
+/* a click */
+.lb-target-grid {
+    stroke: #000;
+    stroke-width: .18;
+}
+
+/* the width of a click at 100 m, between the clicks */
+.lb-target-sub {
+    stroke: #666;
+    stroke-width: .12;
+    stroke-dasharray: .8 .8;
+}
+
+.lb-target-axis {
+    stroke: #000;
+    stroke-width: .9;
+}
+
+.lb-target-gee {
+    stroke: #000;
+    stroke-width: .45;
+    stroke-dasharray: 2.4 1.6;
+}
+
+.lb-target-frame {
+    fill: none;
+    stroke: #000;
+    stroke-width: .35;
+}
+
+.lb-target-ring {
+    fill: none;
+    stroke: #000;
+    stroke-width: 1.6;
+}
+
+.lb-target-band,
+.lb-target-dot {
+    fill: #000;
+}
+
+.lb-target-title {
+    font-size: 7px;
+    text-anchor: middle;
+    fill: #000;
+}
+
+.lb-target-pageno {
+    font-size: 2.8px;
+    text-anchor: end;
+    fill: #000;
+}
+
+.lb-target-label {
+    font-size: 2.6px;
+    fill: #000;
+    font-variant-numeric: tabular-nums;
+}
+
+.lb-target-label-left {
+    text-anchor: end;
+}
+
+.lb-target-label-bottom,
+.lb-target-label-top {
+    text-anchor: middle;
+}
+
+/* the same in centimeters, lighter: the clicks are what counts */
+.lb-target-label-top,
+.lb-target-label-unit {
+    fill: #555;
+}
+
+.lb-target-label-unit {
+    text-anchor: start;
+}
+
+/* what an axis counts */
+.lb-target-label-axisx,
+.lb-target-label-axisy {
+    font-size: 2.9px;
+    font-weight: 600;
+    text-anchor: middle;
+}
+
+/* a text in the grid stays readable on the lines */
+.lb-target-label-note,
+.lb-target-label-step {
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 1.2;
+    stroke-linejoin: round;
+}
+
+.lb-target-label-note {
+    text-anchor: end;
+}
+
+.lb-target-label-step {
+    font-size: 3.4px;
+    font-weight: 600;
+    text-anchor: middle;
+}
+
+.lb-target-foot {
+    font-size: 2.8px;
+    text-anchor: middle;
+    fill: #000;
+}
+
+.lb-target-ruler line {
+    stroke: #000;
+    stroke-width: .25;
+}
+
+/* the fields, over the lower left of the grid */
+.lb-target-box {
+    position: absolute;
+    left: 18mm;
+    top: 208mm;
+    width: 112mm;
+    height: 40mm;
+    margin: 0;
+    padding: 2mm 3mm;
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0 2mm;
+    align-content: space-between;
+    background: #fff;
+    border: .35mm solid #000;
+    font-size: 3.1mm;
+    line-height: 1.25;
+    overflow: hidden;
+}
+
+.lb-target-box dt {
+    font-weight: 400;
+}
+
+.lb-target-box dd {
+    margin: 0;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* nothing known: a line to write on */
+.lb-target-box dd.lb-target-blank {
+    border-bottom: .2mm solid #000;
 }
 
 /* ---------- facts of one entry: label and value side by side ---------- */

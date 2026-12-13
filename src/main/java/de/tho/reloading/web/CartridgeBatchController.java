@@ -393,6 +393,8 @@ public class CartridgeBatchController {
         model.addAttribute("action", id == null ? PATH : PATH + "/" + id);
         model.addAttribute("deleteAction", id == null ? null : PATH + "/" + id + "/delete");
         model.addAttribute("labelLink", id == null ? null : PATH + "/" + id + "/label");
+        // a sighting-in target with rifle, caliber and load of the batch, see TargetController
+        model.addAttribute("targetLink", id == null ? null : "/targets?batch=" + id);
         model.addAttribute("code", id == null ? null : ShortCode.Kind.CARTRIDGES.format(find(id, user).getCode()));
         if (id != null) {
             comments.describe(model, CommentThread.Target.CARTRIDGE_BATCH, id, user);
@@ -468,6 +470,8 @@ public class CartridgeBatchController {
                                 "Etikett " + row.code() + " drucken").inNewWindow(),
                         ListView.Action.own("measure", "/velocity-series/new?batch=" + row.id(), "V0 erfassen",
                                 "V0 erfassen für Patronencharge " + row.code()).comingBack(),
+                        ListView.Action.own("target", "/targets?batch=" + row.id(), "Anschussscheibe",
+                                "Anschussscheibe für Patronencharge " + row.code()),
                         ListView.Action.own("collect", "/processed-cases/new?batch=" + row.id(), "Hülsen sammeln",
                                 "Abgefeuerte Hülsen der Patronencharge " + row.code() + " sammeln")),
                 ListView.Cell.code(row.code()).keepTogether(),
