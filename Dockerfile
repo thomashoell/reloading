@@ -4,15 +4,19 @@
 # Pin the images to their digests with .github/scripts/pin-images.py; Renovate keeps tags and digests up to date.
 FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27@sha256:6cf6dbf7adbc1b36134edad7a1f0f0b3c1b2426f0ad9d1816e8aced6cee814c8 AS builder
 
-# set by the release workflow (semantic-release)
+WORKDIR /build
+# The dependencies in a layer of their own, which only pom.xml changes: the layer cache keeps it (in CI the
+# GitHub Actions cache, cache-from/cache-to type=gha), so a build with new sources downloads next to nothing.
+# A cache mount for ~/.m2 would not do that: it stays on the machine that built and is empty on every CI runner.
+COPY pom.xml ./
+RUN mvn --batch-mode --no-transfer-progress dependency:go-offline
+
+# set by the release workflow (semantic-release); after the dependencies, so a new version keeps their layer
 ARG VERSION=0.0.0-SNAPSHOT
 
-WORKDIR /build
-COPY pom.xml ./
 COPY src ./src
-# tests run in CI before the image is built
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn --batch-mode --no-transfer-progress package -DskipTests -Drevision="${VERSION}" \
+# tests run in CI before the image is built. Not offline: go-offline misses a little (annotation processors)
+RUN mvn --batch-mode --no-transfer-progress package -DskipTests -Drevision="${VERSION}" \
     && java -Djarmode=tools -jar target/reloading.jar extract --layers --destination /out
 
 # Runtime image: JRE only, no shell, runs as UID 65532
