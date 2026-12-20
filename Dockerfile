@@ -2,7 +2,7 @@
 
 # The jar is platform independent: build it once on the build platform, so multi-arch images don't need QEMU.
 # Pin the images to their digests with .github/scripts/pin-images.py; Renovate keeps tags and digests up to date.
-FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27@sha256:0e5b1e2c8dabcdf6575c655ce2aff0a9dcc9731ad862c168abbc34bf31b86c21 AS builder
+FROM --platform=$BUILDPLATFORM maven:3.10.3-eclipse-temurin-27@sha256:d83a21e811015316979636601b39ad091a98b3dd544268e4ebb3521401daa6b4 AS builder
 
 WORKDIR /build
 # The dependencies in a layer of their own, which only pom.xml changes: the layer cache keeps it (in CI the
